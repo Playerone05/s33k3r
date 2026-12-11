@@ -99,6 +99,17 @@ class Store:
             by_min[int(r["ts"] // 60 * 60)] = {"ticker": r["ticker"], "mid": mid, "p": r["p_fair"]}
         return [{"time": t, **v} for t, v in sorted(by_min.items())]
 
+    def results_since(self, since_ts: float) -> list[dict]:
+        """Settled windows (recorded live or downloaded) for chart markers."""
+        rows = [dict(r) for r in self.db.execute(
+            "SELECT close_ts, result FROM windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
+        try:
+            rows += [dict(r) for r in self.db.execute(
+                "SELECT close_ts, result FROM hist_windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
+        except Exception:  # noqa: BLE001  (no history downloaded yet)
+            pass
+        return sorted({r["close_ts"]: r for r in rows}.values(), key=lambda r: r["close_ts"])
+
     def scoreboard(self) -> dict:
         """Brier score (lower = better) for us vs Kalshi's mid, on settled windows."""
         out = {}

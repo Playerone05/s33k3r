@@ -5,11 +5,12 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Body, FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
+from . import rules as rules_mod
 from .engine import Engine
 
 STATIC = Path(__file__).parent / "static"
@@ -38,8 +39,23 @@ def state():
 
 
 @app.get("/api/chart")
-def chart():
-    return engine.chart()
+def chart(tf: int = 60):
+    return engine.chart(tf)
+
+
+@app.get("/api/rules")
+def get_rules():
+    return {"rules": engine.rules, "defaults": rules_mod.DEFAULTS}
+
+
+@app.post("/api/rules")
+def post_rules(new: dict = Body(...)):
+    return {"rules": engine.set_rules(new)}
+
+
+@app.get("/api/paper")
+def paper():
+    return engine.paper_state()
 
 
 @app.get("/report")

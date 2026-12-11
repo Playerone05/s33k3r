@@ -109,13 +109,102 @@ def rsi_series(closes: list[float], n: int = 14) -> list[float | None]:
     return out
 
 
-def merge_live(candles: list[dict], samples: list[tuple[float, float]]) -> list[dict]:
-    """Coinbase 1-min candles with the current minute rebuilt from our live
-    multi-exchange samples, so the last bar moves every couple of seconds."""
+def macd_series(closes: list[float], fast: int = 12, slow: int = 26, sig: int = 9):
+    if not closes:
+        return [], [], []
+    line = [a - b for a, b in zip(ema(closes, fast), ema(closes, slow))]
+    signal = ema(line, sig)
+    hist = [a - b for a, b in zip(line, signal)]
+    warm = slow  # hide the warm-up where EMAs haven't settled
+    blank = lambda xs: [None] * min(warm, len(xs)) + xs[warm:]  # noqa: E731
+    return blank(line), blank(signal), blank(hist)
+
+
+def chop_series(bars: list[dict], n: int = 14) -> list[float | None]:
+    """Choppiness index: ~62+ = sideways chop, ~38- = trending."""
+    out: list[float | None] = [None] * len(bars)
+    trs = []
+    for i, b in enumerate(bars):
+        pc = bars[i - 1]["c"] if i else b["c"]
+        trs.append(max(b["h"] - b["l"], abs(b["h"] - pc), abs(b["l"] - pc)))
+        if i >= n:
+            w = bars[i - n + 1:i + 1]
+            rng = max(x["h"] for x in w) - min(x["l"] for x in w)
+            s = sum(trs[i - n + 1:i + 1])
+            if rng > 0 and s > 0:
+                out[i] = 100 * math.log10(s / rng) / math.log10(n)
+    return out
+
+
+def bollinger_series(closes: list[float], n: int = 20, k: float = 2.0):
+    up, mid, lo = [], [], []
+    for i in range(len(closes)):
+        if i + 1 < n:
+            up.append(None); mid.append(None); lo.append(None)
+            continue
+        w = closes[i - n + 1:i + 1]
+        m = sum(w) / n
+        sd = math.sqrt(sum((x - m) ** 2 for x in w) / n)
+        up.append(m + k * sd); mid.append(m); lo.append(m - k * sd)
+    return up, mid, lo
+
+
+def volume_profile(bars: list[dict], bins: int = 36, value_area: float = 0.70) -> dict | None:
+    """Volume by price over the bars given. POC = busiest price, VAH/VAL = edges of
+    the band holding 70% of volume around it."""
+    bars = [b for b in bars if b.get("v")]
+    if len(bars) < 5:
+        return None
+    lo, hi = min(b["l"] for b in bars), max(b["h"] for b in bars)
+    if hi <= lo:
+        return None
+    step = (hi - lo) / bins
+    vol = [0.0] * bins
+    for b in bars:  # spread each bar's volume evenly across its range
+        a = int((b["l"] - lo) / step)
+        z = min(int((b["h"] - lo) / step), bins - 1)
+        share = b["v"] / (z - a + 1)
+        for i in range(a, z + 1):
+            vol[i] += share
+    poc = max(range(bins), key=lambda i: vol[i])
+    total, inside, a, z = sum(vol), vol[poc], poc, poc
+    while inside < value_area * total and (a > 0 or z < bins - 1):
+        down = vol[a - 1] if a > 0 else -1
+        up = vol[z + 1] if z < bins - 1 else -1
+        if up >= down:
+            z += 1; inside += up
+        else:
+            a -= 1; inside += down
+    return {"lo": lo, "step": step, "vol": [round(v, 4) for v in vol],
+            "poc": lo + (poc + 0.5) * step, "vah": lo + (z + 1) * step, "val": lo + a * step}
+
+
+def cone(spot: float | None, sigma: float | None, now: float, close_ts: float, step: int) -> dict:
+    """Where BTC is likely to be between now and the close: 68% and 95% bands.
+    One point per bar from the current bar to the bar where the window closes."""
+    out = {"t": [], "u68": [], "l68": [], "u95": [], "l95": []}
+    if not (spot and sigma and close_ts and close_ts > now):
+        return out
+    t0 = int(now // step * step)
+    t = t0
+    while t <= close_ts:
+        dt = 0.0 if t == t0 else min(t - now, close_ts - now)
+        sd = sigma * math.sqrt(max(dt, 0.0))
+        out["t"].append(t)
+        for k, up, lo in ((1.0, "u68", "l68"), (1.96, "u95", "l95")):
+            out[up].append(round(spot * math.exp(k * sd), 2))
+            out[lo].append(round(spot * math.exp(-k * sd), 2))
+        t += step
+    return out
+
+
+def merge_live(candles: list[dict], samples: list[tuple[float, float]], period: int = 60) -> list[dict]:
+    """Exchange candles with the current bar rebuilt from our live multi-exchange
+    samples, so the last bar moves every couple of seconds."""
     bars = [dict(c) for c in candles]
     if not samples:
         return bars
-    last_t = samples[-1][0] // 60 * 60
+    last_t = samples[-1][0] // period * period
     cur = [p for t, p in samples if t >= last_t]
     if not cur:
         return bars
@@ -128,39 +217,40 @@ def merge_live(candles: list[dict], samples: list[tuple[float, float]]) -> list[
 
 
 def chart_payload(candles: list[dict], samples: list[tuple[float, float]],
-                  open_ts: float | None, close_ts: float | None, strike: float | None) -> dict:
-    bars = merge_live(candles, samples)
+                  open_ts: float | None, close_ts: float | None, strike: float | None,
+                  period: int = 60, sigma: float | None = None, now: float | None = None,
+                  profile_bars: int = 120) -> dict:
+    bars = merge_live(candles, samples, period)
     ts = [int(b["t"]) for b in bars]
     closes = [b["c"] for b in bars]
 
-    def line(vals):
-        return [{"time": t, "value": round(v, 2)} for t, v in zip(ts, vals) if v is not None]
+    def line(vals, nd=2):
+        return [{"time": t, "value": round(v, nd)} for t, v in zip(ts, vals) if v is not None]
 
-    e9, e21 = ema(closes, 9), ema(closes, 21)
-    up, mid, lo = [], [], []
-    for i in range(len(closes)):
-        if i + 1 < 20:
-            up.append(None); mid.append(None); lo.append(None)
-            continue
-        w = closes[i - 19:i + 1]
-        m = sum(w) / 20
-        sd = math.sqrt(sum((x - m) ** 2 for x in w) / 20)
-        up.append(m + 2 * sd); mid.append(m); lo.append(m - 2 * sd)
-
+    up, mid, lo = bollinger_series(closes)
     vw: list[float | None] = []
     pv = vv = 0.0
-    for b in bars:
-        if open_ts and b["t"] >= open_ts and b["v"] > 0:
+    for b in bars:  # VWAP of the current window
+        if open_ts and b["t"] >= open_ts // period * period and b["v"] > 0:
             pv += (b["h"] + b["l"] + b["c"]) / 3 * b["v"]
             vv += b["v"]
-        vw.append(pv / vv if (open_ts and b["t"] >= open_ts and vv) else None)
+        vw.append(pv / vv if (open_ts and b["t"] >= open_ts // period * period and vv) else None)
+    m_line, m_sig, m_hist = macd_series(closes)
+    window_start = int(open_ts // period * period) if open_ts else None
 
     return {
-        "bars": [{"time": int(b["t"]), "open": b["o"], "high": b["h"], "low": b["l"],
-                  "close": b["c"]} for b in bars],
-        "ema9": line(e9), "ema21": line(e21),
+        "period": period,
+        "bars": [{"time": int(b["t"]), "open": b["o"], "high": b["h"], "low": b["l"], "close": b["c"]} for b in bars],
+        "volume": [{"time": int(b["t"]), "value": round(b["v"], 4), "up": b["c"] >= b["o"]} for b in bars],
+        "ema9": line(ema(closes, 9)), "ema21": line(ema(closes, 21)),
         "bb_upper": line(up), "bb_mid": line(mid), "bb_lower": line(lo),
         "vwap": line(vw),
-        "rsi": [{"time": t, "value": round(v, 1)} for t, v in zip(ts, rsi_series(closes)) if v is not None],
+        "rsi": line(rsi_series(closes), 1),
+        "macd": line(m_line), "macd_signal": line(m_sig), "macd_hist": line(m_hist),
+        "chop": line(chop_series(bars), 1),
+        "profile": volume_profile(bars[-profile_bars:]),
+        "cone": cone(closes[-1] if closes else None, sigma, now or (ts[-1] if ts else 0), close_ts, period)
+                if close_ts else None,
+        "window_start": window_start,
         "strike": strike, "open_ts": open_ts, "close_ts": close_ts,
     }

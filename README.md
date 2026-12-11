@@ -31,16 +31,22 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 
 ## What the dashboard shows
 
-| Panel | Meaning |
+| Part | Meaning |
 |---|---|
-| Signal | `BUY YES` / `BUY NO` when our edge after fees beats `MIN_EDGE`; `NO TRADE`, `WAIT` (first minute / last seconds) or `STALE` (old data) otherwise |
-| Window / Time left | Current KXBTC15M market and countdown |
-| BTC now vs Start | Median of Coinbase, Kraken, Bitstamp, Gemini vs the window's reference price |
-| Chance BTC finishes up | Ours (orange) vs Kalshi's mid price (blue), with a chart across the window |
-| YES / NO | Kalshi bid/ask and our edge per $1 contract after the fee |
-| BTC 1-min chart | Live candles (last bar updates every 2 s) with EMA 9/21, Bollinger (20, 2), this window's VWAP, the start price as a dashed line, an RSI 14 pane, and an **odds band** at the bottom of the chart: Kalshi's YES price (blue) and our chance (pink dashed), one point per minute, 50% dotted. Toggle each with the buttons above the chart; your choices are remembered. |
-| Odds & edge / Scoreboard / Recent windows | Collapsible sections; each shows a one-line peek when closed. |
-| Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
+| Header | Big BTC price (median of exchanges) and how far it is above/below the window's start line |
+| Signal | `BUY YES` / `BUY NO` when a side passes your signal rules; otherwise `NO TRADE` (with the reason), `WAIT` or `STALE`. Countdown to close. |
+| Chart | 1m / 5m / 15m candles with EMA 9/21, Bollinger (20, 2), window VWAP, the **START** line, a **68% / 95% cone** showing where BTC could reasonably be at the close, the current window shaded, volume bars, a **volume profile** on the right (orange = POC, the most-traded price; lines at the value-area high/low), Kalshi odds band, window results (▲ UP / ▼ DN) and paper buys (B). Lower pane: RSI, MACD or CHOP (choppiness: high = sideways, low = trending). Every layer has a toggle. |
+| Fair probability | Our UP/DOWN chance as a big bar with Kalshi's price marked, plus YES/NO ask, bid and edge |
+| Paper trading | Pretend balance, P&L (total and last 24 h), win rate vs what the model expected, open position marked to the current bid, equity sparkline |
+| Signal rules | Edit live: min edge, time window, sides, price range, max spread, trend filter, RSI filter, paper on/off, contracts, trades per window, bankroll. Saved to `data/rules.json`. |
+| Paper trades / Scoreboard / Recent windows | Trade log; Brier score ours vs Kalshi; recent results |
+
+**One set of rules everywhere:** the live signal, paper trading and the report card all use the same
+rules, so a rule you change on the dashboard is exactly what `python -m s33k3r.report` tests on history.
+Paper trades buy at the real ask plus Kalshi's fee and settle on Kalshi's result.
+
+Indicators are **context only** unless you turn on a filter rule (trend / RSI). Every indicator value is
+saved on each tick, so backtests can check whether a filter actually helps before you rely on it.
 
 ## History + report card
 

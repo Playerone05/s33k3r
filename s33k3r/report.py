@@ -21,6 +21,8 @@ import time
 
 from . import config
 from .history import CHECKPOINTS, connect
+from . import indicators
+from . import rules as rules_mod
 from .model import edge, fair_prob_yes, sigma_from_closes, taker_fee_per_contract
 
 BINS = [(0.0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.4), (0.4, 0.5),
@@ -42,9 +44,10 @@ def _ci(xs):
     return m - h, m + h
 
 
-def build_rows(db, since: float | None = None, min_edge: float | None = None) -> list[dict]:
-    """One row per (window, checkpoint) with our chance, Kalshi's quote and the outcome."""
-    min_edge = config.MIN_EDGE if min_edge is None else min_edge
+def build_rows(db, since: float | None = None, rules: dict | None = None) -> list[dict]:
+    """One row per (window, checkpoint) with our chance, Kalshi's quote and the outcome.
+    Signals use the same rules as the live bot (data/rules.json)."""
+    rules = rules or rules_mod.load()
     btc = {r["t"]: r["c"] for r in db.execute("SELECT t, c FROM btc_1m")}
     quotes = {(r["ticker"], r["secs_left"]): dict(r) for r in db.execute("SELECT * FROM hist_quotes")}
     q = "SELECT * FROM hist_windows WHERE result IN ('yes','no')"
@@ -75,11 +78,15 @@ def build_rows(db, since: float | None = None, min_edge: float | None = None) ->
             no_ask = (1 - yb) if yb else None      # buying NO = selling YES at the bid
             e_yes = edge(p, ya, config.FEE_CONTRACTS, config.FEE_RATE)
             e_no = edge(1 - p, no_ask, config.FEE_CONTRACTS, config.FEE_RATE)
-            side = None
-            if e_yes is not None and e_yes >= min_edge and (e_no is None or e_yes >= e_no):
-                side, e, price = "YES", e_yes, ya
-            elif e_no is not None and e_no >= min_edge:
-                side, e, price = "NO", e_no, no_ask
+            ind = {}
+            if rules["trend_filter"] or rules["rsi_filter"]:
+                ind = {"trend": "up" if indicators.ema(hist, 9)[-1] > indicators.ema(hist, 21)[-1] else "down",
+                       "rsi": indicators.rsi(hist)}
+            sig, _ = rules_mod.evaluate(rules, {"p": p, "secs_left": left, "yes_bid": yb, "yes_ask": ya,
+                                                "no_ask": no_ask, "edge_yes": e_yes, "edge_no": e_no, "ind": ind})
+            side = sig if sig in ("YES", "NO") else None
+            if side:
+                e, price = (e_yes, ya) if side == "YES" else (e_no, no_ask)
             pnl = None
             if side:
                 won = outcome if side == "YES" else 1 - outcome
@@ -92,7 +99,8 @@ def build_rows(db, since: float | None = None, min_edge: float | None = None) ->
 
 def summarize(rows: list[dict]) -> dict:
     out = {"generated": time.time(), "windows": len({r["ticker"] for r in rows}),
-           "settings": {"min_edge": config.MIN_EDGE, "fee_rate": config.FEE_RATE},
+           "settings": {"min_edge": rules_mod.load()["min_edge"], "fee_rate": config.FEE_RATE,
+                        "rules": rules_mod.load()},
            "checkpoints": [], "calibration": {}, "trades": {}}
     if rows:
         out["first"], out["last"] = min(r["close_ts"] for r in rows), max(r["close_ts"] for r in rows)

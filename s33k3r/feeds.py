@@ -94,13 +94,13 @@ class LiveFeeds:
         res = await asyncio.gather(*(self._one(n) for n in self.EXCHANGES))
         return {n: p for n, p in res if p}
 
-    async def minute_candles(self, minutes: int = 120) -> list[dict]:
-        """Recent 1-minute Coinbase candles, oldest first. The last one is still forming."""
+    async def candles(self, granularity: int = 60, n: int = 300) -> list[dict]:
+        """Recent Coinbase candles (60 / 300 / 900 s), oldest first. The last one is still forming."""
         r = await self.http.get(
             "https://api.exchange.coinbase.com/products/BTC-USD/candles",
-            params={"granularity": 60})
+            params={"granularity": granularity})
         r.raise_for_status()
-        rows = sorted(r.json(), key=lambda row: row[0])[-minutes:]
+        rows = sorted(r.json(), key=lambda row: row[0])[-n:]
         return [{"t": float(t), "l": float(lo), "h": float(hi), "o": float(o),
                  "c": float(c), "v": float(v)} for t, lo, hi, o, c, v in rows]
 
@@ -159,12 +159,26 @@ class SimFeeds:
         self._step()
         return {n: self.px * (1 + random.gauss(0, 2e-5)) for n in ("coinbase", "kraken", "bitstamp")}
 
-    async def minute_candles(self, minutes: int = 120) -> list[dict]:
+    async def candles(self, granularity: int = 60, n: int = 300) -> list[dict]:
+        ones = await self._minute_candles(max(n * granularity // 60, 300))
+        if granularity == 60:
+            return ones[-n:]
+        out: list[dict] = []
+        for c in ones:
+            t = c["t"] // granularity * granularity
+            if out and out[-1]["t"] == t:
+                b = out[-1]
+                b["h"], b["l"], b["c"], b["v"] = max(b["h"], c["h"]), min(b["l"], c["l"]), c["c"], b["v"] + c["v"]
+            else:
+                out.append({**c, "t": t})
+        return out[-n:]
+
+    async def _minute_candles(self, minutes: int = 300) -> list[dict]:
         """Fake history ending at the current price, plus real sim ticks per minute."""
         now_min = time.time() // 60 * 60
         if not hasattr(self, "_back"):
             px, back = self.px, []
-            for _ in range(minutes):
+            for _ in range(900):
                 back.append(px)
                 px *= math.exp(random.gauss(0, self.sigma * math.sqrt(60)))
             self._back = list(reversed(back))  # oldest first, ends near start price
@@ -172,8 +186,10 @@ class SimFeeds:
         out = []
         for i, c in enumerate(self._back):
             t = self._back_end - (len(self._back) - i) * 60
-            out.append({"t": t, "o": c, "h": c * 1.0003, "l": c * 0.9997, "c": c,
-                        "v": random.uniform(5, 40)})
+            prev = self._back[i - 1] if i else c
+            hi, lo = max(c, prev), min(c, prev)
+            out.append({"t": t, "o": prev, "h": hi * (1 + random.uniform(0, 3e-4)),
+                        "l": lo * (1 - random.uniform(0, 3e-4)), "c": c, "v": random.uniform(5, 40)})
         by_min: dict[float, list[float]] = {}
         for t, p in self.hist:
             by_min.setdefault(t // 60 * 60, []).append(p)

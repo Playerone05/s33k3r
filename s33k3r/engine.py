@@ -9,9 +9,12 @@ from collections import deque
 
 from . import config
 from .feeds import make_feeds
-from . import indicators
+from . import indicators, rules as rules_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
+from .paper import PaperBook
 from .store import Store
+
+TIMEFRAMES = (60, 300, 900)
 
 
 class Engine:
@@ -24,6 +27,10 @@ class Engine:
         self.kalshi_ts = 0.0
         self.sigma: float | None = None
         self.candles: list[dict] = []
+        self.tf_candles: dict[int, list[dict]] = {tf: [] for tf in TIMEFRAMES}
+        self.rules = rules_mod.load()
+        self.paper = PaperBook(self.store.db, config.FEE_RATE)
+        self.notes: list[str] = []
         self.market: dict | None = None
         self.strike: float | None = None
         self.strike_source = ""
@@ -69,9 +76,18 @@ class Engine:
             await asyncio.sleep(config.PRICE_POLL_SECS)
 
     async def _candle_loop(self) -> None:
-        """1-minute candles for volatility and chart indicators."""
+        """Candles for volatility (1m) and the chart's timeframes (1m / 5m / 15m)."""
         while True:
-            candles = await self.feeds.minute_candles(120)
+            for tf in TIMEFRAMES:
+                try:
+                    got = await self.feeds.candles(tf, 300)
+                    if got:
+                        self.tf_candles[tf] = got
+                except Exception as e:  # noqa: BLE001
+                    self.errors[f"candles_{tf // 60}m"] = f"{type(e).__name__}: {e}"[:200]
+                else:
+                    self.errors.pop(f"candles_{tf // 60}m", None)
+            candles = self.tf_candles[60]
             if candles:
                 self.candles = candles
                 s = sigma_from_closes([c["c"] for c in candles[:-1]][-60:])  # finished bars
@@ -98,10 +114,12 @@ class Engine:
 
     async def _settle_loop(self) -> None:
         while True:
-            for ticker in self.store.unsettled(time.time() - 5):
+            tickers = set(self.store.unsettled(time.time() - 5)) | set(self.paper.unsettled_tickers(time.time() - 5))
+            for ticker in tickers:
                 m = await self.feeds.market(ticker)
                 if m and m.get("result") in ("yes", "no"):
                     self.store.set_window(ticker, result=m["result"])
+                    self.paper.settle(ticker, m["result"])
             await asyncio.sleep(30)
 
     # -------------------------------------------------------------------- pricing
@@ -155,20 +173,12 @@ class Engine:
         e_yes = edge(p, m["yes_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
         e_no = edge(1 - p, m["no_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
 
+        ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
         stale = (now - self.price_ts > config.STALE_SECS) or p is None
-        if stale:
-            signal = "STALE"
-        elif not (config.MIN_SECS_LEFT <= secs_left <= config.MAX_SECS_LEFT):
-            signal = "WAIT"
-        elif e_yes is not None and e_yes >= config.MIN_EDGE and (e_no is None or e_yes >= e_no):
-            signal = "YES"
-        elif e_no is not None and e_no >= config.MIN_EDGE:
-            signal = "NO"
-        else:
-            signal = "NO TRADE"
-
-        if signal in ("YES", "NO") and signal != self._last_signal:
-            self.store.bump_signals(m["ticker"])
+        signal, self.notes = rules_mod.evaluate(self.rules, {
+            "stale": stale, "p": p, "secs_left": secs_left, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
+            "no_ask": m["no_ask"], "edge_yes": e_yes, "edge_no": e_no, "ind": ind})
+        fresh = signal in ("YES", "NO") and signal != self._last_signal
         self._last_signal = signal
 
         # checkpoints for the scoreboard (first tick at/after 5m and 1m left)
@@ -180,7 +190,6 @@ class Engine:
                 if secs_left <= 60 and row["p_1m"] is None:
                     self.store.set_window(m["ticker"], p_1m=p, mkt_1m=mid)
 
-        ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
         self.series.append([round(900 - secs_left, 1), p, mid, btc])
         self.last_tick = {
             "ts": now, "ticker": m["ticker"], "secs_left": secs_left, "btc": btc,
@@ -191,6 +200,13 @@ class Engine:
             "edge_yes": e_yes, "edge_no": e_no, "signal": signal, "ind": ind,
         }
         self.store.add_tick(self.last_tick)
+        if fresh:
+            self.store.bump_signals(m["ticker"])
+            self.paper.open(self.rules, m["ticker"], m["close_ts"], signal, self.last_tick)
+
+    def set_rules(self, new: dict) -> dict:
+        self.rules = rules_mod.save(new)
+        return self.rules
 
     # ---------------------------------------------------------------------- views
     def state(self) -> dict:
@@ -211,19 +227,30 @@ class Engine:
             "price_age": now - self.price_ts if self.price_ts else None,
             "kalshi_age": now - self.kalshi_ts if self.kalshi_ts else None,
             "errors": self.errors,
-            "settings": {"min_edge": config.MIN_EDGE, "fee_rate": config.FEE_RATE,
-                         "min_secs_left": config.MIN_SECS_LEFT,
-                         "max_secs_left": config.MAX_SECS_LEFT},
+            "settings": {**self.rules, "fee_rate": config.FEE_RATE},
+            "notes": self.notes if m else [],
         }
 
-    def chart(self) -> dict:
+    def chart(self, tf: int = 60) -> dict:
+        tf = tf if tf in TIMEFRAMES else 60
         m = self.market
         out = indicators.chart_payload(
-            self.candles, list(self.samples)[-200:],
-            m["open_ts"] if m else None, m["close_ts"] if m else None, self.strike)
+            self.tf_candles.get(tf) or [], list(self.samples)[-600:],
+            m["open_ts"] if m else None, m["close_ts"] if m else None, self.strike,
+            period=tf, sigma=self.sigma, now=time.time())
         since = out["bars"][0]["time"] if out["bars"] else time.time() - 7200
-        out["odds"] = self.store.minute_odds(since)
+        out["odds"] = self.store.minute_odds(since) if tf == 60 else []
+        out["results"] = self.store.results_since(since)
+        out["trades"] = self.paper.markers(since)
         return out
+
+    def paper_state(self) -> dict:
+        marks = {}
+        m = self.market
+        if m:
+            marks[m["ticker"]] = {"YES": m["yes_bid"],
+                                  "NO": (1 - m["yes_ask"]) if m["yes_ask"] is not None else None}
+        return self.paper.summary(self.rules["bankroll"], marks)
 
     def history(self) -> dict:
         return {"windows": self.store.recent_windows(12), "score": self.store.scoreboard()}
