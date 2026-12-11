@@ -62,3 +62,18 @@ def test_chart_payload_shapes():
     assert len(out["bars"]) == 60 and len(out["ema9"]) == 60
     assert len(out["bb_upper"]) == 41 and len(out["vwap"]) == 10
     assert out["rsi"] and out["strike"] == 100_010
+
+
+def test_minute_odds_last_value_per_minute(tmp_path):
+    from s33k3r.store import Store
+    st = Store(tmp_path / "t.db")
+    base = {"ticker": "A", "secs_left": 1, "btc": 1, "btc_sources": {}, "strike": 1, "sigma": 1,
+            "no_bid": None, "no_ask": None, "yes_ask_size": None, "no_ask_size": None,
+            "edge_yes": None, "edge_no": None, "signal": "", "ind": {}}
+    st.add_tick({**base, "ts": 120.0, "yes_bid": 0.40, "yes_ask": 0.42, "p_fair": 0.5})
+    st.add_tick({**base, "ts": 150.0, "yes_bid": 0.50, "yes_ask": 0.52, "p_fair": 0.6})
+    st.add_tick({**base, "ts": 185.0, "yes_bid": None, "yes_ask": None, "p_fair": None})
+    out = st.minute_odds(0)
+    assert [o["time"] for o in out] == [120, 180]
+    assert abs(out[0]["mid"] - 0.51) < 1e-9 and out[0]["p"] == 0.6
+    assert out[1]["mid"] is None

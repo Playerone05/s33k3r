@@ -218,9 +218,12 @@ class Engine:
 
     def chart(self) -> dict:
         m = self.market
-        return indicators.chart_payload(
+        out = indicators.chart_payload(
             self.candles, list(self.samples)[-200:],
             m["open_ts"] if m else None, m["close_ts"] if m else None, self.strike)
+        since = out["bars"][0]["time"] if out["bars"] else time.time() - 7200
+        out["odds"] = self.store.minute_odds(since)
+        return out
 
     def history(self) -> dict:
         return {"windows": self.store.recent_windows(12), "score": self.store.scoreboard()}

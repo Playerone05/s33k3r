@@ -87,6 +87,17 @@ class Store:
             "SELECT * FROM windows ORDER BY close_ts DESC LIMIT ?", [n]).fetchall()
         return [dict(r) for r in rows]
 
+    def minute_odds(self, since_ts: float) -> list[dict]:
+        """Last recorded Kalshi YES mid and our chance in each minute (for the chart)."""
+        rows = self.db.execute(
+            """SELECT ts, ticker, yes_bid, yes_ask, p_fair FROM ticks
+               WHERE ts >= ? ORDER BY ts""", [since_ts]).fetchall()
+        by_min: dict[int, dict] = {}
+        for r in rows:
+            mid = (r["yes_bid"] + r["yes_ask"]) / 2 if r["yes_bid"] is not None and r["yes_ask"] is not None else None
+            by_min[int(r["ts"] // 60 * 60)] = {"ticker": r["ticker"], "mid": mid, "p": r["p_fair"]}
+        return [{"time": t, **v} for t, v in sorted(by_min.items())]
+
     def scoreboard(self) -> dict:
         """Brier score (lower = better) for us vs Kalshi's mid, on settled windows."""
         out = {}

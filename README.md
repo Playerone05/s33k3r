@@ -4,8 +4,9 @@ A bot that watches Kalshi's 15-minute Bitcoin up/down markets (`KXBTC15M`),
 works out its own chance that each window settles YES, compares that to
 Kalshi's prices after fees, and records everything so setups can be tested over time.
 
-It runs on your computer and shows a narrow dashboard at **http://localhost:8000**,
-sized to sit next to your charts.
+It runs on your computer and shows a dashboard at **http://localhost:8000**.
+In a narrow window it's a single column that sits next to your charts; give it 900 px or more
+and it switches to a big chart on the left with the signal and odds on the right.
 
 > **Watch mode only (v0.1).** It shows ideas. It never places orders and needs no API keys.
 
@@ -37,7 +38,8 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 | BTC now vs Start | Median of Coinbase, Kraken, Bitstamp, Gemini vs the window's reference price |
 | Chance BTC finishes up | Ours (orange) vs Kalshi's mid price (blue), with a chart across the window |
 | YES / NO | Kalshi bid/ask and our edge per $1 contract after the fee |
-| BTC 1-min chart | Live candles (last bar updates every 2 s from the exchange median) with EMA 9/21, Bollinger bands (20, 2), this window's VWAP, the start price as a dashed line, and an RSI 14 pane. Toggle each indicator with the buttons above the chart. |
+| BTC 1-min chart | Live candles (last bar updates every 2 s) with EMA 9/21, Bollinger (20, 2), this window's VWAP, the start price as a dashed line, an RSI 14 pane, and an **odds band** at the bottom of the chart: Kalshi's YES price (blue) and our chance (pink dashed), one point per minute, 50% dotted. Toggle each with the buttons above the chart; your choices are remembered. |
+| Odds & edge / Scoreboard / Recent windows | Collapsible sections; each shows a one-line peek when closed. |
 | Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
 
 ## How the model works
