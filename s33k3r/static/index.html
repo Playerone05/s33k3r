@@ -179,7 +179,7 @@
         <div class="mk" id="mOurs" style="background:#fff"></div>
         <div class="mk" id="mMkt" style="background:var(--mkt)"></div>
       </div>
-      <div class="row dim" style="font-size:10.5px"><span>DOWN wins</span><span>white = ours · blue = Kalshi</span><span>UP wins</span></div>
+      <div class="row dim" style="font-size:10.5px"><span>DOWN wins</span><span id="modelLine">white = ours · blue = Kalshi</span><span>UP wins</span></div>
       <div class="grid2">
         <div class="mini"><h4 class="up">YES / UP</h4>
           <div class="row"><span class="dim">ask / bid</span><span class="mono"><span id="yAsk">–</span> / <span id="yBid">–</span></span></div>
@@ -218,6 +218,7 @@
           <label>Min edge after fees (¢)</label><input type="number" step="0.5" data-r="min_edge" data-scale="100">
           <label>Earliest call (sec left)</label><input type="number" step="10" data-r="max_secs_left">
           <label>Latest call (sec left)</label><input type="number" step="5" data-r="min_secs_left">
+          <label>Model</label><select data-r="model"><option value="math">Math</option><option value="blend">Blend (only if it passed its test)</option></select>
           <label>Sides</label><select data-r="sides"><option value="both">YES + NO</option><option value="yes">YES only</option><option value="no">NO only</option></select>
           <label>Min contract price (¢)</label><input type="number" step="1" data-r="min_price" data-scale="100">
           <label>Max contract price (¢)</label><input type="number" step="1" data-r="max_price" data-scale="100">
@@ -328,6 +329,10 @@ function render(s){
   $("vol").textContent = (s.mid != null ? "Kalshi " + pct0(s.mid) + " · " : "") + (t.sigma ? "vol " + (t.sigma*Math.sqrt(3600)*100).toFixed(2) + "%/hr" : "");
   const z = (t.ind || {}).z;
   $("zline").textContent = z == null ? "" : Math.abs(z).toFixed(1) + " moves to flip";
+  const pc0 = v => v == null ? "–" : Math.round(v * 100) + "%";
+  $("modelLine").textContent = "white = ours (" + (t.model_used || "math") + ")" +
+    (t.p_blend != null ? " · math " + pc0(t.p_math) + " · blend " + pc0(t.p_blend) + (s.blend && !s.blend.passed ? " (not passed)" : "") : "") +
+    " · blue = Kalshi";
 
   $("yAsk").textContent = cents(t.yes_ask); $("yBid").textContent = cents(t.yes_bid);
   $("nAsk").textContent = cents(t.no_ask);  $("nBid").textContent = cents(t.no_bid);

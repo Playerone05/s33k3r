@@ -9,7 +9,7 @@ from collections import deque
 
 from . import config
 from .feeds import make_feeds
-from . import indicators, rules as rules_mod
+from . import blend, indicators, rules as rules_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .paper import PaperBook
 from .store import Store
@@ -31,6 +31,8 @@ class Engine:
         self.rules = rules_mod.load()
         self.paper = PaperBook(self.store.db, config.FEE_RATE)
         self.notes: list[str] = []
+        self.blend_model = blend.load_model()
+        self._blend_checked = time.time()
         self.market: dict | None = None
         self.strike: float | None = None
         self.strike_source = ""
@@ -163,13 +165,25 @@ class Engine:
         btc = self.samples[-1][1] if self.samples else None
         obs = self._avg_between(m["close_ts"] - 60, now) if secs_left < 60 else None
 
-        p = None
+        p_math = None
         if btc and self.strike and self.sigma:
-            p = fair_prob_yes(btc, self.strike, self.sigma, secs_left, obs)
+            p_math = fair_prob_yes(btc, self.strike, self.sigma, secs_left, obs)
 
         mid = None
         if m["yes_bid"] is not None and m["yes_ask"] is not None:
             mid = (m["yes_bid"] + m["yes_ask"]) / 2
+
+        # blended model (Kalshi price + our math + momentum…), re-read when retrained
+        if now - self._blend_checked > 60:
+            self.blend_model, self._blend_checked = blend.load_model(), now
+        p_blend = None
+        if self.blend_model and p_math is not None and mid is not None and btc:
+            closes = [c["c"] for c in self.candles[:-1]][-60:] + [btc]
+            p_blend = blend.live_prob(self.blend_model, secs_left, p_math, mid, m["yes_bid"], m["yes_ask"],
+                                      closes, self.sigma)
+        passed = bool(self.blend_model and self.blend_model.get("gate", {}).get("passed"))
+        use_blend = self.rules.get("model") == "blend" and passed and p_blend is not None
+        p = p_blend if use_blend else p_math
         e_yes = edge(p, m["yes_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
         e_no = edge(1 - p, m["no_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
 
@@ -178,6 +192,11 @@ class Engine:
         signal, self.notes = rules_mod.evaluate(self.rules, {
             "stale": stale, "p": p, "secs_left": secs_left, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
             "no_ask": m["no_ask"], "edge_yes": e_yes, "edge_no": e_no, "ind": ind})
+        if self.rules.get("model") == "blend" and not use_blend:
+            self.notes = self.notes + ["blend not used: " + ("it didn't pass its walk-forward test, using math"
+                                       if self.blend_model and not passed else
+                                       "no trained blend yet (run python -m s33k3r.blend), using math"
+                                       if not self.blend_model else "missing inputs this tick, using math")]
         fresh = signal in ("YES", "NO") and signal != self._last_signal
         self._last_signal = signal
 
@@ -198,6 +217,7 @@ class Engine:
             "no_bid": m["no_bid"], "no_ask": m["no_ask"],
             "yes_ask_size": m["yes_ask_size"], "no_ask_size": m["no_ask_size"],
             "edge_yes": e_yes, "edge_no": e_no, "signal": signal, "ind": ind,
+            "p_math": p_math, "p_blend": p_blend, "model_used": "blend" if use_blend else "math",
         }
         self.store.add_tick(self.last_tick)
         if fresh:
@@ -229,6 +249,8 @@ class Engine:
             "errors": self.errors,
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},
             "notes": self.notes if m else [],
+            "blend": {"trained": self.blend_model.get("trained"), "windows": self.blend_model.get("windows"),
+                      "passed": bool(self.blend_model.get("gate", {}).get("passed"))} if self.blend_model else None,
         }
 
     def chart(self, tf: int = 60) -> dict:

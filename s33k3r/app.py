@@ -69,6 +69,12 @@ def report_data():
     return json.loads(path.read_text()) if path.exists() else {"missing": True}
 
 
+@app.get("/api/blend")
+def blend_data():
+    path = config.DB_PATH.parent / "blend_report.json"
+    return json.loads(path.read_text()) if path.exists() else {"missing": True}
+
+
 @app.get("/api/history")
 def history():
     return engine.history()

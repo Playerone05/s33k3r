@@ -25,6 +25,7 @@ DEFAULTS = {
     "contracts": 10,                          # paper trade size
     "max_trades_per_window": 1,
     "bankroll": 100.0,                        # paper starting balance
+    "model": "math",                          # math | blend (blend only if it passed its test)
 }
 
 LIMITS = {
@@ -70,6 +71,9 @@ def clean(new: dict, current: dict | None = None) -> dict:
             elif k == "sides":
                 v = str(v).lower()
                 r[k] = v if v in ("both", "yes", "no") else "both"
+            elif k == "model":
+                v = str(v).lower()
+                r[k] = v if v in ("math", "blend") else "math"
             else:
                 r[k] = v
         except (TypeError, ValueError):

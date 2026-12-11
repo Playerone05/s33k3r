@@ -48,6 +48,15 @@
     <table id="trades"></table>
     <div class="sub" style="margin-top:6px">"Expected" is what the model thought it would make; "actual" is what happened. If the 95% range includes 0¢, it could be luck.</div>
   </div>
+  <div class="card" id="blendCard">
+    <h2>4 · Blended model, tested only on windows it never saw <span id="gate"></span></h2>
+    <ul id="bVerdict" style="margin-bottom:8px"></ul>
+    <div class="grid">
+      <table id="bAcc"></table>
+      <table id="bTrades"></table>
+    </div>
+    <div class="sub" style="margin-top:6px">Build or refresh with <span class="mono">python -m s33k3r.blend</span>. "K recal" = Kalshi's price alone, re-calibrated: if the blend can't beat that, the extra inputs add nothing.</div>
+  </div>
   <div class="sub" style="text-align:center"><a href="/">← back to the live dashboard</a> · rebuild with <span class="mono">python -m s33k3r.report</span></div>
 </div>
 <script>
@@ -97,6 +106,24 @@ fetch("/api/report").then(r => r.json()).then(rep => {
              `<td class="mono ${cls}">${ct(b.avg_pnl)}</td><td class="mono">${b.ci_low == null ? "–" : ct(b.ci_low) + " … " + ct(b.ci_high)}</td>` +
              `<td class="mono">${b.total_pnl >= 0 ? "+" : ""}${b.total_pnl.toFixed(2)}</td></tr>`;
     }).join("");
+});
+fetch("/api/blend").then(r => r.json()).then(b => {
+  if (!b || b.missing || !b.checkpoints){
+    $("bVerdict").innerHTML = '<li>Not built yet. Run <span class="mono">python -m s33k3r.blend</span>.</li>'; return;
+  }
+  const g = b.gate || {};
+  $("gate").innerHTML = g.passed ? '<span class="up">· PASSED</span>' : '<span class="down">· NOT PASSED</span>';
+  $("bVerdict").innerHTML = b.verdict.map(() => "<li></li>").join("");
+  [...$("bVerdict").children].forEach((li, i) => li.textContent = b.verdict[i]);
+  $("bAcc").innerHTML = "<tr><th>left</th><th>blend</th><th>Kalshi</th><th>K recal</th><th>old math</th></tr>" +
+    b.checkpoints.map(c => `<tr><td>${c.left/60}m</td><td class="mono ${c.blend < c.kalshi ? "up" : "down"}">${f4(c.blend)}</td>` +
+      `<td class="mono">${f4(c.kalshi)}</td><td class="mono">${f4(c.kalshi_recal)}</td><td class="mono">${f4(c.ours)}</td></tr>`).join("");
+  const rows = [["blend", b.trades.all], ["old math", b.trades_math]];
+  for (const [k, v] of Object.entries(b.trades.by_edge)) rows.push(["edge " + k, v]);
+  $("bTrades").innerHTML = "<tr><th></th><th>trades</th><th>actual</th><th>95% range</th></tr>" +
+    rows.filter(([, v]) => v.n).map(([n, v]) => `<tr><td>${n}</td><td class="mono">${v.n}</td>` +
+      `<td class="mono ${v.ci_low > 0 ? "up" : v.ci_high < 0 ? "down" : ""}">${ct(v.avg_pnl)}</td>` +
+      `<td class="mono">${v.ci_low == null ? "–" : ct(v.ci_low) + " … " + ct(v.ci_high)}</td></tr>`).join("");
 });
 </script>
 </body>

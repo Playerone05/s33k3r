@@ -71,6 +71,26 @@ Kalshi keeps older markets in an archive (`/historical/...`). The downloader che
 cutoff and asks both places. Approximations: spot is Coinbase's 1-minute close (live mode uses a
 4-exchange median) and Kalshi prices are 1-minute candle closes.
 
+## Blended model
+
+```bash
+python -m s33k3r.blend      # after history is downloaded
+```
+
+Our first report card showed Kalshi's price is slightly *more* accurate than our math, and that our biggest
+"edges" were where we were most wrong. So instead of trying to beat Kalshi's price, the blend **uses it as an input**:
+for each checkpoint a small logistic regression combines Kalshi's mid, our math chance, BTC momentum (1m, 5m),
+RSI, EMA trend, volatility and the spread.
+
+It's tested **walk-forward**: train on every window before a date, predict the next week it has never seen,
+roll forward. Only those unseen predictions are scored, against Kalshi's price, Kalshi's price re-calibrated
+on its own ("K recal": if the blend can't beat that, the extra inputs add nothing), and the old math.
+
+**Gate:** the blend can drive live signals only if, on unseen windows, it beats Kalshi's price at 3+ of 5
+checkpoints **and** its simulated trades (your signal rules, ask + fee) have a 95% range above zero.
+Choose *Model → Blend* in Signal rules; if the blend hasn't passed, the bot keeps using the math model and says so.
+Re-run `python -m s33k3r.blend` (e.g. weekly, after `history`) to retrain; the live bot picks it up within a minute.
+
 ## How the model works
 
 KXBTC15M settles YES if the CF Benchmarks BTC index, averaged over the window's
