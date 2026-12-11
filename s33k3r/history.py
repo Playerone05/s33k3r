@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS btc_1m (
 def connect(path=None) -> sqlite3.Connection:
     path = path or config.DB_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path)
+    db = sqlite3.connect(path, timeout=30)
+    db.execute("PRAGMA journal_mode=WAL")  # safe to run while the live bot is writing
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     return db
