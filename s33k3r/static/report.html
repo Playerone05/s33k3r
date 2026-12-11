@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s33k3r · report card</title>
+<style>
+  :root{--bg:#0d0f12;--panel:#15181d;--line:#232831;--text:#e6e8eb;--dim:#8a919c;--yes:#2fbf71;--no:#e5484d;--ours:#ff6bcb;--mkt:#6ea8fe}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:14px;display:grid;gap:10px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  h1{font-size:18px;margin:0} h2{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px;margin:0 0 8px}
+  .sub{color:var(--dim);font-size:12px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--dim);font-weight:500;text-align:right;padding:4px;border-bottom:1px solid var(--line)}
+  td{text-align:right;padding:4px;border-bottom:1px solid #1b1f26}
+  th:first-child,td:first-child{text-align:left}
+  .up{color:var(--yes)} .down{color:var(--no)}
+  ul{margin:0;padding-left:18px} li{margin:4px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:760px){.grid{grid-template-columns:1fr}}
+  a{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row card">
+    <h1>Report card</h1>
+    <div class="sub" id="meta">loading…</div>
+  </div>
+  <div class="card"><h2>Verdict</h2><ul id="verdict"></ul></div>
+  <div class="grid">
+    <div class="card">
+      <h2>1 · Accuracy (Brier, lower = better)</h2>
+      <table id="acc"></table>
+      <div class="sub" style="margin-top:6px">Coin flip scores 0.2500. Head-to-head uses only windows where Kalshi's price is known.</div>
+    </div>
+    <div class="card">
+      <h2>2 · Calibration (5m &amp; 2m left)</h2>
+      <svg id="cal" viewBox="0 0 300 300" style="width:100%;max-width:340px;display:block;margin:auto"></svg>
+      <div class="sub" style="text-align:center">On the diagonal = honest. <span style="color:var(--ours)">●</span> ours <span style="color:var(--mkt)">●</span> Kalshi · dot size = windows</div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>3 · Signals as trades (first signal per window, taker price + fee)</h2>
+    <table id="trades"></table>
+    <div class="sub" style="margin-top:6px">"Expected" is what the model thought it would make; "actual" is what happened. If the 95% range includes 0¢, it could be luck.</div>
+  </div>
+  <div class="sub" style="text-align:center"><a href="/">← back to the live dashboard</a> · rebuild with <span class="mono">python -m s33k3r.report</span></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const f4 = x => x == null ? "–" : x.toFixed(4);
+const pc = x => x == null ? "–" : Math.round(x*100) + "%";
+const ct = x => x == null ? "–" : (x>=0?"+":"") + (x*100).toFixed(1) + "¢";
+const day = ts => new Date(ts*1000).toLocaleDateString([], {month:"short", day:"numeric"});
+fetch("/api/report").then(r => r.json()).then(rep => {
+  if (!rep || rep.missing){
+    $("meta").innerHTML = 'No report yet. Run <span class="mono">python -m s33k3r.history --days 30</span> then <span class="mono">python -m s33k3r.report</span>.';
+    return;
+  }
+  $("meta").textContent = rep.windows + " windows" + (rep.first ? " · " + day(rep.first) + " – " + day(rep.last) : "") +
+    (rep.yes_rate != null ? " · YES settled " + pc(rep.yes_rate) : "") + " · min edge " + ct(rep.settings.min_edge);
+  $("verdict").innerHTML = rep.verdict.map(v => "<li></li>").join("");
+  [...$("verdict").children].forEach((li, i) => li.textContent = rep.verdict[i]);
+
+  $("acc").innerHTML = "<tr><th>time left</th><th>windows</th><th>ours</th><th>Kalshi</th></tr>" +
+    rep.checkpoints.map(c => {
+      const win = c.ours_h2h != null && c.kalshi != null ? (c.ours_h2h < c.kalshi ? "up" : "down") : "";
+      return `<tr><td>${c.left/60} min</td><td class="mono">${c.n_quoted}</td><td class="mono ${win}">${f4(c.ours_h2h)}</td><td class="mono">${f4(c.kalshi)}</td></tr>`;
+    }).join("");
+
+  const svg = $("cal"), P = 38, W = 300 - 2*P, X = v => P + v*W, Y = v => 300 - P - v*W;
+  let s = `<rect x="${P}" y="${P}" width="${W}" height="${W}" fill="none" stroke="#232831"/>` +
+          `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" stroke="#3a404b" stroke-dasharray="4 4"/>`;
+  for (const v of [0, .5, 1]) s += `<text x="${X(v)}" y="292" fill="#8a919c" font-size="10" text-anchor="middle">${v*100}%</text>` +
+                                    `<text x="${P-6}" y="${Y(v)+3}" fill="#8a919c" font-size="10" text-anchor="end">${v*100}%</text>`;
+  s += `<text x="150" y="${P-10}" fill="#8a919c" font-size="10" text-anchor="middle">said (x) vs happened (y)</text>`;
+  const maxN = Math.max(1, ...["ours","kalshi"].flatMap(k => rep.calibration[k].map(b => b.n)));
+  for (const [k, col] of [["kalshi", "#6ea8fe"], ["ours", "#ff6bcb"]]){
+    const pts = rep.calibration[k].filter(b => b.n);
+    s += `<polyline fill="none" stroke="${col}" stroke-width="1.5" opacity=".6" points="${pts.map(b => X(b.said)+","+Y(b.happened)).join(" ")}"/>`;
+    for (const b of pts) s += `<circle cx="${X(b.said)}" cy="${Y(b.happened)}" r="${2 + 6*Math.sqrt(b.n/maxN)}" fill="${col}" opacity=".85"><title>${b.bin}: said ${pc(b.said)}, happened ${pc(b.happened)} (n=${b.n})</title></circle>`;
+  }
+  svg.innerHTML = s;
+
+  const t = rep.trades, rows = [["All signals", t.all]];
+  for (const [k, b] of Object.entries(t.by_checkpoint)) rows.push([k/60 + " min left", b]);
+  for (const [k, b] of Object.entries(t.by_side)) rows.push([k, b]);
+  for (const [k, b] of Object.entries(t.by_edge)) rows.push(["edge " + k, b]);
+  $("trades").innerHTML = "<tr><th></th><th>trades</th><th>win %</th><th>expected</th><th>actual</th><th>95% range</th><th>total $</th></tr>" +
+    rows.filter(([, b]) => b.n).map(([n, b]) => {
+      const cls = b.ci_low > 0 ? "up" : b.ci_high < 0 ? "down" : "";
+      return `<tr><td>${n}</td><td class="mono">${b.n}</td><td class="mono">${pc(b.win_rate)}</td><td class="mono">${ct(b.expected_edge)}</td>` +
+             `<td class="mono ${cls}">${ct(b.avg_pnl)}</td><td class="mono">${b.ci_low == null ? "–" : ct(b.ci_low) + " … " + ct(b.ci_high)}</td>` +
+             `<td class="mono">${b.total_pnl >= 0 ? "+" : ""}${b.total_pnl.toFixed(2)}</td></tr>`;
+    }).join("");
+});
+</script>
+</body>
+</html>

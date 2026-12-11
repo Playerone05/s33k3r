@@ -1,0 +1,275 @@
+"""Download settled KXBTC15M windows and BTC 1-minute candles for backtests.
+
+    python -m s33k3r.history --days 90          # ~8,600 windows
+    python -m s33k3r.history --days 7 --no-quotes   # fast: results only, no Kalshi prices
+
+Safe to re-run: it skips what's already saved and only fills gaps.
+
+Kalshi keeps recent markets on the normal endpoints and moves older ones to an
+archive (/historical/...); the cutoff between them comes from /historical/cutoff.
+This script asks both and merges the results.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sqlite3
+import sys
+import time
+from datetime import datetime, timezone
+
+import httpx
+
+from . import config
+from .feeds import _num, market_view, parse_ts
+
+CHECKPOINTS = (840, 600, 300, 120, 60)  # seconds left in the window
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS hist_windows (
+    ticker TEXT PRIMARY KEY,
+    open_ts REAL, close_ts REAL,
+    strike REAL, result TEXT,
+    quotes_done INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS hist_quotes (
+    ticker TEXT, secs_left INTEGER,
+    yes_bid REAL, yes_ask REAL, last REAL, volume REAL,
+    PRIMARY KEY (ticker, secs_left)
+);
+CREATE TABLE IF NOT EXISTS btc_1m (
+    t INTEGER PRIMARY KEY, o REAL, h REAL, l REAL, c REAL, v REAL
+);
+"""
+
+
+def connect(path=None) -> sqlite3.Connection:
+    path = path or config.DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.row_factory = sqlite3.Row
+    db.executescript(SCHEMA)
+    return db
+
+
+def _ts(v) -> float | None:
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    n = _num(v)
+    return n if n is not None else parse_ts(v)
+
+
+class Client:
+    """Small polite HTTP client: limited concurrency, retries on 429/5xx."""
+
+    def __init__(self, transport: httpx.AsyncBaseTransport | None = None, concurrency: int = 5) -> None:
+        self.http = httpx.AsyncClient(timeout=20.0, transport=transport,
+                                      headers={"User-Agent": "s33k3r/0.5 (history)"})
+        self.sem = asyncio.Semaphore(concurrency)
+
+    async def get(self, url: str, params: dict | None = None, ok404: bool = False):
+        for attempt in range(6):
+            async with self.sem:
+                try:
+                    r = await self.http.get(url, params=params)
+                except httpx.TransportError:
+                    r = None
+            if r is not None:
+                if r.status_code == 404 and ok404:
+                    return None
+                if r.status_code < 400:
+                    return r.json()
+                if r.status_code == 400:
+                    raise ValueError(f"400 from {url}: {r.text[:200]}")
+            await asyncio.sleep(min(2 ** attempt * 0.5, 10))
+        raise RuntimeError(f"gave up on {url} {params}")
+
+    async def close(self) -> None:
+        await self.http.aclose()
+
+
+# ----------------------------------------------------------------- windows
+async def fetch_cutoff(c: Client) -> float | None:
+    try:
+        j = await c.get(f"{config.KALSHI_API}/historical/cutoff")
+    except Exception:  # noqa: BLE001
+        return None
+    return _ts(j.get("market_settled_ts")) if j else None
+
+
+async def _page_markets(c: Client, path: str, params: dict, since: float) -> list[dict]:
+    out, cursor = [], None
+    while True:
+        p = {**params, "limit": 1000}
+        if cursor:
+            p["cursor"] = cursor
+        try:
+            j = await c.get(f"{config.KALSHI_API}{path}", p)
+        except ValueError:
+            # The archive may not accept every filter; fall back to just the series.
+            if set(params) - {"series_ticker"}:
+                return await _page_markets(c, path, {"series_ticker": params["series_ticker"]}, since)
+            raise
+        batch = j.get("markets", []) or []
+        out += batch
+        cursor = j.get("cursor")
+        if not cursor or not batch:
+            return out
+
+
+async def fetch_windows(c: Client, since: float, until: float) -> list[dict]:
+    """All settled windows of the series that closed in [since, until)."""
+    cutoff = await fetch_cutoff(c)
+    raw = []
+    live_params = {"series_ticker": config.SERIES, "status": "settled",
+                   "min_close_ts": int(max(since, cutoff or since)), "max_close_ts": int(until)}
+    raw += await _page_markets(c, "/markets", live_params, since)
+    if cutoff and cutoff > since:
+        hist_params = {"series_ticker": config.SERIES, "min_close_ts": int(since),
+                       "max_close_ts": int(min(cutoff, until))}
+        raw += await _page_markets(c, "/historical/markets", hist_params, since)
+
+    seen, out = set(), []
+    for m in raw:
+        v = market_view(m)
+        if (v["ticker"] in seen or v["result"] not in ("yes", "no")
+                or not v["close_ts"] or not (since <= v["close_ts"] < until)):
+            continue
+        seen.add(v["ticker"])
+        out.append(v)
+    out.sort(key=lambda v: v["close_ts"])
+    return out
+
+
+# ------------------------------------------------------------------ quotes
+async def fetch_quotes(c: Client, w: dict, cutoff: float | None) -> list[tuple]:
+    """Kalshi YES bid/ask at each checkpoint, from 1-minute candles."""
+    archived = cutoff is not None and w["close_ts"] < cutoff
+    path = (f"/historical/markets/{w['ticker']}/candlesticks" if archived
+            else f"/series/{config.SERIES}/markets/{w['ticker']}/candlesticks")
+    j = await c.get(f"{config.KALSHI_API}{path}",
+                    {"start_ts": int(w["open_ts"]), "end_ts": int(w["close_ts"]), "period_interval": 1},
+                    ok404=True)
+    by_end = {}
+    for k in (j or {}).get("candlesticks", []) or []:
+        end = _ts(k.get("end_period_ts"))
+        if end is not None:
+            by_end[int(end)] = k
+
+    def close_of(obj, name):
+        if not isinstance(obj, dict):
+            return None
+        v = _num(obj.get(f"{name}_dollars"))
+        if v is None and obj.get(name) is not None:
+            v = _num(obj.get(name))
+            v = v / 100 if v is not None else None
+        return v
+
+    rows = []
+    for left in CHECKPOINTS:
+        k = by_end.get(int(w["close_ts"] - left))
+        if not k:
+            continue
+        yb, ya = close_of(k.get("yes_bid"), "close"), close_of(k.get("yes_ask"), "close")
+        last = close_of(k.get("price"), "close")
+        rows.append((w["ticker"], left, yb, ya if ya and ya > 0 else None, last,
+                     _num(k.get("volume_fp") or k.get("volume"))))
+    return rows
+
+
+# --------------------------------------------------------------------- btc
+async def fetch_btc(c: Client, since: float, until: float, have: set[int]) -> list[tuple]:
+    """Coinbase 1-minute candles (300 per request)."""
+    starts = []
+    t = int(since // 60 * 60)
+    while t < until:
+        chunk = range(t, min(t + 300 * 60, int(until)), 60)
+        if any(m not in have for m in chunk):
+            starts.append(t)
+        t += 300 * 60
+
+    async def one(s: int) -> list[tuple]:
+        iso = lambda x: datetime.fromtimestamp(x, timezone.utc).isoformat()  # noqa: E731
+        rows = await c.get("https://api.exchange.coinbase.com/products/BTC-USD/candles",
+                           {"granularity": 60, "start": iso(s), "end": iso(min(s + 299 * 60, until))})
+        return [(int(r[0]), float(r[3]), float(r[2]), float(r[1]), float(r[4]), float(r[5])) for r in rows or []]
+
+    out: list[tuple] = []
+    for i in range(0, len(starts), 20):
+        for rows in await asyncio.gather(*(one(s) for s in starts[i:i + 20])):
+            out += rows
+        progress("BTC candles", min(i + 20, len(starts)), len(starts))
+    return out
+
+
+# -------------------------------------------------------------------- main
+def progress(label: str, done: int, total: int) -> None:
+    if total:
+        sys.stdout.write(f"\r  {label}: {done}/{total} ({done / total:.0%})   ")
+        sys.stdout.flush()
+        if done >= total:
+            sys.stdout.write("\n")
+
+
+async def run(days: float, quotes: bool = True, transport=None, db_path=None,
+              now: float | None = None) -> dict:
+    now = now or time.time()
+    since, until = now - days * 86400, now
+    db = connect(db_path)
+    c = Client(transport)
+    try:
+        print(f"Kalshi {config.SERIES}: settled windows from the last {days:g} days…")
+        cutoff = await fetch_cutoff(c)
+        windows = await fetch_windows(c, since, until)
+        db.executemany(
+            """INSERT INTO hist_windows (ticker, open_ts, close_ts, strike, result) VALUES (?,?,?,?,?)
+               ON CONFLICT(ticker) DO UPDATE SET strike=excluded.strike, result=excluded.result""",
+            [(w["ticker"], w["open_ts"], w["close_ts"], w["floor_strike"], w["result"]) for w in windows])
+        db.commit()
+        print(f"  {len(windows)} windows saved")
+
+        if quotes:
+            todo = [dict(r) for r in db.execute(
+                "SELECT * FROM hist_windows WHERE quotes_done=0 AND close_ts>=? ORDER BY close_ts",
+                [since])]
+            print(f"Kalshi prices for {len(todo)} windows (1-min candles)…")
+            for i in range(0, len(todo), 25):
+                batch = todo[i:i + 25]
+                results = await asyncio.gather(*(fetch_quotes(c, w, cutoff) for w in batch),
+                                               return_exceptions=True)
+                for w, rows in zip(batch, results):
+                    if isinstance(rows, Exception):
+                        continue
+                    db.executemany("INSERT OR REPLACE INTO hist_quotes VALUES (?,?,?,?,?,?)", rows)
+                    db.execute("UPDATE hist_windows SET quotes_done=1 WHERE ticker=?", [w["ticker"]])
+                db.commit()
+                progress("windows", min(i + 25, len(todo)), len(todo))
+
+        print("BTC 1-minute candles (Coinbase)…")
+        have = {r[0] for r in db.execute("SELECT t FROM btc_1m WHERE t>=?", [int(since) - 7200])}
+        rows = await fetch_btc(c, since - 7200, until, have)  # 2h extra for volatility lookback
+        db.executemany("INSERT OR REPLACE INTO btc_1m VALUES (?,?,?,?,?,?)", rows)
+        db.commit()
+        n_btc = db.execute("SELECT COUNT(*) FROM btc_1m").fetchone()[0]
+        n_w = db.execute("SELECT COUNT(*) FROM hist_windows").fetchone()[0]
+        n_q = db.execute("SELECT COUNT(DISTINCT ticker) FROM hist_quotes").fetchone()[0]
+        print(f"Done. {n_w} windows ({n_q} with Kalshi prices), {n_btc:,} BTC minutes in {db_path or config.DB_PATH}")
+        print("Next: python -m s33k3r.report")
+        return {"windows": n_w, "quoted": n_q, "btc_minutes": n_btc}
+    finally:
+        await c.close()
+        db.close()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--days", type=float, default=30, help="how far back (default 30)")
+    ap.add_argument("--no-quotes", action="store_true", help="skip Kalshi prices (much faster)")
+    a = ap.parse_args()
+    asyncio.run(run(a.days, quotes=not a.no_quotes))
+
+
+if __name__ == "__main__":
+    main()

@@ -42,6 +42,29 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 | Odds & edge / Scoreboard / Recent windows | Collapsible sections; each shows a one-line peek when closed. |
 | Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
 
+## History + report card
+
+Download past windows, then replay the model over them:
+
+```bash
+python -m s33k3r.history --days 30     # ~2,900 windows; re-run any time, it only fills gaps
+python -m s33k3r.report                # prints the report card and saves data/report.json
+```
+
+Open **http://localhost:8000/report** (also linked at the bottom of the dashboard) for the visual version.
+
+The report card answers, at 14, 10, 5, 2 and 1 minute left:
+
+1. **Accuracy**: Brier score, ours vs Kalshi's own price vs a coin flip (0.25). Lower is better.
+2. **Calibration**: when we say 70%, does YES happen about 70% of the time? Same check for Kalshi.
+3. **Signals as trades**: buy at the ask + fee whenever edge ≥ `MIN_EDGE` (first signal per window),
+   split by time left, side, and edge size, with a 95% range so luck isn't mistaken for an edge.
+4. **Verdict**: plain-English summary.
+
+Kalshi keeps older markets in an archive (`/historical/...`). The downloader checks the
+cutoff and asks both places. Approximations: spot is Coinbase's 1-minute close (live mode uses a
+4-exchange median) and Kalshi prices are 1-minute candle closes.
+
 ## How the model works
 
 KXBTC15M settles YES if the CF Benchmarks BTC index, averaged over the window's
@@ -67,7 +90,7 @@ file that isn't `.env`: this repo is public.
 
 1. **Watch** (this version): live pricing, signals, recorder, scoreboard
 2. **Paper**: log the trades a signal would take at real asks + fees, settle them, P&L per setup
-3. **Backtest & train**: Kalshi + BTC history, walk-forward tests, trained model vs the math model
+3. **Backtest & train**: history + report card ✅ → calibration layer → trained model with weekly retrain, promoted only if it beats the current one on unseen windows after fees
 4. **Live** (only if paper holds up): tiny stakes, daily loss cap, kill switch
 
 ## Ground rules
