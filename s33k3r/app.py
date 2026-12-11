@@ -6,9 +6,9 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from .engine import Engine
-from .summary import build as build_summary
 
 STATIC = Path(__file__).parent / "static"
 engine = Engine()
@@ -22,6 +22,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="s33k3r", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.get("/")
@@ -34,9 +35,9 @@ def state():
     return engine.state()
 
 
-@app.get("/api/summary")
-def summary():
-    return build_summary(engine.state())
+@app.get("/api/chart")
+def chart():
+    return engine.chart()
 
 
 @app.get("/api/history")

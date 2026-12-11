@@ -37,8 +37,7 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 | BTC now vs Start | Median of Coinbase, Kraken, Bitstamp, Gemini vs the window's reference price |
 | Chance BTC finishes up | Ours (orange) vs Kalshi's mid price (blue), with a chart across the window |
 | YES / NO | Kalshi bid/ask and our edge per $1 contract after the fee |
-| Indicators | 1-min trend (EMA 9 vs 21), RSI 14, Bollinger %B, momentum (1m / 5m), price vs this window's VWAP, and how many "typical moves" BTC is from flipping the result |
-| **Summary** button | Plain-English read of everything above: the question, price vs the line, trend, momentum, RSI, bands, VWAP, volatility, Kalshi vs our model, and the bot's call. Refreshes every 5 s while open. |
+| BTC 1-min chart | Live candles (last bar updates every 2 s from the exchange median) with EMA 9/21, Bollinger bands (20, 2), this window's VWAP, the start price as a dashed line, and an RSI 14 pane. Toggle each indicator with the buttons above the chart. |
 | Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
 
 ## How the model works
@@ -77,3 +76,5 @@ paper before money · "no trade" is a valid answer.
 ```bash
 pip install pytest && python -m pytest -q   # offline tests
 ```
+
+Chart library: [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) v4.2.3 (Apache 2.0), bundled in `s33k3r/static/vendor/`.

@@ -87,3 +87,80 @@ def compute(candles: list[dict], live: float | None, window_open_ts: float | Non
     else:
         out["z"] = out["typical_move"] = None
     return out
+
+
+# ---------------------------------------------------------------- chart series
+def rsi_series(closes: list[float], n: int = 14) -> list[float | None]:
+    out: list[float | None] = [None] * len(closes)
+    if len(closes) < n + 1:
+        return out
+    d = [b - a for a, b in zip(closes, closes[1:])]
+    ag = sum(max(x, 0) for x in d[:n]) / n
+    al = sum(max(-x, 0) for x in d[:n]) / n
+
+    def val(g: float, l: float) -> float:
+        return (100.0 if g > 0 else 50.0) if l == 0 else 100 - 100 / (1 + g / l)
+
+    out[n] = val(ag, al)
+    for i in range(n, len(d)):
+        ag = (ag * (n - 1) + max(d[i], 0)) / n
+        al = (al * (n - 1) + max(-d[i], 0)) / n
+        out[i + 1] = val(ag, al)
+    return out
+
+
+def merge_live(candles: list[dict], samples: list[tuple[float, float]]) -> list[dict]:
+    """Coinbase 1-min candles with the current minute rebuilt from our live
+    multi-exchange samples, so the last bar moves every couple of seconds."""
+    bars = [dict(c) for c in candles]
+    if not samples:
+        return bars
+    last_t = samples[-1][0] // 60 * 60
+    cur = [p for t, p in samples if t >= last_t]
+    if not cur:
+        return bars
+    if bars and bars[-1]["t"] == last_t:
+        b = bars[-1]
+        b["h"], b["l"], b["c"] = max(b["h"], *cur), min(b["l"], *cur), cur[-1]
+    elif not bars or bars[-1]["t"] < last_t:
+        bars.append({"t": last_t, "o": cur[0], "h": max(cur), "l": min(cur), "c": cur[-1], "v": 0.0})
+    return bars
+
+
+def chart_payload(candles: list[dict], samples: list[tuple[float, float]],
+                  open_ts: float | None, close_ts: float | None, strike: float | None) -> dict:
+    bars = merge_live(candles, samples)
+    ts = [int(b["t"]) for b in bars]
+    closes = [b["c"] for b in bars]
+
+    def line(vals):
+        return [{"time": t, "value": round(v, 2)} for t, v in zip(ts, vals) if v is not None]
+
+    e9, e21 = ema(closes, 9), ema(closes, 21)
+    up, mid, lo = [], [], []
+    for i in range(len(closes)):
+        if i + 1 < 20:
+            up.append(None); mid.append(None); lo.append(None)
+            continue
+        w = closes[i - 19:i + 1]
+        m = sum(w) / 20
+        sd = math.sqrt(sum((x - m) ** 2 for x in w) / 20)
+        up.append(m + 2 * sd); mid.append(m); lo.append(m - 2 * sd)
+
+    vw: list[float | None] = []
+    pv = vv = 0.0
+    for b in bars:
+        if open_ts and b["t"] >= open_ts and b["v"] > 0:
+            pv += (b["h"] + b["l"] + b["c"]) / 3 * b["v"]
+            vv += b["v"]
+        vw.append(pv / vv if (open_ts and b["t"] >= open_ts and vv) else None)
+
+    return {
+        "bars": [{"time": int(b["t"]), "open": b["o"], "high": b["h"], "low": b["l"],
+                  "close": b["c"]} for b in bars],
+        "ema9": line(e9), "ema21": line(e21),
+        "bb_upper": line(up), "bb_mid": line(mid), "bb_lower": line(lo),
+        "vwap": line(vw),
+        "rsi": [{"time": t, "value": round(v, 1)} for t, v in zip(ts, rsi_series(closes)) if v is not None],
+        "strike": strike, "open_ts": open_ts, "close_ts": close_ts,
+    }

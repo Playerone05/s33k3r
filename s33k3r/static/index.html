@@ -47,18 +47,10 @@
   th:first-child,td:first-child{text-align:left}
   .err{font-size:11px;color:var(--no);white-space:pre-wrap}
   .foot{font-size:11px;color:var(--dim);text-align:center;margin-top:6px}
-  .btn{background:#1d2128;color:var(--text);border:1px solid var(--line);border-radius:8px;
-       padding:5px 10px;font:600 12px inherit;cursor:pointer;margin-left:10px}
-  .btn:hover{border-color:var(--ours)} .btn.on{border-color:var(--ours);color:var(--ours)}
-  #summary{display:none} #summary.open{display:block}
-  .sumhead{font-size:16px;font-weight:700;margin-bottom:8px}
-  .sumhead.up{color:var(--yes)} .sumhead.down{color:var(--no)} .sumhead.neutral{color:var(--ours)}
-  .pt{margin:0 0 8px} .pt b{display:block;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
-  .note{font-size:11px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px;margin-top:4px}
-  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
-  .chip{background:#1d2128;border-radius:6px;padding:6px 7px}
-  .chip .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
-  .chip .v{font-weight:600}
+  .toggles{display:flex;gap:6px;margin:8px 4px}
+  .tg{background:#1d2128;color:var(--dim);border:1px solid var(--line);border-radius:99px;
+      padding:3px 10px;font:600 11px inherit;cursor:pointer}
+  .tg.on{color:var(--text);border-color:#4b5563}
 </style>
 </head>
 <body>
@@ -68,17 +60,11 @@
     <div class="health">
       <span><span class="dot" id="dPrice"></span>BTC</span>
       <span><span class="dot" id="dKalshi"></span>Kalshi</span>
-      <button class="btn" id="sumBtn" title="Plain-English read of the chart">Summary</button>
     </div>
   </header>
 
   <div class="signal" id="signal">STARTING…<small>waiting for data</small></div>
 
-  <div class="card" id="summary">
-    <div class="sumhead" id="sumHead">…</div>
-    <div id="sumBody"></div>
-    <div class="note" id="sumNote"></div>
-  </div>
 
   <div class="card">
     <div class="row">
@@ -99,6 +85,28 @@
     <div class="sub" id="sources" style="margin-top:4px"></div>
   </div>
 
+  <div class="card" style="padding:10px 8px">
+    <div class="row" style="padding:0 4px">
+      <div class="lbl">BTC 1-min · live</div>
+      <div class="sub mono" id="zline"></div>
+    </div>
+    <div class="toggles">
+      <button class="tg on" data-k="ema">EMA 9/21</button>
+      <button class="tg on" data-k="bb">Bollinger</button>
+      <button class="tg on" data-k="vwap">VWAP</button>
+      <button class="tg on" data-k="rsi">RSI</button>
+    </div>
+    <div id="pxchart" style="height:300px"></div>
+    <div id="rsichart" style="height:110px"></div>
+    <div class="legend" style="flex-wrap:wrap;padding:6px 4px 0">
+      <span><span class="sw" style="background:#f5a524"></span>EMA 9</span>
+      <span><span class="sw" style="background:#b392f0"></span>EMA 21</span>
+      <span><span class="sw" style="background:#5c6573"></span>Bollinger</span>
+      <span><span class="sw" style="background:#22d3ee"></span>VWAP (window)</span>
+      <span><span class="sw" style="background:#e6e8eb"></span>Start price</span>
+    </div>
+  </div>
+
   <div class="card">
     <div class="row">
       <div class="lbl">Chance BTC finishes up</div>
@@ -117,18 +125,6 @@
       <div class="sub mono" id="gap"></div>
     </div>
     <canvas id="chart" width="840" height="240"></canvas>
-  </div>
-
-  <div class="card">
-    <div class="row"><div class="lbl">Indicators (1-min)</div><div class="sub mono" id="zline"></div></div>
-    <div class="chips">
-      <div class="chip"><div class="k">Trend</div><div class="v mono" id="iTrend">–</div></div>
-      <div class="chip"><div class="k">RSI 14</div><div class="v mono" id="iRsi">–</div></div>
-      <div class="chip"><div class="k">Boll %B</div><div class="v mono" id="iPb">–</div></div>
-      <div class="chip"><div class="k">Mom 1m</div><div class="v mono" id="iM1">–</div></div>
-      <div class="chip"><div class="k">Mom 5m</div><div class="v mono" id="iM5">–</div></div>
-      <div class="chip"><div class="k">vs VWAP</div><div class="v mono" id="iVw">–</div></div>
-    </div>
   </div>
 
   <div class="grid2">
@@ -165,6 +161,7 @@
   <div class="foot">Watch mode: shows ideas only. It never places orders.</div>
 </div>
 
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const usd = v => v == null ? "–" : "$" + v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -225,7 +222,8 @@ function render(s){
 
   const errs = Object.entries(s.errors || {}).map(([k,v]) => k + ": " + v);
   $("errors").textContent = errs.join("\n");
-  renderInd(t.ind, t);
+  const z = (t.ind || {}).z;
+  $("zline").textContent = z == null ? "" : Math.abs(z).toFixed(1) + " typical moves from flipping";
   drawChart(s.series || []);
 }
 
@@ -282,40 +280,79 @@ async function pollHistory(){
   try { renderHistory(await (await fetch("/api/history")).json()); } catch(e){}
 }
 
-function sd(v){ return v == null ? "–" : (v>=0?"+$":"−$") + Math.abs(v).toFixed(0); }
-function color(el, good){ el.className = "v mono " + (good == null ? "" : good ? "up" : "down"); }
-function renderInd(i, t){
-  i = i || {};
-  $("iTrend").textContent = i.trend ? (i.trend === "up" ? "▲ up" : "▼ down") : "–"; color($("iTrend"), i.trend ? i.trend === "up" : null);
-  $("iRsi").textContent = i.rsi == null ? "–" : i.rsi.toFixed(0);
-  $("iRsi").className = "v mono " + (i.rsi == null ? "" : i.rsi >= 70 ? "down" : i.rsi <= 30 ? "up" : "");
-  $("iPb").textContent = i.pct_b == null ? "–" : i.pct_b.toFixed(2);
-  $("iM1").textContent = sd(i.mom_1m); color($("iM1"), i.mom_1m == null ? null : i.mom_1m >= 0);
-  $("iM5").textContent = sd(i.mom_5m); color($("iM5"), i.mom_5m == null ? null : i.mom_5m >= 0);
-  $("iVw").textContent = sd(i.vs_vwap); color($("iVw"), i.vs_vwap == null ? null : i.vs_vwap >= 0);
-  $("zline").textContent = i.z == null ? "" : Math.abs(i.z).toFixed(1) + " typical moves from flipping";
-}
 
-let sumOpen = false;
-async function loadSummary(){
-  if (!sumOpen) return;
-  try {
-    const s = await (await fetch("/api/summary")).json();
-    $("sumHead").textContent = s.headline; $("sumHead").className = "sumhead " + s.bias;
-    $("sumBody").innerHTML = s.points.map(p => '<p class="pt"><b></b><span></span></p>').join("");
-    [...$("sumBody").children].forEach((el, k) => {
-      el.querySelector("b").textContent = s.points[k].title; el.querySelector("span").textContent = s.points[k].text; });
-    $("sumNote").textContent = s.note || "";
-  } catch(e){ $("sumHead").textContent = "Summary unavailable: " + e; }
-}
-$("sumBtn").onclick = () => {
-  sumOpen = !sumOpen; $("summary").classList.toggle("open", sumOpen); $("sumBtn").classList.toggle("on", sumOpen);
-  if (sumOpen){ $("sumHead").textContent = "Reading the chart…"; $("sumBody").innerHTML = ""; loadSummary(); }
+// ------------------------------------------------------------- live BTC chart
+const TZ = -new Date().getTimezoneOffset() * 60;          // show local time
+const loc = arr => arr.map(p => ({...p, time: p.time + TZ}));
+const base = {
+  layout: {background: {color: "transparent"}, textColor: "#8a919c", fontSize: 11},
+  grid: {vertLines: {color: "#1b1f26"}, horzLines: {color: "#1b1f26"}},
+  rightPriceScale: {borderColor: "#232831"},
+  timeScale: {borderColor: "#232831", timeVisible: true, secondsVisible: false, rightOffset: 3},
+  crosshair: {mode: 0},
 };
-setInterval(loadSummary, 5000);
+const px = LightweightCharts.createChart($("pxchart"), {...base, autoSize: true});
+const candles = px.addCandlestickSeries({upColor: "#2fbf71", downColor: "#e5484d", borderVisible: false,
+  wickUpColor: "#2fbf71", wickDownColor: "#e5484d", priceFormat: {type: "price", precision: 0, minMove: 1}});
+const mk = (o) => px.addLineSeries({lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
+  crosshairMarkerVisible: false, ...o});
+const S = {
+  ema: [mk({color: "#f5a524", lineWidth: 2}), mk({color: "#b392f0", lineWidth: 2})],
+  bb: [mk({color: "#5c6573"}), mk({color: "#3a404b", lineStyle: 2}), mk({color: "#5c6573"})],
+  vwap: [mk({color: "#22d3ee", lineWidth: 2, lineStyle: 1})],
+};
+const rc = LightweightCharts.createChart($("rsichart"), {...base, autoSize: true,
+  rightPriceScale: {borderColor: "#232831", scaleMargins: {top: 0.1, bottom: 0.1}}});
+const rsi = rc.addLineSeries({color: "#e6e8eb", lineWidth: 1, priceLineVisible: false,
+  autoscaleInfoProvider: () => ({priceRange: {minValue: 0, maxValue: 100}})});
+for (const [lvl, c] of [[70, "#e5484d"], [30, "#2fbf71"], [50, "#3a404b"]])
+  rsi.createPriceLine({price: lvl, color: c, lineWidth: 1, lineStyle: 2, axisLabelVisible: lvl !== 50});
 
-poll(); pollHistory();
-setInterval(poll, 1000); setInterval(pollHistory, 15000); setInterval(tickClock, 250);
+// keep the two panes scrolled together
+let syncing = false;
+const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => {
+  if (syncing || !r) return; syncing = true; b.timeScale().setVisibleLogicalRange(r); syncing = false; });
+link(px, rc); link(rc, px);
+
+const shown = {ema: true, bb: true, vwap: true, rsi: true};
+function applyToggles(){
+  for (const k of ["ema", "bb", "vwap"]) S[k].forEach(s => s.applyOptions({visible: shown[k]}));
+  $("rsichart").style.display = shown.rsi ? "" : "none";
+  px.applyOptions({timeScale: {visible: !shown.rsi}});
+}
+document.querySelectorAll(".tg").forEach(b => b.onclick = () => {
+  shown[b.dataset.k] = !shown[b.dataset.k]; b.classList.toggle("on", shown[b.dataset.k]); applyToggles(); });
+applyToggles();
+
+let strikeLine = null, strikeVal = null, first = true;
+async function pollChart(){
+  let d;
+  try { d = await (await fetch("/api/chart")).json(); } catch(e){ return; }
+  if (!d.bars.length) return;
+  candles.setData(loc(d.bars));
+  S.ema[0].setData(loc(d.ema9)); S.ema[1].setData(loc(d.ema21));
+  S.bb[0].setData(loc(d.bb_upper)); S.bb[1].setData(loc(d.bb_mid)); S.bb[2].setData(loc(d.bb_lower));
+  S.vwap[0].setData(loc(d.vwap));
+  rsi.setData(loc(d.rsi));
+  if (d.strike !== strikeVal){
+    if (strikeLine) candles.removePriceLine(strikeLine);
+    strikeLine = d.strike ? candles.createPriceLine({price: d.strike, color: "#e6e8eb", lineWidth: 1,
+      lineStyle: 2, axisLabelVisible: true, title: "start"}) : null;
+    strikeVal = d.strike;
+  }
+  if (d.open_ts){
+    const t = Math.floor(d.open_ts / 60) * 60 + TZ;
+    candles.setMarkers([{time: t, position: "aboveBar", color: "#8a919c", shape: "arrowDown", text: "window"}]);
+  }
+  if (first){
+    const n = d.bars.length;
+    px.timeScale().setVisibleLogicalRange({from: n - 45, to: n + 2});
+    first = false;
+  }
+}
+
+poll(); pollHistory(); pollChart();
+setInterval(poll, 1000); setInterval(pollChart, 2000); setInterval(pollHistory, 15000); setInterval(tickClock, 250);
 </script>
 </body>
 </html>

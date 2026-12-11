@@ -216,5 +216,11 @@ class Engine:
                          "max_secs_left": config.MAX_SECS_LEFT},
         }
 
+    def chart(self) -> dict:
+        m = self.market
+        return indicators.chart_payload(
+            self.candles, list(self.samples)[-200:],
+            m["open_ts"] if m else None, m["close_ts"] if m else None, self.strike)
+
     def history(self) -> dict:
         return {"windows": self.store.recent_windows(12), "score": self.store.scoreboard()}

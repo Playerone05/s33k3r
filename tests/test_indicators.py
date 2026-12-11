@@ -1,7 +1,6 @@
 import time
 
 from s33k3r import indicators as ind
-from s33k3r.summary import build
 
 
 def candles(closes, start=0.0):
@@ -44,14 +43,22 @@ def test_compute_uses_live_price_and_z():
     assert out["vwap"] is not None
 
 
-def test_summary_waiting_and_live():
-    assert build({"market": None, "tick": {}})["headline"] == "Waiting for data"
-    now = time.time()
+def test_rsi_series_matches_rsi():
+    closes = [100 + ((i * 7) % 5) - i * 0.3 for i in range(40)]
+    assert abs(ind.rsi_series(closes)[-1] - ind.rsi(closes)) < 1e-9
+
+
+def test_merge_live_updates_and_appends():
+    cs = candles([100.0, 101.0], start=600)          # bars at 600 and 660
+    merged = ind.merge_live(cs, [(665, 103.0), (670, 99.0)])
+    assert merged[-1]["c"] == 99.0 and merged[-1]["h"] == 106.0 and merged[-1]["l"] == 96.0
+    merged = ind.merge_live(cs, [(725, 102.0)])       # new minute not in Coinbase yet
+    assert len(merged) == 3 and merged[-1]["t"] == 720
+
+
+def test_chart_payload_shapes():
     cs = candles([100_000 + i for i in range(60)])
-    i = ind.compute(cs, 100_150, now - 300, 100_000, 9e-5, 600)
-    s = build({"market": {"open_ts": now - 300, "close_ts": now + 600}, "mid": 0.6,
-               "tick": {"btc": 100_150, "strike": 100_000, "secs_left": 600, "p_fair": 0.7,
-                        "signal": "YES", "edge_yes": 0.05, "edge_no": -0.2, "ind": i}})
-    assert s["bias"] == "up"
-    titles = [p["title"] for p in s["points"]]
-    assert "Price vs the line" in titles and "Bot's call" in titles
+    out = ind.chart_payload(cs, [], cs[50]["t"], cs[50]["t"] + 900, 100_010)
+    assert len(out["bars"]) == 60 and len(out["ema9"]) == 60
+    assert len(out["bb_upper"]) == 41 and len(out["vwap"]) == 10
+    assert out["rsi"] and out["strike"] == 100_010
