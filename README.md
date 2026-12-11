@@ -1,0 +1,74 @@
+# s33k3r
+
+A bot that watches Kalshi's 15-minute Bitcoin up/down markets (`KXBTC15M`),
+works out its own chance that each window settles YES, compares that to
+Kalshi's prices after fees, and records everything so setups can be tested over time.
+
+It runs on your computer and shows a narrow dashboard at **http://localhost:8000**,
+sized to sit next to your charts.
+
+> **Watch mode only (v0.1).** It shows ideas. It never places orders and needs no API keys.
+
+## Run it (Ubuntu)
+
+```bash
+git clone https://github.com/Playerone05/s33k3r.git ~/s33k3r
+cd ~/s33k3r
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m s33k3r
+```
+
+Open http://localhost:8000 and snap the browser window beside your charts.
+Stop with `Ctrl+C`. Data is saved in `data/s33k3r.db` (never pushed to GitHub).
+
+No network or markets closed? Try the fake-data mode to see the dashboard work:
+
+```bash
+S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
+```
+
+## What the dashboard shows
+
+| Panel | Meaning |
+|---|---|
+| Signal | `BUY YES` / `BUY NO` when our edge after fees beats `MIN_EDGE`; `NO TRADE`, `WAIT` (first minute / last seconds) or `STALE` (old data) otherwise |
+| Window / Time left | Current KXBTC15M market and countdown |
+| BTC now vs Start | Median of Coinbase, Kraken, Bitstamp, Gemini vs the window's reference price |
+| Chance BTC finishes up | Ours (orange) vs Kalshi's mid price (blue), with a chart across the window |
+| YES / NO | Kalshi bid/ask and our edge per $1 contract after the fee |
+| Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
+
+## How the model works
+
+KXBTC15M settles YES if the CF Benchmarks BTC index, averaged over the window's
+**last 60 seconds**, is at least its average over the 60 seconds **before the window opened**.
+
+1. **Spot**: median of four exchanges (a stand-in for the CF index).
+2. **Strike**: Kalshi's `floor_strike` when the market shows it; otherwise our own
+   recorded average for the minute before open; otherwise a Coinbase 1-minute close (approx).
+3. **Volatility**: from the last 60 Coinbase 1-minute candles, refreshed every minute.
+4. **Chance of YES**: random-walk math that accounts for the final-minute averaging,
+   and inside the last minute uses the part of the average already seen.
+5. **Edge** = chance − ask − fee, with Kalshi's fee `round_up(0.07 × C × P × (1−P))`.
+
+## Settings
+
+Copy `.env.example` to `.env` and change values there. Never put API keys in any
+file that isn't `.env`: this repo is public.
+
+## Roadmap
+
+1. **Watch** (this version): live pricing, signals, recorder, scoreboard
+2. **Paper**: log the trades a signal would take at real asks + fees, settle them, P&L per setup
+3. **Backtest & train**: Kalshi + BTC history, walk-forward tests, trained model vs the math model
+4. **Live** (only if paper holds up): tiny stakes, daily loss cap, kill switch
+
+## Ground rules
+
+No future data in inputs · must beat Kalshi's own price · too-good backtest = bug ·
+paper before money · "no trade" is a valid answer.
+
+```bash
+pip install pytest && python -m pytest -q   # offline tests
+```

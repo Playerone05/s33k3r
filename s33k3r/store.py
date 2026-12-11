@@ -1,0 +1,97 @@
+"""SQLite recorder. Every tick and every window is saved so later phases
+(paper trading, backtests, training) can use real data we collected ourselves."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS ticks (
+    ts REAL NOT NULL,
+    ticker TEXT,
+    secs_left REAL,
+    btc REAL,
+    btc_sources TEXT,
+    strike REAL,
+    sigma REAL,
+    p_fair REAL,
+    yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
+    yes_ask_size REAL, no_ask_size REAL,
+    edge_yes REAL, edge_no REAL,
+    signal TEXT
+);
+CREATE INDEX IF NOT EXISTS ticks_ticker ON ticks(ticker, ts);
+
+CREATE TABLE IF NOT EXISTS windows (
+    ticker TEXT PRIMARY KEY,
+    open_ts REAL, close_ts REAL,
+    strike REAL, strike_source TEXT,
+    p_5m REAL, mkt_5m REAL,
+    p_1m REAL, mkt_1m REAL,
+    signals INTEGER DEFAULT 0,
+    result TEXT DEFAULT ''
+);
+"""
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        self.db.commit()
+
+    def add_tick(self, t: dict) -> None:
+        self.db.execute(
+            """INSERT INTO ticks VALUES (:ts,:ticker,:secs_left,:btc,:btc_sources,:strike,:sigma,
+               :p_fair,:yes_bid,:yes_ask,:no_bid,:no_ask,:yes_ask_size,:no_ask_size,
+               :edge_yes,:edge_no,:signal)""",
+            {**t, "btc_sources": json.dumps(t.get("btc_sources") or {})})
+        self.db.commit()
+
+    def upsert_window(self, w: dict) -> None:
+        cols = ["ticker", "open_ts", "close_ts", "strike", "strike_source"]
+        self.db.execute(
+            f"""INSERT INTO windows ({",".join(cols)}) VALUES ({",".join("?" * len(cols))})
+                ON CONFLICT(ticker) DO UPDATE SET strike=excluded.strike,
+                strike_source=excluded.strike_source""",
+            [w.get(c) for c in cols])
+        self.db.commit()
+
+    def set_window(self, ticker: str, **fields) -> None:
+        if not fields:
+            return
+        sets = ",".join(f"{k}=?" for k in fields)
+        self.db.execute(f"UPDATE windows SET {sets} WHERE ticker=?", [*fields.values(), ticker])
+        self.db.commit()
+
+    def bump_signals(self, ticker: str) -> None:
+        self.db.execute("UPDATE windows SET signals=signals+1 WHERE ticker=?", [ticker])
+        self.db.commit()
+
+    def unsettled(self, before_ts: float) -> list[str]:
+        rows = self.db.execute(
+            "SELECT ticker FROM windows WHERE result='' AND close_ts < ? ORDER BY close_ts DESC LIMIT 20",
+            [before_ts]).fetchall()
+        return [r["ticker"] for r in rows]
+
+    def recent_windows(self, n: int = 12) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT * FROM windows ORDER BY close_ts DESC LIMIT ?", [n]).fetchall()
+        return [dict(r) for r in rows]
+
+    def scoreboard(self) -> dict:
+        """Brier score (lower = better) for us vs Kalshi's mid, on settled windows."""
+        out = {}
+        for label, pcol, mcol in (("5m", "p_5m", "mkt_5m"), ("1m", "p_1m", "mkt_1m")):
+            r = self.db.execute(
+                f"""SELECT COUNT(*) n,
+                    AVG(({pcol} - (result='yes')) * ({pcol} - (result='yes'))) ours,
+                    AVG(({mcol} - (result='yes')) * ({mcol} - (result='yes'))) mkt
+                    FROM windows WHERE result IN ('yes','no')
+                    AND {pcol} IS NOT NULL AND {mcol} IS NOT NULL""").fetchone()
+            out[label] = {"n": r["n"], "ours": r["ours"], "kalshi": r["mkt"]}
+        out["ticks"] = self.db.execute("SELECT COUNT(*) FROM ticks").fetchone()[0]
+        return out
