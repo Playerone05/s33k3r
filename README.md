@@ -37,6 +37,8 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 | BTC now vs Start | Median of Coinbase, Kraken, Bitstamp, Gemini vs the window's reference price |
 | Chance BTC finishes up | Ours (orange) vs Kalshi's mid price (blue), with a chart across the window |
 | YES / NO | Kalshi bid/ask and our edge per $1 contract after the fee |
+| Indicators | 1-min trend (EMA 9 vs 21), RSI 14, Bollinger %B, momentum (1m / 5m), price vs this window's VWAP, and how many "typical moves" BTC is from flipping the result |
+| **Summary** button | Plain-English read of everything above: the question, price vs the line, trend, momentum, RSI, bands, VWAP, volatility, Kalshi vs our model, and the bot's call. Refreshes every 5 s while open. |
 | Scoreboard | Brier score of ours vs Kalshi at 5 min and 1 min left, on settled windows. Lower is better. If ours isn't lower over a few hundred windows, we have no edge. |
 
 ## How the model works
@@ -51,6 +53,9 @@ KXBTC15M settles YES if the CF Benchmarks BTC index, averaged over the window's
 4. **Chance of YES**: random-walk math that accounts for the final-minute averaging,
    and inside the last minute uses the part of the average already seen.
 5. **Edge** = chance − ask − fee, with Kalshi's fee `round_up(0.07 × C × P × (1−P))`.
+
+Indicators are **context only**. The BUY calls still come only from the price model.
+Every indicator value is saved on each tick, so the backtest phase can check whether any of them add an edge before the bot uses them.
 
 ## Settings
 

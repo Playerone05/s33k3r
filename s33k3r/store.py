@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS ticks (
     yes_bid REAL, yes_ask REAL, no_bid REAL, no_ask REAL,
     yes_ask_size REAL, no_ask_size REAL,
     edge_yes REAL, edge_no REAL,
-    signal TEXT
+    signal TEXT,
+    ind TEXT
 );
 CREATE INDEX IF NOT EXISTS ticks_ticker ON ticks(ticker, ts);
 
@@ -41,14 +42,18 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(ticks)")}
+        if "ind" not in cols:  # databases made by v0.1
+            self.db.execute("ALTER TABLE ticks ADD COLUMN ind TEXT")
         self.db.commit()
 
     def add_tick(self, t: dict) -> None:
         self.db.execute(
             """INSERT INTO ticks VALUES (:ts,:ticker,:secs_left,:btc,:btc_sources,:strike,:sigma,
                :p_fair,:yes_bid,:yes_ask,:no_bid,:no_ask,:yes_ask_size,:no_ask_size,
-               :edge_yes,:edge_no,:signal)""",
-            {**t, "btc_sources": json.dumps(t.get("btc_sources") or {})})
+               :edge_yes,:edge_no,:signal,:ind)""",
+            {**t, "btc_sources": json.dumps(t.get("btc_sources") or {}),
+             "ind": json.dumps(t.get("ind") or {})})
         self.db.commit()
 
     def upsert_window(self, w: dict) -> None:

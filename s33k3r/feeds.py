@@ -94,14 +94,15 @@ class LiveFeeds:
         res = await asyncio.gather(*(self._one(n) for n in self.EXCHANGES))
         return {n: p for n, p in res if p}
 
-    async def minute_closes(self, minutes: int = 60) -> list[float]:
-        """Recent 1-minute closes from Coinbase, oldest first (for volatility)."""
+    async def minute_candles(self, minutes: int = 120) -> list[dict]:
+        """Recent 1-minute Coinbase candles, oldest first. The last one is still forming."""
         r = await self.http.get(
             "https://api.exchange.coinbase.com/products/BTC-USD/candles",
             params={"granularity": 60})
         r.raise_for_status()
         rows = sorted(r.json(), key=lambda row: row[0])[-minutes:]
-        return [float(row[4]) for row in rows]
+        return [{"t": float(t), "l": float(lo), "h": float(hi), "o": float(o),
+                 "c": float(c), "v": float(v)} for t, lo, hi, o, c, v in rows]
 
     async def minute_close_at(self, ts: float) -> float | None:
         """Coinbase 1-minute close for the minute starting at `ts` (fallback strike)."""
@@ -158,12 +159,29 @@ class SimFeeds:
         self._step()
         return {n: self.px * (1 + random.gauss(0, 2e-5)) for n in ("coinbase", "kraken", "bitstamp")}
 
-    async def minute_closes(self, minutes: int = 60) -> list[float]:
-        base = self.px
-        out = [base]
-        for _ in range(minutes - 1):
-            out.append(out[-1] * math.exp(random.gauss(0, self.sigma * math.sqrt(60))))
-        return out
+    async def minute_candles(self, minutes: int = 120) -> list[dict]:
+        """Fake history ending at the current price, plus real sim ticks per minute."""
+        now_min = time.time() // 60 * 60
+        if not hasattr(self, "_back"):
+            px, back = self.px, []
+            for _ in range(minutes):
+                back.append(px)
+                px *= math.exp(random.gauss(0, self.sigma * math.sqrt(60)))
+            self._back = list(reversed(back))  # oldest first, ends near start price
+            self._back_end = now_min
+        out = []
+        for i, c in enumerate(self._back):
+            t = self._back_end - (len(self._back) - i) * 60
+            out.append({"t": t, "o": c, "h": c * 1.0003, "l": c * 0.9997, "c": c,
+                        "v": random.uniform(5, 40)})
+        by_min: dict[float, list[float]] = {}
+        for t, p in self.hist:
+            by_min.setdefault(t // 60 * 60, []).append(p)
+        for t in sorted(by_min):
+            ps = by_min[t]
+            out.append({"t": t, "o": ps[0], "h": max(ps), "l": min(ps), "c": ps[-1],
+                        "v": random.uniform(5, 40)})
+        return out[-minutes:]
 
     async def minute_close_at(self, ts: float) -> float | None:
         before = [p for t, p in self.hist if ts <= t < ts + 60]

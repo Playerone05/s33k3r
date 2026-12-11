@@ -47,6 +47,18 @@
   th:first-child,td:first-child{text-align:left}
   .err{font-size:11px;color:var(--no);white-space:pre-wrap}
   .foot{font-size:11px;color:var(--dim);text-align:center;margin-top:6px}
+  .btn{background:#1d2128;color:var(--text);border:1px solid var(--line);border-radius:8px;
+       padding:5px 10px;font:600 12px inherit;cursor:pointer;margin-left:10px}
+  .btn:hover{border-color:var(--ours)} .btn.on{border-color:var(--ours);color:var(--ours)}
+  #summary{display:none} #summary.open{display:block}
+  .sumhead{font-size:16px;font-weight:700;margin-bottom:8px}
+  .sumhead.up{color:var(--yes)} .sumhead.down{color:var(--no)} .sumhead.neutral{color:var(--ours)}
+  .pt{margin:0 0 8px} .pt b{display:block;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+  .note{font-size:11px;color:var(--dim);border-top:1px solid var(--line);padding-top:6px;margin-top:4px}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+  .chip{background:#1d2128;border-radius:6px;padding:6px 7px}
+  .chip .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}
+  .chip .v{font-weight:600}
 </style>
 </head>
 <body>
@@ -56,10 +68,17 @@
     <div class="health">
       <span><span class="dot" id="dPrice"></span>BTC</span>
       <span><span class="dot" id="dKalshi"></span>Kalshi</span>
+      <button class="btn" id="sumBtn" title="Plain-English read of the chart">Summary</button>
     </div>
   </header>
 
   <div class="signal" id="signal">STARTING…<small>waiting for data</small></div>
+
+  <div class="card" id="summary">
+    <div class="sumhead" id="sumHead">…</div>
+    <div id="sumBody"></div>
+    <div class="note" id="sumNote"></div>
+  </div>
 
   <div class="card">
     <div class="row">
@@ -98,6 +117,18 @@
       <div class="sub mono" id="gap"></div>
     </div>
     <canvas id="chart" width="840" height="240"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="row"><div class="lbl">Indicators (1-min)</div><div class="sub mono" id="zline"></div></div>
+    <div class="chips">
+      <div class="chip"><div class="k">Trend</div><div class="v mono" id="iTrend">–</div></div>
+      <div class="chip"><div class="k">RSI 14</div><div class="v mono" id="iRsi">–</div></div>
+      <div class="chip"><div class="k">Boll %B</div><div class="v mono" id="iPb">–</div></div>
+      <div class="chip"><div class="k">Mom 1m</div><div class="v mono" id="iM1">–</div></div>
+      <div class="chip"><div class="k">Mom 5m</div><div class="v mono" id="iM5">–</div></div>
+      <div class="chip"><div class="k">vs VWAP</div><div class="v mono" id="iVw">–</div></div>
+    </div>
   </div>
 
   <div class="grid2">
@@ -194,6 +225,7 @@ function render(s){
 
   const errs = Object.entries(s.errors || {}).map(([k,v]) => k + ": " + v);
   $("errors").textContent = errs.join("\n");
+  renderInd(t.ind, t);
   drawChart(s.series || []);
 }
 
@@ -249,6 +281,39 @@ async function poll(){
 async function pollHistory(){
   try { renderHistory(await (await fetch("/api/history")).json()); } catch(e){}
 }
+
+function sd(v){ return v == null ? "–" : (v>=0?"+$":"−$") + Math.abs(v).toFixed(0); }
+function color(el, good){ el.className = "v mono " + (good == null ? "" : good ? "up" : "down"); }
+function renderInd(i, t){
+  i = i || {};
+  $("iTrend").textContent = i.trend ? (i.trend === "up" ? "▲ up" : "▼ down") : "–"; color($("iTrend"), i.trend ? i.trend === "up" : null);
+  $("iRsi").textContent = i.rsi == null ? "–" : i.rsi.toFixed(0);
+  $("iRsi").className = "v mono " + (i.rsi == null ? "" : i.rsi >= 70 ? "down" : i.rsi <= 30 ? "up" : "");
+  $("iPb").textContent = i.pct_b == null ? "–" : i.pct_b.toFixed(2);
+  $("iM1").textContent = sd(i.mom_1m); color($("iM1"), i.mom_1m == null ? null : i.mom_1m >= 0);
+  $("iM5").textContent = sd(i.mom_5m); color($("iM5"), i.mom_5m == null ? null : i.mom_5m >= 0);
+  $("iVw").textContent = sd(i.vs_vwap); color($("iVw"), i.vs_vwap == null ? null : i.vs_vwap >= 0);
+  $("zline").textContent = i.z == null ? "" : Math.abs(i.z).toFixed(1) + " typical moves from flipping";
+}
+
+let sumOpen = false;
+async function loadSummary(){
+  if (!sumOpen) return;
+  try {
+    const s = await (await fetch("/api/summary")).json();
+    $("sumHead").textContent = s.headline; $("sumHead").className = "sumhead " + s.bias;
+    $("sumBody").innerHTML = s.points.map(p => '<p class="pt"><b></b><span></span></p>').join("");
+    [...$("sumBody").children].forEach((el, k) => {
+      el.querySelector("b").textContent = s.points[k].title; el.querySelector("span").textContent = s.points[k].text; });
+    $("sumNote").textContent = s.note || "";
+  } catch(e){ $("sumHead").textContent = "Summary unavailable: " + e; }
+}
+$("sumBtn").onclick = () => {
+  sumOpen = !sumOpen; $("summary").classList.toggle("open", sumOpen); $("sumBtn").classList.toggle("on", sumOpen);
+  if (sumOpen){ $("sumHead").textContent = "Reading the chart…"; $("sumBody").innerHTML = ""; loadSummary(); }
+};
+setInterval(loadSummary, 5000);
+
 poll(); pollHistory();
 setInterval(poll, 1000); setInterval(pollHistory, 15000); setInterval(tickClock, 250);
 </script>

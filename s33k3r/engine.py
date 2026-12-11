@@ -9,6 +9,7 @@ from collections import deque
 
 from . import config
 from .feeds import make_feeds
+from . import indicators
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .store import Store
 
@@ -22,6 +23,7 @@ class Engine:
         self.price_ts = 0.0
         self.kalshi_ts = 0.0
         self.sigma: float | None = None
+        self.candles: list[dict] = []
         self.market: dict | None = None
         self.strike: float | None = None
         self.strike_source = ""
@@ -33,7 +35,7 @@ class Engine:
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        loops = (self._price_loop, self._vol_loop, self._kalshi_loop, self._settle_loop)
+        loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop)
         self._tasks = [asyncio.create_task(self._guard(f)) for f in loops]
 
     async def stop(self) -> None:
@@ -66,14 +68,17 @@ class Engine:
                 self.errors["price_loop"] = "no exchange answered"
             await asyncio.sleep(config.PRICE_POLL_SECS)
 
-    async def _vol_loop(self) -> None:
+    async def _candle_loop(self) -> None:
+        """1-minute candles for volatility and chart indicators."""
         while True:
-            closes = await self.feeds.minute_closes(60)
-            s = sigma_from_closes(closes)
-            if s:
-                self.sigma = max(s, config.SIGMA_FLOOR)
-                self.errors.pop("vol_loop", None)
-            await asyncio.sleep(60)
+            candles = await self.feeds.minute_candles(120)
+            if candles:
+                self.candles = candles
+                s = sigma_from_closes([c["c"] for c in candles[:-1]][-60:])  # finished bars
+                if s:
+                    self.sigma = max(s, config.SIGMA_FLOOR)
+                self.errors.pop("candle_loop", None)
+            await asyncio.sleep(15)
 
     async def _kalshi_loop(self) -> None:
         while True:
@@ -175,6 +180,7 @@ class Engine:
                 if secs_left <= 60 and row["p_1m"] is None:
                     self.store.set_window(m["ticker"], p_1m=p, mkt_1m=mid)
 
+        ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
         self.series.append([round(900 - secs_left, 1), p, mid, btc])
         self.last_tick = {
             "ts": now, "ticker": m["ticker"], "secs_left": secs_left, "btc": btc,
@@ -182,7 +188,7 @@ class Engine:
             "p_fair": p, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
             "no_bid": m["no_bid"], "no_ask": m["no_ask"],
             "yes_ask_size": m["yes_ask_size"], "no_ask_size": m["no_ask_size"],
-            "edge_yes": e_yes, "edge_no": e_no, "signal": signal,
+            "edge_yes": e_yes, "edge_no": e_no, "signal": signal, "ind": ind,
         }
         self.store.add_tick(self.last_tick)
 

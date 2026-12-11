@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
 from .engine import Engine
+from .summary import build as build_summary
 
 STATIC = Path(__file__).parent / "static"
 engine = Engine()
@@ -31,6 +32,11 @@ def index():
 @app.get("/api/state")
 def state():
     return engine.state()
+
+
+@app.get("/api/summary")
+def summary():
+    return build_summary(engine.state())
 
 
 @app.get("/api/history")
