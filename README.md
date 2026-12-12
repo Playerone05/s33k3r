@@ -187,13 +187,14 @@ The report card still uses Coinbase 1-minute closes for history.
 
 ## Your Kalshi account (read-only)
 
-**Easiest:** create an API key on Kalshi (Account → API keys), then on the dashboard open
-*Kalshi account (real)*, paste the Key ID and the whole private key, and press **Connect**. The bot checks the
-key with Kalshi first, then saves it to `~/.kalshi/s33k3r.pem` (owner-only permissions, outside this repo) and
-adds the two lines to `.env` for you. The form only works from the computer running the bot.
-*Disconnect this key* removes both.
+Create an API key on Kalshi (Account → API keys) and save the private key file outside this repo:
 
-Or add it by hand to `.env`:
+```bash
+mkdir -p ~/.kalshi && chmod 700 ~/.kalshi
+mv ~/Downloads/your-key-file.txt ~/.kalshi/s33k3r.pem && chmod 600 ~/.kalshi/s33k3r.pem
+```
+
+Then add two lines to `.env` in the repo folder (`nano .env`) and restart the bot:
 
 ```
 KALSHI_KEY_ID=your-key-id
