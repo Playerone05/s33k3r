@@ -58,7 +58,14 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
     rows = []
     sides_hist: list[str] = []                     # this strategy's past trades, for the side-balance rule
     n_conf = int(rules.get("confirm_minutes") or 3)
+    prev: list[str] = []                           # results of the windows right before this one (streak entry)
+    last_close = None
     for w in db.execute(q + " ORDER BY close_ts", params):
+        if last_close is None or abs(w["open_ts"] - last_close) > 1:
+            prev = []                              # a gap in the history breaks the streak
+        before = list(prev)
+        prev.append(w["result"])
+        prev, last_close = prev[-8:], w["close_ts"]
         strike, strike_est = w["strike"], False
         if not strike:  # fall back to Coinbase's minute before open (approximate)
             strike, strike_est = btc.get(int(w["open_ts"]) - 60), True
@@ -90,7 +97,7 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
                 "p": p, "secs_left": left, "yes_bid": yb, "yes_ask": ya, "no_ask": no_ask,
                 "edge_yes": e_yes, "edge_no": e_no, "ind": ind, "move": math.log(spot / strike),
                 "confirm": math.log(spot / past) if past else None, "strike_est": strike_est,
-                "recent_sides": sides_hist})
+                "recent_sides": sides_hist, "prev_results": before})
             side = sig if sig in ("YES", "NO") else None
             if side:
                 e, price = (e_yes, ya) if side == "YES" else (e_no, no_ask)

@@ -81,6 +81,16 @@ Several strategies paper-trade at once on the same live data, each with its own 
 | **Math edge** | our probability vs Kalshi's ask (your existing signal rules) | yes |
 | **Strong Momentum** | buy the side BTC is already moving toward: 2–12 min left, 20–85¢, spread ≤ 5¢, moved ≥ 0.12% from the start, the move *and* the last 3 minutes agree, edge ≥ 3¢, skip a side that already has 8 of the last 10 signals | yes |
 | **Blend** | the trained model; only trades if it passed its test | no |
+| **Buy the leader** | buy whichever side Kalshi prices above 50¢, 2–10 min left, 55–85¢ | no |
+| **Late favorite** | buy the 90–99¢ favorite in the last 5 minutes | no |
+| **Fade the leader** | buy the cheap side (15–45¢), betting the favorite is overpriced | no |
+| **Streak** | repeat the last 2 results when they agree, in the first 5 minutes, 30–70¢ | no |
+
+The last four are common public strategies, added so you can test them on your own history. A public study
+of 6,298 BTC windows ([Bot for Kalshi](https://www.botforkalshi.com/blog/kalshi-15-minute-bitcoin-markets))
+found all of them slightly negative after fees. They don't use our math model: rule key `entry` picks the side
+(`edge` = our model, `leader`, `fade`, `streak`; `streak_n` sets how many results must agree). Existing setups
+get them once, switched off; delete any you don't want.
 
 The Strong Momentum idea comes from [preceptress/btc-15-minute-prediction-model](https://github.com/preceptress/btc-15-minute-prediction-model)
 (rules re-implemented here, no code copied). Its author notes the original 90% result came from only 10 trades,
@@ -164,6 +174,16 @@ whether a series charges maker fees (default assumes 0.0175).
 The live bot saves Kalshi's order book (top 10 levels each side) every 5 seconds to the `orderbook` table,
 and shows it as a ladder on the dashboard (red = offers to sell YES, green = bids). Kalshi's history doesn't
 include the book, so this builds a dataset for later maker and order-flow research.
+
+## Settlement index (needs your key)
+
+Kalshi settles on the CF Benchmarks index (BRTI for Bitcoin), averaged over the last minute, and lets API
+keys read it (`/cfbenchmarks/values`). With your key connected, the bot reads it every 3 s and prices off it
+instead of its own 4-exchange median; the window's start price is the index's 60-second average before open,
+not our estimate. The dashboard says "BRTI (what Kalshi settles on)" under the price when it's in use, or why
+not ("needs your Kalshi key", or Kalshi refusing because the key lacks CF Benchmarks access). Each read costs
+50 of the 200 read tokens per second on Kalshi's basic tier. Turn it off with `USE_CF_INDEX=0` in `.env`.
+The report card still uses Coinbase 1-minute closes for history.
 
 ## Your Kalshi account (read-only)
 

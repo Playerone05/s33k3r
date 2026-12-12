@@ -32,7 +32,11 @@ DEFAULTS = {
     "max_trades_per_window": 1,
     "bankroll": 100.0,                        # paper starting balance
     "model": "math",                          # math | blend (blend only if it passed its test)
+    "entry": "edge",                          # edge | leader | fade | streak (how the side is picked)
+    "streak_n": 2,                            # streak: how many past windows in a row must agree
 }
+
+ENTRIES = ("edge", "leader", "fade", "streak")
 
 LIMITS = {
     "min_edge": (0.0, 0.5), "min_secs_left": (0, 900), "max_secs_left": (0, 900),
@@ -40,7 +44,7 @@ LIMITS = {
     "rsi_high": (50, 100), "rsi_low": (0, 50), "contracts": (1, 1000),
     "min_move": (0.0, 0.05), "confirm_minutes": (0, 10), "side_balance_n": (2, 100),
     "side_balance_max": (0.5, 1.0), "est_strike_min_edge": (0.0, 0.5),
-    "max_trades_per_window": (1, 10), "bankroll": (1, 1_000_000),
+    "max_trades_per_window": (1, 10), "bankroll": (1, 1_000_000), "streak_n": (1, 8),
 }
 
 
@@ -79,6 +83,9 @@ def clean(new: dict, current: dict | None = None) -> dict:
             elif k == "sides":
                 v = str(v).lower()
                 r[k] = v if v in ("both", "yes", "no") else "both"
+            elif k == "entry":
+                v = str(v).lower()
+                r[k] = v if v in ENTRIES else "edge"
             elif k == "model":
                 v = str(v).lower()
                 r[k] = v if v in ("math", "blend") else "math"
@@ -106,7 +113,10 @@ def evaluate(r: dict, c: dict) -> tuple[str, list[str]]:
     c: secs_left, p, yes_bid, yes_ask, no_ask, edge_yes, edge_no, stale, ind (dict), and optionally
        move (log change since the window's start price), confirm (log change over the last
        confirm_minutes), strike_est (True while the start price is our own estimate),
-       recent_sides (this strategy's latest signals, newest last).
+       recent_sides (this strategy's latest signals, newest last), prev_results (settled results of
+       the windows before this one, "yes"/"no", newest last; used by the streak entry).
+    r["entry"]: "edge" buys the side our model says is underpriced; "leader" buys whichever side
+    Kalshi prices above 50¢; "fade" buys the side below 50¢; "streak" repeats the last results.
     Returns (signal, notes); notes say why a side with edge was blocked.
     """
     if c.get("stale") or c.get("p") is None:
@@ -127,12 +137,22 @@ def evaluate(r: dict, c: dict) -> tuple[str, list[str]]:
     recent = [s for s in (c.get("recent_sides") or []) if s in ("YES", "NO")][-int(r.get("side_balance_n", 10)):]
     ok: dict[str, float] = {}
     spread = (c["yes_ask"] - c["yes_bid"]) if c.get("yes_ask") is not None and c.get("yes_bid") is not None else None
-    for side, e, price in (("YES", c.get("edge_yes"), c.get("yes_ask")),
-                           ("NO", c.get("edge_no"), c.get("no_ask"))):
-        if e is None or e < r["min_edge"]:
-            continue
-        tag = f"{side} {e * 100:+.1f}¢"
-        if e < need:
+    entry = r.get("entry", "edge")
+    picks: list[tuple[str, float | None, float | None]] = []
+    if entry == "edge":
+        for side, e, price in (("YES", c.get("edge_yes"), c.get("yes_ask")),
+                               ("NO", c.get("edge_no"), c.get("no_ask"))):
+            if e is not None and e >= r["min_edge"]:
+                picks.append((side, e, price))
+    else:
+        side, why = _pick_side(entry, r, c)
+        if side is None:
+            return "NO TRADE", [why]
+        picks.append((side, c.get("edge_yes" if side == "YES" else "edge_no"),
+                      c.get("yes_ask" if side == "YES" else "no_ask")))
+    for side, e, price in picks:
+        tag = f"{side} {e * 100:+.1f}¢" if entry == "edge" else f"{side} ({why})"
+        if entry == "edge" and e < need:
             notes.append(f"{tag} skipped: start price is our estimate, needs {need * 100:+.0f}¢")
             continue
         if r["sides"] != "both" and r["sides"] != side.lower():
@@ -168,7 +188,37 @@ def evaluate(r: dict, c: dict) -> tuple[str, list[str]]:
                 and sum(1 for s in recent if s == side) / len(recent) >= r.get("side_balance_max", 0.8)):
             notes.append(f"{tag} skipped: {side} already {sum(1 for s in recent if s == side)} of last {len(recent)} signals")
             continue
-        ok[side] = e
+        ok[side] = e if e is not None else 0.0
     if not ok:
         return "NO TRADE", notes
     return max(ok, key=ok.get), notes
+
+
+def _yes_mid(c: dict) -> float | None:
+    yb, ya = c.get("yes_bid"), c.get("yes_ask")
+    if yb is not None and ya is not None:
+        return (yb + ya) / 2
+    return ya if ya is not None else (1 - c["no_ask"] if c.get("no_ask") is not None else None)
+
+
+def _pick_side(entry: str, r: dict, c: dict) -> tuple[str | None, str]:
+    """Side for the non-model entries. Returns (side or None, short reason)."""
+    if entry in ("leader", "fade"):
+        mid = _yes_mid(c)
+        if mid is None:
+            return None, "no Kalshi price"
+        if abs(mid - 0.5) < 1e-9:
+            return None, "no leader: price is exactly 50¢"
+        leader = "YES" if mid > 0.5 else "NO"
+        if entry == "leader":
+            return leader, "leader"
+        return ("NO" if leader == "YES" else "YES"), "fading the leader"
+    if entry == "streak":
+        n = int(r.get("streak_n", 2))
+        past = [x.upper() for x in (c.get("prev_results") or []) if x in ("yes", "no")][-n:]
+        if len(past) < n:
+            return None, f"need the last {n} results, have {len(past)}"
+        if len(set(past)) != 1:
+            return None, f"last {n} windows didn't all go the same way"
+        return past[0], f"last {n} went {past[0]}"
+    return None, f"unknown entry '{entry}'"

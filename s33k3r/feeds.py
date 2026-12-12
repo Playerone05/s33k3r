@@ -95,6 +95,30 @@ def parse_book(j: dict, depth: int = 10) -> dict:
 
 
 # --------------------------------------------------------------------------- real
+def parse_index(j) -> list[tuple[float, float]]:
+    """CF Benchmarks values from Kalshi's passthrough: {"data": {"payload": [{"time": ms, "value": "…"}]}}.
+    Returns (unix_seconds, value) pairs, oldest first."""
+    import json as _json
+    d = j.get("data", j) if isinstance(j, dict) else j
+    if isinstance(d, str):
+        try:
+            d = _json.loads(d)
+        except ValueError:
+            return []
+    rows = d.get("payload", d) if isinstance(d, dict) else d
+    if isinstance(rows, dict):
+        rows = [rows]
+    out = []
+    for row in rows or []:
+        try:
+            t, v = float(row["time"]), float(row["value"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if v > 0:
+            out.append((t / 1000 if t > 1e11 else t, v))
+    return sorted(out)
+
+
 class LiveFeeds:
     @staticmethod
     def exchanges() -> dict:
@@ -133,6 +157,15 @@ class LiveFeeds:
             raise PermissionError("order book needs a Kalshi API key (add it to .env)")
         r.raise_for_status()
         return parse_book(r.json(), depth)
+
+    async def cf_index(self, auth, index_id: str) -> list[tuple[float, float]]:
+        """The settlement index (last hour of values) through Kalshi's CF Benchmarks passthrough. Read-only."""
+        url = f"{config.KALSHI_API}/cfbenchmarks/values"
+        r = await self.http.get(url, params={"id": index_id}, headers=auth.headers("GET", url))
+        if r.status_code in (401, 403):
+            raise PermissionError(f"Kalshi said no ({r.status_code}): this key may not have CF Benchmarks access")
+        r.raise_for_status()
+        return parse_index(r.json())
 
     async def minute_close_at(self, ts: float) -> float | None:
         """1-minute close for the minute starting at `ts` (fallback strike)."""

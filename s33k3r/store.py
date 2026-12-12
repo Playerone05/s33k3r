@@ -150,6 +150,25 @@ class Store:
             "SELECT * FROM windows ORDER BY close_ts DESC LIMIT ?", [n]).fetchall()
         return [dict(r) for r in rows]
 
+    def prev_results(self, open_ts: float, n: int = 8) -> list[str]:
+        """Settled results of the windows right before one opening at open_ts, oldest first.
+        Stops at the first gap or unsettled window (live record first, then downloaded history)."""
+        by_close: dict[float, str] = {}
+        tables = ["windows", "hist_windows"]
+        for tbl in tables:
+            try:
+                for r in self.db.execute(f"SELECT close_ts, result FROM {tbl} WHERE close_ts <= ? AND "
+                                         f"close_ts > ? ORDER BY close_ts DESC", [open_ts + 1, open_ts - 900 * n - 1]):
+                    if r["result"] in ("yes", "no"):
+                        by_close.setdefault(round(r["close_ts"]), r["result"])
+            except Exception:  # noqa: BLE001  (no history table yet)
+                continue
+        out, t = [], round(open_ts)
+        while len(out) < n and t in by_close:
+            out.append(by_close[t])
+            t -= 900
+        return list(reversed(out))
+
     def minute_odds(self, since_ts: float) -> list[dict]:
         """Last recorded Kalshi YES mid and our chance in each minute (for the chart)."""
         rows = self.db.execute(

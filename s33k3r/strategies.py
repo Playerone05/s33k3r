@@ -31,8 +31,35 @@ PRESETS = {
         "desc": "Kalshi price + math + momentum, trained (only if it passes its test)",
         "rules": {"model": "blend"},
     },
+    # Common public strategies, added so the report card can test them on your own data.
+    # A Bot for Kalshi study of 6,298 BTC windows found all of these slightly negative after fees.
+    "leader": {
+        "name": "Buy the leader",
+        "desc": "Buys whichever side Kalshi prices above 50¢",
+        "rules": {"entry": "leader", "min_secs_left": 120, "max_secs_left": 600, "min_price": 0.55,
+                  "max_price": 0.85, "max_spread": 0.05, "max_trades_per_window": 1, "contracts": 10},
+    },
+    "late_favorite": {
+        "name": "Late favorite",
+        "desc": "Buys the 90–99¢ favorite in the last 5 minutes",
+        "rules": {"entry": "leader", "min_secs_left": 30, "max_secs_left": 300, "min_price": 0.90,
+                  "max_price": 0.99, "max_spread": 0.03, "max_trades_per_window": 1, "contracts": 10},
+    },
+    "fade": {
+        "name": "Fade the leader",
+        "desc": "Buys the cheaper side, betting the favorite is overpriced",
+        "rules": {"entry": "fade", "min_secs_left": 120, "max_secs_left": 600, "min_price": 0.15,
+                  "max_price": 0.45, "max_spread": 0.05, "max_trades_per_window": 1, "contracts": 10},
+    },
+    "streak": {
+        "name": "Streak",
+        "desc": "Repeats the last 2 results when they agree",
+        "rules": {"entry": "streak", "streak_n": 2, "min_secs_left": 600, "max_secs_left": 840,
+                  "min_price": 0.30, "max_price": 0.70, "max_spread": 0.05, "max_trades_per_window": 1,
+                  "contracts": 10},
+    },
 }
-DEFAULT_ACTIVE = {"math": True, "strong_momentum": True, "blend": False}
+DEFAULT_ACTIVE = {"math": True, "strong_momentum": True}       # everything else starts switched off
 
 
 def _path():
@@ -59,9 +86,18 @@ def _defaults() -> list[dict]:
 
 def load() -> list[dict]:
     try:
-        data = json.loads(_path().read_text())["strategies"]
+        raw = json.loads(_path().read_text())
+        data = raw["strategies"]
     except (OSError, ValueError, KeyError, TypeError):
         return _defaults()
+    # presets added after this file was saved show up once, switched off (a deleted one stays deleted)
+    seen = set(raw.get("presets_seen") or ["math", "strong_momentum", "blend"])
+    have = {s.get("id") for s in data if isinstance(s, dict)}
+    added = [sid for sid in PRESETS if sid not in seen and sid not in have]
+    for sid in added:
+        p = PRESETS[sid]
+        data.append({"id": sid, "name": p["name"], "desc": p["desc"], "preset": sid, "active": False,
+                     "rules": preset_rules(sid)})
     out = []
     for s in data:
         if not isinstance(s, dict) or not s.get("id"):
@@ -69,12 +105,14 @@ def load() -> list[dict]:
         out.append({"id": str(s["id"]), "name": str(s.get("name") or s["id"]), "desc": str(s.get("desc") or ""),
                     "preset": s.get("preset") or "math", "active": bool(s.get("active")),
                     "rules": rules_mod.clean(s.get("rules") or {}, dict(rules_mod.DEFAULTS))})
+    if out and (added or set(PRESETS) - seen):
+        save(out)
     return out or _defaults()
 
 
 def save(items: list[dict]) -> list[dict]:
     _path().parent.mkdir(parents=True, exist_ok=True)
-    _path().write_text(json.dumps({"strategies": items}, indent=1))
+    _path().write_text(json.dumps({"strategies": items, "presets_seen": list(PRESETS)}, indent=1))
     return items
 
 

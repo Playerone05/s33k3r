@@ -369,7 +369,10 @@ function render(s){
     $("distLine").innerHTML = 'start <b class="mono">' + usd(t.strike) + "</b>" + (s.strike_source && s.strike_source !== "kalshi" ? " (" + s.strike_source + ")" : "");
   }
   const n = Object.keys(t.btc_sources || {}).length;
-  $("bigSub").textContent = "vs start" + (n ? " · median of " + n : "");
+  const ix = s.index || {};
+  $("bigSub").textContent = "vs start · " + (t.price_source === "cf index"
+    ? (ix.id || "settlement index") + " (what Kalshi settles on)"
+    : (n ? "median of " + n + " exchanges" : "") + (ix.status && ix.status !== "off" && ix.status !== "live" ? " · index: " + ix.status : ""));
 
   const sig = t.signal || (m ? "STALE" : "NO WINDOW");
   $("signalCard").className = "card " + (sig === "YES" || sig === "NO" ? sig : "");

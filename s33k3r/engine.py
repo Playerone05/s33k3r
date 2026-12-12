@@ -23,7 +23,9 @@ class Engine:
     def __init__(self) -> None:
         self.feeds = make_feeds()
         self.store = Store(config.DB_PATH)
-        self.samples: deque[tuple[float, float]] = deque(maxlen=3000)  # (ts, btc)
+        self.samples: deque[tuple[float, float]] = deque(maxlen=3000)  # (ts, btc) exchange median
+        self.index: deque[tuple[float, float]] = deque(maxlen=5000)    # (ts, value) CF Benchmarks settlement index
+        self.index_status = "off"
         self.sources: dict[str, float] = {}
         self.price_ts = 0.0
         self.kalshi_ts = 0.0
@@ -73,7 +75,7 @@ class Engine:
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop,
-                 self._book_loop, self._portfolio_loop)
+                 self._book_loop, self._portfolio_loop, self._index_loop)
         self._tasks = [asyncio.create_task(self._guard(f), name=f.__name__.strip("_").replace("_loop", ""))
                        for f in loops]
 
@@ -93,7 +95,7 @@ class Engine:
                 raise
             except Exception as e:  # noqa: BLE001
                 self.errors[name] = f"{type(e).__name__}: {e}"[:200]
-                await asyncio.sleep(30 if name == "portfolio_loop" else 3)
+                await asyncio.sleep(30 if name in ("portfolio_loop", "index_loop") else 3)
 
     # ---------------------------------------------------------------------- loops
     async def _price_loop(self) -> None:
@@ -107,6 +109,38 @@ class Engine:
             else:
                 self.errors["price_loop"] = "no exchange answered"
             await asyncio.sleep(config.PRICE_POLL_SECS)
+
+    async def _index_loop(self) -> None:
+        """The index Kalshi settles on (CF Benchmarks RTI), read through Kalshi's API with your key.
+        When it's fresh, the bot prices off it instead of its own exchange median."""
+        idx = config.SYMBOLS.get("cf_index")
+        if config.SIM or not config.USE_CF_INDEX or not idx:
+            self.index_status = "off"
+            return
+        while True:
+            if not self.auth:
+                self.index_status = "needs your Kalshi key"
+                await asyncio.sleep(10)
+                continue
+            try:
+                pts = await self.feeds.cf_index(self.auth, idx)
+            except PermissionError as e:
+                self.index_status = str(e)
+                await asyncio.sleep(300)
+                continue
+            last = self.index[-1][0] if self.index else 0
+            self.index.extend(p for p in pts if p[0] > last)
+            self.index_status = "live" if self._index_fresh() else "no recent values"
+            self.errors.pop("index_loop", None)
+            await asyncio.sleep(config.INDEX_POLL_SECS)
+
+    def _index_fresh(self, now: float | None = None) -> bool:
+        return bool(self.index) and (now or time.time()) - self.index[-1][0] <= config.STALE_SECS
+
+    def _spot(self, now: float) -> tuple[float | None, str]:
+        if self._index_fresh(now):
+            return self.index[-1][1], "cf index"
+        return (self.samples[-1][1] if self.samples else None), "exchange median"
 
     async def _candle_loop(self) -> None:
         """Candles for volatility (1m) and the chart's timeframes (1m / 5m / 15m)."""
@@ -157,12 +191,24 @@ class Engine:
 
     # -------------------------------------------------------------------- pricing
     def _avg_between(self, a: float, b: float) -> float | None:
+        """Average price in [a, b): the settlement index when we have it there, else our exchange median."""
+        xs = [p for t, p in self.index if a <= t < b]
+        if xs and (len(xs) >= 30 or self._index_fresh()):
+            return statistics.fmean(xs)
         xs = [p for t, p in self.samples if a <= t < b]
         return statistics.fmean(xs) if xs else None
+
+    def _index_avg(self, a: float, b: float, min_pts: int = 30) -> float | None:
+        xs = [p for t, p in self.index if a <= t < b]
+        return statistics.fmean(xs) if len(xs) >= min_pts else None
 
     async def _resolve_strike(self, m: dict) -> None:
         if m["floor_strike"]:
             self.strike, self.strike_source = m["floor_strike"], "kalshi"
+            return
+        cf = self._index_avg(m["open_ts"] - 60, m["open_ts"])
+        if cf:  # the same 60-second average Kalshi uses, from the same index
+            self.strike, self.strike_source = cf, "cf index avg"
             return
         own = self._avg_between(m["open_ts"] - 60, m["open_ts"])
         if own:
@@ -182,7 +228,9 @@ class Engine:
             self.strike, self.strike_source, self.series = None, "", []
             self._last_signal = ""
         before = (self.strike, self.strike_source)
-        if self.strike is None or (m["floor_strike"] and self.strike_source != "kalshi"):
+        if (self.strike is None or (m["floor_strike"] and self.strike_source != "kalshi")
+                or (self.strike_source not in ("kalshi", "cf index avg")
+                    and self._index_avg(m["open_ts"] - 60, m["open_ts"]))):
             await self._resolve_strike(m)
         if new or (self.strike, self.strike_source) != before:
             self.store.upsert_window({**m, "strike": self.strike, "strike_source": self.strike_source})
@@ -193,7 +241,7 @@ class Engine:
         if not m:
             return
         secs_left = m["close_ts"] - now
-        btc = self.samples[-1][1] if self.samples else None
+        btc, price_source = self._spot(now)
         obs = self._avg_between(m["close_ts"] - 60, now) if secs_left < 60 else None
 
         p_math = None
@@ -214,11 +262,13 @@ class Engine:
                                       closes, self.sigma)
         passed = bool(self.blend_model and self.blend_model.get("gate", {}).get("passed"))
         ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
-        stale = (now - self.price_ts > config.STALE_SECS) or p_math is None
+        stale = ((now - self.price_ts > config.STALE_SECS and price_source != "cf index")) or p_math is None
         move = math.log(btc / self.strike) if btc and self.strike else None
 
         # every strategy decides on the same snapshot; the primary one drives the main signal
         primary = self._primary()
+        prev_results = (self.store.prev_results(m["open_ts"])
+                        if any(st["rules"].get("entry") == "streak" for st in self.strategies) else [])
         for st in self.strategies:
             r = st["rules"]
             wants_blend = r.get("model") == "blend"
@@ -230,7 +280,8 @@ class Engine:
                 "stale": stale, "p": p_s, "secs_left": secs_left, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
                 "no_ask": m["no_ask"], "edge_yes": e_y, "edge_no": e_n, "ind": ind, "move": move,
                 "confirm": self._confirm(btc, now, int(r.get("confirm_minutes") or 3)),
-                "strike_est": self.strike_source != "kalshi", "recent_sides": self._recent_sides(st["id"], r)})
+                "strike_est": self.strike_source not in ("kalshi", "cf index avg"),
+                "recent_sides": self._recent_sides(st["id"], r), "prev_results": prev_results})
             if wants_blend and not use_blend:
                 if sig in ("YES", "NO"):
                     sig = "NO TRADE"
@@ -264,7 +315,7 @@ class Engine:
         self.series.append([round(900 - secs_left, 1), p, mid, btc])
         self.last_tick = {
             "ts": now, "ticker": m["ticker"], "secs_left": secs_left, "btc": btc,
-            "btc_sources": self.sources, "strike": self.strike, "sigma": self.sigma,
+            "btc_sources": self.sources, "price_source": price_source, "strike": self.strike, "sigma": self.sigma,
             "p_fair": p, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
             "no_bid": m["no_bid"], "no_ask": m["no_ask"],
             "yes_ask_size": m["yes_ask_size"], "no_ask_size": m["no_ask_size"],
@@ -399,6 +450,9 @@ class Engine:
                    and m["yes_ask"] is not None else None,
             "series": self.series[-500:],
             "price_age": now - self.price_ts if self.price_ts else None,
+            "index": {"id": config.SYMBOLS.get("cf_index"), "status": self.index_status,
+                      "value": self.index[-1][1] if self.index else None,
+                      "age": now - self.index[-1][0] if self.index else None},
             "kalshi_age": now - self.kalshi_ts if self.kalshi_ts else None,
             "errors": self.errors,
             "book": self.book if (self.book and time.time() - self.book_ts < 30) else None,

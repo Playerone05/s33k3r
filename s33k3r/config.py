@@ -35,23 +35,24 @@ SIM = os.environ.get("S33K3R_SIM", "0") == "1"           # fake data, for testin
 KALSHI_API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 
 # Kalshi 15-minute series and price sources for each coin.
+# "cf_index": the CF Benchmarks index the market settles on, read through Kalshi's API (needs your key).
 # "candles": 1-minute history sources, tried in order. Spot quotes come from every listed exchange.
 COINS = {
-    "btc": {"name": "Bitcoin", "series": "KXBTC15M", "coinbase": "BTC-USD", "kraken": "XBTUSD",
+    "btc": {"cf_index": "BRTI", "name": "Bitcoin", "series": "KXBTC15M", "coinbase": "BTC-USD", "kraken": "XBTUSD",
             "bitstamp": "btcusd", "gemini": "btcusd", "candles": [("coinbase", "BTC-USD")]},
-    "eth": {"name": "Ethereum", "series": "KXETH15M", "coinbase": "ETH-USD", "kraken": "ETHUSD",
+    "eth": {"cf_index": "ETHUSD_RTI", "name": "Ethereum", "series": "KXETH15M", "coinbase": "ETH-USD", "kraken": "ETHUSD",
             "bitstamp": "ethusd", "gemini": "ethusd", "candles": [("coinbase", "ETH-USD")]},
-    "sol": {"name": "Solana", "series": "KXSOL15M", "coinbase": "SOL-USD", "kraken": "SOLUSD",
+    "sol": {"cf_index": "SOLUSD_RTI", "name": "Solana", "series": "KXSOL15M", "coinbase": "SOL-USD", "kraken": "SOLUSD",
             "bitstamp": "solusd", "gemini": "solusd", "candles": [("coinbase", "SOL-USD")]},
-    "xrp": {"name": "XRP", "series": "KXXRP15M", "coinbase": "XRP-USD", "kraken": "XRPUSD",
+    "xrp": {"cf_index": "XRPUSD_RTI", "name": "XRP", "series": "KXXRP15M", "coinbase": "XRP-USD", "kraken": "XRPUSD",
             "bitstamp": "xrpusd", "gemini": "xrpusd", "candles": [("coinbase", "XRP-USD")]},
-    "doge": {"name": "Dogecoin", "series": "KXDOGE15M", "coinbase": "DOGE-USD", "kraken": "XDGUSD",
+    "doge": {"cf_index": "DOGEUSD_RTI", "name": "Dogecoin", "series": "KXDOGE15M", "coinbase": "DOGE-USD", "kraken": "XDGUSD",
              "bitstamp": "dogeusd", "gemini": "dogeusd", "candles": [("coinbase", "DOGE-USD")]},
     # Not on Coinbase. USDT-priced sources can sit a few hundredths of a percent off the USD index.
-    "bnb": {"name": "BNB", "series": "KXBNB15M", "binanceus": "BNBUSD", "kraken": "BNBUSD",
+    "bnb": {"cf_index": "BNBUSD_RTI", "name": "BNB", "series": "KXBNB15M", "binanceus": "BNBUSD", "kraken": "BNBUSD",
             "kucoin": "BNB-USDT",
             "candles": [("binanceus", "BNBUSD"), ("kucoin", "BNB-USDT"), ("okx", "BNB-USDT")]},
-    "hype": {"name": "Hyperliquid", "series": "KXHYPE15M", "hyperliquid": "HYPE", "kraken": "HYPEUSD",
+    "hype": {"cf_index": "HYPEUSD_RTI", "name": "Hyperliquid", "series": "KXHYPE15M", "hyperliquid": "HYPE", "kraken": "HYPEUSD",
              "kucoin": "HYPE-USDT",
              "candles": [("kucoin", "HYPE-USDT"), ("okx", "HYPE-USDT"), ("hyperliquid", "HYPE")]},
 }
@@ -84,6 +85,8 @@ BOOK_POLL_SECS = _f("BOOK_POLL_SECS", 5.0)      # Kalshi order book recorder
 PORTFOLIO_POLL_SECS = _f("PORTFOLIO_POLL_SECS", 30.0)
 KALSHI_POLL_SECS = _f("KALSHI_POLL_SECS", 2.0)  # Kalshi quotes
 STALE_SECS = _f("STALE_SECS", 10.0)             # older than this = no signal
+INDEX_POLL_SECS = _f("INDEX_POLL_SECS", 3.0)    # CF Benchmarks settlement index via Kalshi (each call = 50 read tokens)
+USE_CF_INDEX = os.environ.get("USE_CF_INDEX", "1") != "0"
 
 # Signal settings (Watch mode only shows ideas; it never places orders)
 MIN_EDGE = _f("MIN_EDGE", 0.03)          # $ per contract after fees
