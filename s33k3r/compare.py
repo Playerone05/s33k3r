@@ -86,6 +86,7 @@ def main() -> None:
     ap.add_argument("--coins", default=",".join(config.COINS), help="comma list (default: all)")
     ap.add_argument("--download", action="store_true", help="download history first")
     ap.add_argument("--days", type=float, default=30)
+    ap.add_argument("--all", action="store_true", help="download everything Kalshi has")
     a = ap.parse_args()
     coins = [c.strip().lower() for c in a.coins.split(",") if c.strip()]
     for c in coins:
@@ -97,7 +98,7 @@ def main() -> None:
             config.use_coin(c)
             print(f"\n=== {c.upper()} ({config.SERIES}) ===")
             try:
-                asyncio.run(history.run(a.days))
+                asyncio.run(history.run(3650 if a.all else a.days))
             except Exception as e:  # noqa: BLE001  keep going with the other coins
                 print(f"  download failed for {c.upper()}: {e}")
 

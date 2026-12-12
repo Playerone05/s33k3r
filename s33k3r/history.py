@@ -252,8 +252,15 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
                 progress("windows", min(i + 25, len(todo)), len(todo))
 
         print(f"{config.COIN.upper()} 1-minute candles (Coinbase {config.SYMBOLS['coinbase']})…")
-        have = {r[0] for r in db.execute("SELECT t FROM btc_1m WHERE t>=?", [int(since) - 7200])}
-        rows = await fetch_btc(c, since - 7200, until, have)  # 2h extra for volatility lookback
+        # Only fetch prices for the stretch that actually has Kalshi windows (with --all or a long
+        # --days, the market may be younger than the range asked for).
+        first = db.execute("SELECT MIN(open_ts) FROM hist_windows WHERE close_ts>=?", [since]).fetchone()[0]
+        start = max(since, first) - 7200 if first else since - 7200   # 2h extra for volatility lookback
+        if first and first > since + 86400:
+            print(f"  Kalshi's history for {config.SERIES} starts "
+                  f"{datetime.fromtimestamp(first):%b %d, %Y}; downloading prices from there.")
+        have = {r[0] for r in db.execute("SELECT t FROM btc_1m WHERE t>=?", [int(start)])}
+        rows = await fetch_btc(c, start, until, have)
         db.executemany("INSERT OR REPLACE INTO btc_1m VALUES (?,?,?,?,?,?)", rows)
         db.commit()
         n_btc = db.execute("SELECT COUNT(*) FROM btc_1m").fetchone()[0]
@@ -271,10 +278,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--days", type=float, default=30, help="how far back (default 30)")
+    ap.add_argument("--all", action="store_true", help="everything Kalshi has for this series")
     ap.add_argument("--no-quotes", action="store_true", help="skip Kalshi prices (much faster)")
     a = ap.parse_args()
     config.use_coin(a.coin)
-    asyncio.run(run(a.days, quotes=not a.no_quotes))
+    asyncio.run(run(3650 if a.all else a.days, quotes=not a.no_quotes))
 
 
 if __name__ == "__main__":

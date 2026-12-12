@@ -107,3 +107,17 @@ def test_download_and_report(tmp_path, monkeypatch):
     assert rep["trades"]["all"]["n"] > 0 and rep["verdict"]
     json.dumps(rep)  # serializable
     report.print_report(rep)
+
+
+def test_long_range_only_fetches_prices_where_windows_exist(tmp_path):
+    db_path = tmp_path / "long.db"
+    asked = []
+
+    def spy(req):
+        if req.url.host == "api.exchange.coinbase.com":
+            asked.append(datetime.fromisoformat(req.url.params["start"]).timestamp())
+        return handler(req)
+
+    asyncio.run(history.run(days=3650, transport=httpx.MockTransport(spy), db_path=db_path, now=NOW))
+    first_open = min(datetime.fromisoformat(m["open_time"].replace("Z", "+00:00")).timestamp() for m in WINDOWS)
+    assert asked and min(asked) >= first_open - 7200 - 60      # not 10 years of prices

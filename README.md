@@ -80,6 +80,7 @@ carefully, so the same tools can check each one:
 python -m s33k3r.compare --download        # 30 days for BTC, ETH, SOL, XRP, DOGE, then grade + rank
 python -m s33k3r.compare                   # re-grade what's already downloaded
 python -m s33k3r.compare --download --days 14 --coins sol,xrp
+python -m s33k3r.history --all              # everything Kalshi has for BTC (run overnight)
 ```
 
 It prints a ranked table (also on **/report**) of each coin's accuracy vs Kalshi and the blend's trades
