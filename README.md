@@ -71,6 +71,46 @@ Kalshi keeps older markets in an archive (`/historical/...`). The downloader che
 cutoff and asks both places. Approximations: spot is Coinbase's 1-minute close (live mode uses a
 4-exchange median) and Kalshi prices are 1-minute candle closes.
 
+## Strategies side by side
+
+Several strategies paper-trade at once on the same live data, each with its own balance and results
+(`data/strategies.json`). Presets:
+
+| Strategy | Idea | On by default |
+|---|---|---|
+| **Math edge** | our probability vs Kalshi's ask (your existing signal rules) | yes |
+| **Strong Momentum** | buy the side BTC is already moving toward: 2–12 min left, 20–85¢, spread ≤ 5¢, moved ≥ 0.12% from the start, the move *and* the last 3 minutes agree, edge ≥ 3¢, skip a side that already has 8 of the last 10 signals | yes |
+| **Blend** | the trained model; only trades if it passed its test | no |
+
+The Strong Momentum idea comes from [preceptress/btc-15-minute-prediction-model](https://github.com/preceptress/btc-15-minute-prediction-model)
+(rules re-implemented here, no code copied). Its author notes the original 90% result came from only 10 trades,
+so test it before trusting it:
+
+```bash
+python -m s33k3r.report --strategy strong_momentum
+```
+
+The report grades one strategy in full and prints every strategy side by side on the same windows, plus
+**when it works best**: results by hour of day, weekday and volatility (calm / normal / wild).
+
+Every strategy, every scan, logs what it decided and why (`scans` table): "moved +0.09%, needs ≥ 0.12%",
+"last 3 min went the other way", "start price is our estimate, needs +12¢". While Kalshi hasn't published a
+window's start price and the bot is using its own estimate, every strategy needs at least +12¢ of edge.
+
+API for the upcoming Strategies page: `GET/POST /api/strategies`, `POST/DELETE /api/strategies/<id>`,
+`GET /api/scans`.
+
+## Run it 24/7, retrain weekly
+
+```bash
+./deploy/install.sh                  # or: ./deploy/install.sh --coins btc,sol
+```
+
+Installs two systemd user services: the bot (starts with the computer, restarts if it crashes, keeps
+recording the order book) and a weekly retrain every Sunday 4:13 AM (`python -m s33k3r.retrain`: fills in new
+history, rebuilds the report card and the blend). After `git pull`, run `systemctl --user restart s33k3r`.
+`./deploy/install.sh --remove` undoes it; your data stays.
+
 ## Other coins (ETH, SOL, XRP, DOGE)
 
 Kalshi runs the same 15-minute up/down markets on other coins. Less crowded markets may be priced less

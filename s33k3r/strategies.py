@@ -1,0 +1,119 @@
+"""Strategies: named rule sets that paper-trade side by side on the same live data.
+
+Saved in data/strategies.json (per coin). Each one has its own rules, its own paper
+balance and its own results. Only paper trading: nothing here can place real orders.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from . import config
+from . import rules as rules_mod
+
+PRESETS = {
+    "math": {
+        "name": "Math edge",
+        "desc": "Our probability vs Kalshi's ask",
+        "rules": {},
+    },
+    "strong_momentum": {
+        "name": "Strong Momentum",
+        "desc": "Buys the side BTC is already moving toward",
+        # Rules from github.com/preceptress/btc-15-minute-prediction-model (idea, not code)
+        "rules": {"min_secs_left": 120, "max_secs_left": 720, "min_price": 0.20, "max_price": 0.85,
+                  "max_spread": 0.05, "min_edge": 0.03, "min_move": 0.0012, "confirm_minutes": 3,
+                  "side_balance": True, "side_balance_n": 10, "side_balance_max": 0.80,
+                  "est_strike_min_edge": 0.12, "max_trades_per_window": 1, "contracts": 10},
+    },
+    "blend": {
+        "name": "Blend",
+        "desc": "Kalshi price + math + momentum, trained (only if it passes its test)",
+        "rules": {"model": "blend"},
+    },
+}
+DEFAULT_ACTIVE = {"math": True, "strong_momentum": True, "blend": False}
+
+
+def _path():
+    return config.DB_PATH.parent / "strategies.json"
+
+
+def preset_rules(preset: str) -> dict:
+    return rules_mod.clean(PRESETS[preset]["rules"], dict(rules_mod.DEFAULTS))
+
+
+def _defaults() -> list[dict]:
+    out = []
+    for sid, p in PRESETS.items():
+        rules = preset_rules(sid)
+        if sid == "math":  # keep rules the user already tuned on the single-rules dashboard
+            try:
+                rules = rules_mod.clean(json.loads(rules_mod.path().read_text()), rules)
+            except (OSError, ValueError):
+                pass
+        out.append({"id": sid, "name": p["name"], "desc": p["desc"], "preset": sid,
+                    "active": DEFAULT_ACTIVE.get(sid, False), "rules": rules})
+    return out
+
+
+def load() -> list[dict]:
+    try:
+        data = json.loads(_path().read_text())["strategies"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return _defaults()
+    out = []
+    for s in data:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        out.append({"id": str(s["id"]), "name": str(s.get("name") or s["id"]), "desc": str(s.get("desc") or ""),
+                    "preset": s.get("preset") or "math", "active": bool(s.get("active")),
+                    "rules": rules_mod.clean(s.get("rules") or {}, dict(rules_mod.DEFAULTS))})
+    return out or _defaults()
+
+
+def save(items: list[dict]) -> list[dict]:
+    _path().parent.mkdir(parents=True, exist_ok=True)
+    _path().write_text(json.dumps({"strategies": items}, indent=1))
+    return items
+
+
+def get(items: list[dict], sid: str) -> dict | None:
+    return next((s for s in items if s["id"] == sid), None)
+
+
+def update(sid: str, changes: dict) -> list[dict]:
+    """Change a strategy's name, active switch and/or rules."""
+    items = load()
+    s = get(items, sid)
+    if not s:
+        raise KeyError(sid)
+    if "name" in changes and str(changes["name"]).strip():
+        s["name"] = str(changes["name"]).strip()[:60]
+    if "active" in changes:
+        s["active"] = bool(changes["active"])
+    if isinstance(changes.get("rules"), dict):
+        s["rules"] = rules_mod.clean(changes["rules"], s["rules"])
+    return save(items)
+
+
+def create(name: str, preset: str = "math", rules: dict | None = None, active: bool = False) -> list[dict]:
+    """New strategy from a preset; starts OFF so nothing trades until you switch it on."""
+    if preset not in PRESETS:
+        raise KeyError(preset)
+    items = load()
+    base = re.sub(r"[^a-z0-9]+", "_", (name or preset).lower()).strip("_")[:30] or preset
+    sid, n = base, 2
+    while get(items, sid):
+        sid, n = f"{base}_{n}", n + 1
+    items.append({"id": sid, "name": (name or PRESETS[preset]["name"])[:60], "desc": PRESETS[preset]["desc"],
+                  "preset": preset, "active": bool(active),
+                  "rules": rules_mod.clean(rules or {}, preset_rules(preset))})
+    return save(items)
+
+
+def delete(sid: str) -> list[dict]:
+    items = [s for s in load() if s["id"] != sid]
+    if not items:
+        return []                      # refuse to delete the last one (caller reports it)
+    return save(items)

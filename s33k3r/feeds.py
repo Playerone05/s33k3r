@@ -43,6 +43,16 @@ def _price(m: dict, key: str) -> float | None:
     return c / 100 if c is not None else None
 
 
+def _start_price(m: dict) -> float | None:
+    """The window's start price as Kalshi publishes it, from whichever field is filled."""
+    for key in ("floor_strike", "reference_price_dollars", "reference_price",
+                "opening_reference_price_dollars", "opening_reference_price"):
+        v = _num(m.get(key))
+        if v and v > 0:
+            return v
+    return None
+
+
 def market_view(m: dict) -> dict:
     """Trim a Kalshi market object down to what the bot uses."""
     yb, ya, nb, na = (_price(m, k) for k in ("yes_bid", "yes_ask", "no_bid", "no_ask"))
@@ -56,7 +66,7 @@ def market_view(m: dict) -> dict:
         "close_ts": parse_ts(m.get("close_time")),
         "status": m.get("status"),
         "result": m.get("result") or "",
-        "floor_strike": _num(m.get("floor_strike")),
+        "floor_strike": _start_price(m),
         "yes_bid": yb, "yes_ask": ya, "no_bid": nb, "no_ask": na,
         "yes_ask_size": _num(m.get("yes_ask_size_fp")),
         "no_ask_size": _num(m.get("no_ask_size_fp")),

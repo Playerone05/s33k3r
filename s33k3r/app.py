@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import config
 from . import rules as rules_mod
+from . import strategies as strat_mod
 from .engine import Engine
 
 STATIC = Path(__file__).parent / "static"
@@ -72,6 +73,46 @@ async def connect_key(request: Request, body: dict = Body(...)):
 def disconnect_key(request: Request):
     _local_only(request)
     return engine.disconnect_key()
+
+
+@app.get("/api/strategies")
+def get_strategies():
+    return {"strategies": engine.strategies, "presets": {k: {"name": v["name"], "desc": v["desc"]}
+                                                         for k, v in strat_mod.PRESETS.items()},
+            "decisions": engine.strat_state}
+
+
+@app.post("/api/strategies")
+def new_strategy(body: dict = Body(...)):
+    try:
+        items = strat_mod.create(body.get("name", ""), body.get("preset", "math"), body.get("rules"))
+    except KeyError as e:
+        raise HTTPException(400, f"unknown preset {e}")
+    return {"strategies": engine.set_strategies(items)}
+
+
+@app.post("/api/strategies/{sid}")
+def change_strategy(sid: str, body: dict = Body(...)):
+    try:
+        items = strat_mod.update(sid, body)
+    except KeyError:
+        raise HTTPException(404, "no such strategy")
+    return {"strategies": engine.set_strategies(items)}
+
+
+@app.delete("/api/strategies/{sid}")
+def remove_strategy(sid: str):
+    items = strat_mod.delete(sid)
+    if not items:
+        raise HTTPException(400, "keep at least one strategy")
+    return {"strategies": engine.set_strategies(items)}
+
+
+@app.get("/api/scans")
+def scans(limit: int = 100, strategy: str | None = None):
+    import time as _t
+    return {"scans": engine.store.scans(min(limit, 1000), strategy),
+            "blocks_today": engine.store.block_reasons(_t.time() - 86400, strategy)}
 
 
 @app.get("/api/paper")

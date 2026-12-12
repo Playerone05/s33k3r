@@ -3,13 +3,14 @@ records everything, and keeps a state snapshot for the dashboard."""
 from __future__ import annotations
 
 import asyncio
+import math
 import statistics
 import time
 from collections import deque
 
 from . import config
 from .feeds import make_feeds
-from . import blend, indicators, rules as rules_mod
+from . import blend, indicators, rules as rules_mod, strategies as strat_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .kalshi_auth import KalshiAuth
 from .paper import PaperBook
@@ -29,7 +30,11 @@ class Engine:
         self.sigma: float | None = None
         self.candles: list[dict] = []
         self.tf_candles: dict[int, list[dict]] = {tf: [] for tf in TIMEFRAMES}
-        self.rules = rules_mod.load()
+        self.strategies = strat_mod.load()
+        self.rules = self._primary()["rules"]          # rules of the strategy shown on the main signal
+        self.strat_state: dict[str, dict] = {}         # latest decision per strategy
+        self._last_sig: dict[str, str] = {}
+        self._last_log: dict[str, tuple] = {}
         self.paper = PaperBook(self.store.db, config.FEE_RATE)
         self.book: dict | None = None
         self.book_ts = 0.0
@@ -208,22 +213,43 @@ class Engine:
             p_blend = blend.live_prob(self.blend_model, secs_left, p_math, mid, m["yes_bid"], m["yes_ask"],
                                       closes, self.sigma)
         passed = bool(self.blend_model and self.blend_model.get("gate", {}).get("passed"))
-        use_blend = self.rules.get("model") == "blend" and passed and p_blend is not None
-        p = p_blend if use_blend else p_math
-        e_yes = edge(p, m["yes_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
-        e_no = edge(1 - p, m["no_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p is not None else None
-
         ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
-        stale = (now - self.price_ts > config.STALE_SECS) or p is None
-        signal, self.notes = rules_mod.evaluate(self.rules, {
-            "stale": stale, "p": p, "secs_left": secs_left, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
-            "no_ask": m["no_ask"], "edge_yes": e_yes, "edge_no": e_no, "ind": ind})
-        if self.rules.get("model") == "blend" and not use_blend:
-            self.notes = self.notes + ["blend not used: " + ("it didn't pass its walk-forward test, using math"
-                                       if self.blend_model and not passed else
-                                       "no trained blend yet (run python -m s33k3r.blend), using math"
-                                       if not self.blend_model else "missing inputs this tick, using math")]
-        fresh = signal in ("YES", "NO") and signal != self._last_signal
+        stale = (now - self.price_ts > config.STALE_SECS) or p_math is None
+        move = math.log(btc / self.strike) if btc and self.strike else None
+
+        # every strategy decides on the same snapshot; the primary one drives the main signal
+        primary = self._primary()
+        for st in self.strategies:
+            r = st["rules"]
+            wants_blend = r.get("model") == "blend"
+            use_blend = wants_blend and passed and p_blend is not None
+            p_s = p_blend if use_blend else p_math
+            e_y = edge(p_s, m["yes_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p_s is not None else None
+            e_n = edge(1 - p_s, m["no_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p_s is not None else None
+            sig, notes = rules_mod.evaluate(r, {
+                "stale": stale, "p": p_s, "secs_left": secs_left, "yes_bid": m["yes_bid"], "yes_ask": m["yes_ask"],
+                "no_ask": m["no_ask"], "edge_yes": e_y, "edge_no": e_n, "ind": ind, "move": move,
+                "confirm": self._confirm(btc, now, int(r.get("confirm_minutes") or 3)),
+                "strike_est": self.strike_source != "kalshi", "recent_sides": self._recent_sides(st["id"], r)})
+            if wants_blend and not use_blend:
+                if sig in ("YES", "NO"):
+                    sig = "NO TRADE"
+                notes = notes + ["blend not used: " + ("it didn't pass its test" if self.blend_model and not passed
+                                 else "no trained blend yet (python -m s33k3r.blend)" if not self.blend_model
+                                 else "missing inputs this tick")]
+            fresh_s = sig in ("YES", "NO") and sig != self._last_sig.get(st["id"])
+            self._last_sig[st["id"]] = sig
+            self.strat_state[st["id"]] = {"signal": sig, "notes": notes, "p": p_s, "edge_yes": e_y, "edge_no": e_n,
+                                          "model_used": "blend" if use_blend else "math"}
+            self._log_scan(now, m["ticker"], secs_left, st, sig, notes, e_y, e_n)
+            if fresh_s and st["active"]:
+                self.paper.open(r, m["ticker"], m["close_ts"], sig,
+                                {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
+                                 "edge_yes": e_y, "edge_no": e_n, "btc": btc}, strategy=st["id"])
+            if st is primary:
+                fresh, signal, self.notes = fresh_s, sig, notes
+                p, e_yes, e_no, use_main_blend = p_s, e_y, e_n, use_blend
+        use_blend = use_main_blend
         self._last_signal = signal
 
         # checkpoints for the scoreboard (first tick at/after 5m and 1m left)
@@ -248,10 +274,53 @@ class Engine:
         self.store.add_tick(self.last_tick)
         if fresh:
             self.store.bump_signals(m["ticker"])
-            self.paper.open(self.rules, m["ticker"], m["close_ts"], signal, self.last_tick)
+
+    # ----------------------------------------------------------------- strategies
+    def _primary(self) -> dict:
+        return next((s for s in self.strategies if s["active"]), self.strategies[0])
+
+    def _confirm(self, btc: float | None, now: float, minutes: int) -> float | None:
+        """Log change over the last `minutes` (live samples, else 1-minute candles)."""
+        if not btc:
+            return None
+        target = now - 60 * minutes
+        past = [p for t, p in self.samples if abs(t - target) <= 20]
+        if past:
+            return math.log(btc / past[len(past) // 2])
+        older = [c for c in self.candles if c["t"] + 60 <= target + 30]
+        return math.log(btc / older[-1]["c"]) if older else None
+
+    def _recent_sides(self, sid: str, r: dict) -> list[str]:
+        if not r.get("side_balance"):
+            return []
+        rows = self.store.db.execute(
+            "SELECT side FROM paper_trades WHERE strategy=? ORDER BY opened_ts DESC LIMIT ?",
+            [sid, int(r.get("side_balance_n", 10))]).fetchall()
+        return [x[0] for x in reversed(rows)]
+
+    def _log_scan(self, now, ticker, secs_left, st, sig, notes, e_y, e_n) -> None:
+        """'Why no trade?' log: a row when a strategy's decision or reason changes (or every minute)."""
+        reason = "; ".join(notes) if notes else {
+            "WAIT": "outside its time window", "STALE": "missing or old data",
+            "NO TRADE": "no side has enough edge"}.get(sig, "")
+        if sig in ("YES", "NO"):
+            e = e_y if sig == "YES" else e_n
+            reason = f"edge {e * 100:+.1f}¢" + (f"; {reason}" if reason else "")
+        key = (sig, reason)
+        last = self._last_log.get(st["id"])
+        if last and last[0] == key and now - last[1] < 60:
+            return
+        self._last_log[st["id"]] = (key, now)
+        self.store.add_scan(now, ticker, secs_left, st["id"], sig, reason)
+
+    def set_strategies(self, items: list[dict]) -> list[dict]:
+        self.strategies = items
+        self.rules = self._primary()["rules"]
+        return items
 
     def set_rules(self, new: dict) -> dict:
-        self.rules = rules_mod.save(new)
+        """Old single-rules endpoint: edits the primary strategy's rules."""
+        self.set_strategies(strat_mod.update(self._primary()["id"], {"rules": new}))
         return self.rules
 
     # ---------------------------------------------------------------------- views
@@ -338,6 +407,10 @@ class Engine:
                                             "configured": bool(self.auth)},
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},
             "notes": self.notes if m else [],
+            "primary": self._primary()["id"],
+            "strategies": [{"id": st["id"], "name": st["name"], "active": st["active"],
+                            **{k: v for k, v in (self.strat_state.get(st["id"]) or {}).items()}}
+                           for st in self.strategies] if m else [],
             "blend": {"trained": self.blend_model.get("trained"), "windows": self.blend_model.get("windows"),
                       "passed": bool(self.blend_model.get("gate", {}).get("passed"))} if self.blend_model else None,
         }
@@ -361,7 +434,11 @@ class Engine:
         if m:
             marks[m["ticker"]] = {"YES": m["yes_bid"],
                                   "NO": (1 - m["yes_ask"]) if m["yes_ask"] is not None else None}
-        return self.paper.summary(self.rules["bankroll"], marks)
+        out = self.paper.summary(self.rules["bankroll"], marks, self._primary()["id"])
+        out["strategies"] = [{"id": st["id"], "name": st["name"], "active": st["active"],
+                              **self.paper.summary(st["rules"]["bankroll"], marks, st["id"])}
+                             for st in self.strategies]
+        return out
 
     def history(self) -> dict:
         return {"windows": self.store.recent_windows(12), "score": self.store.scoreboard()}

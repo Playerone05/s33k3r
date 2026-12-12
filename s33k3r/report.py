@@ -46,7 +46,7 @@ def _ci(xs):
 
 def build_rows(db, since: float | None = None, rules: dict | None = None) -> list[dict]:
     """One row per (window, checkpoint) with our chance, Kalshi's quote and the outcome.
-    Signals use the same rules as the live bot (data/rules.json)."""
+    Signals use the same rules as the live bot, including the momentum filters."""
     rules = rules or rules_mod.load()
     btc = {r["t"]: r["c"] for r in db.execute("SELECT t, c FROM btc_1m")}
     quotes = {(r["ticker"], r["secs_left"]): dict(r) for r in db.execute("SELECT * FROM hist_quotes")}
@@ -56,13 +56,16 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
         q += " AND close_ts >= ?"
         params.append(since)
     rows = []
+    sides_hist: list[str] = []                     # this strategy's past trades, for the side-balance rule
+    n_conf = int(rules.get("confirm_minutes") or 3)
     for w in db.execute(q + " ORDER BY close_ts", params):
-        strike = w["strike"]
+        strike, strike_est = w["strike"], False
         if not strike:  # fall back to Coinbase's minute before open (approximate)
-            strike = btc.get(int(w["open_ts"]) - 60)
+            strike, strike_est = btc.get(int(w["open_ts"]) - 60), True
         if not strike:
             continue
         outcome = 1 if w["result"] == "yes" else 0
+        traded = False
         for left in CHECKPOINTS:
             t = int(w["close_ts"] - left)          # the moment we "look"
             spot = btc.get(t - 60)                 # close of the minute that just finished
@@ -82,8 +85,12 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
             if rules["trend_filter"] or rules["rsi_filter"]:
                 ind = {"trend": "up" if indicators.ema(hist, 9)[-1] > indicators.ema(hist, 21)[-1] else "down",
                        "rsi": indicators.rsi(hist)}
-            sig, _ = rules_mod.evaluate(rules, {"p": p, "secs_left": left, "yes_bid": yb, "yes_ask": ya,
-                                                "no_ask": no_ask, "edge_yes": e_yes, "edge_no": e_no, "ind": ind})
+            past = btc.get(t - 60 - 60 * n_conf)
+            sig, _ = rules_mod.evaluate(rules, {
+                "p": p, "secs_left": left, "yes_bid": yb, "yes_ask": ya, "no_ask": no_ask,
+                "edge_yes": e_yes, "edge_no": e_no, "ind": ind, "move": math.log(spot / strike),
+                "confirm": math.log(spot / past) if past else None, "strike_est": strike_est,
+                "recent_sides": sides_hist})
             side = sig if sig in ("YES", "NO") else None
             if side:
                 e, price = (e_yes, ya) if side == "YES" else (e_no, no_ask)
@@ -91,8 +98,11 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
             if side:
                 won = outcome if side == "YES" else 1 - outcome
                 pnl = won - price - taker_fee_per_contract(price, config.FEE_CONTRACTS, config.FEE_RATE)
+                if not traded:
+                    sides_hist.append(side)
+                    traded = True
             rows.append({"ticker": w["ticker"], "close_ts": w["close_ts"], "left": left,
-                         "p": p, "mid": mid, "outcome": outcome, "side": side,
+                         "p": p, "mid": mid, "outcome": outcome, "side": side, "sigma": sigma,
                          "edge": e if side else None, "pnl": pnl})
     return rows
 
@@ -146,8 +156,40 @@ def summarize(rows: list[dict]) -> dict:
     out["trades"]["by_side"] = {s: block([t for t in trades if t["side"] == s]) for s in ("YES", "NO")}
     out["trades"]["by_edge"] = {lab: block([t for t in trades if lo <= t["edge"] < hi])
                                 for lo, hi, lab in EDGE_BUCKETS}
+    out["trades"]["when"] = when_breakdown(trades)
     out["verdict"] = verdict(out)
     return out
+
+
+def when_breakdown(trades: list[dict]) -> dict:
+    """When signals work best: by hour of day and weekday (this computer's time zone) and by volatility."""
+    def blk(ts):
+        pnl = [t["pnl"] for t in ts]
+        lo, hi = _ci(pnl)
+        return {"n": len(ts), "avg_pnl": _mean(pnl), "ci_low": lo, "ci_high": hi,
+                "win_rate": _mean([1 if t["pnl"] > 0 else 0 for t in ts])}
+    by_hour = {h: [] for h in range(24)}
+    by_day = {d: [] for d in range(7)}
+    grid = {(d, h): [] for d in range(7) for h in range(24)}
+    for t in trades:
+        lt = time.localtime(t["close_ts"] - t["left"])
+        by_hour[lt.tm_hour].append(t)
+        by_day[lt.tm_wday].append(t)
+        grid[(lt.tm_wday, lt.tm_hour)].append(t)
+    sig = sorted(t["sigma"] for t in trades if t.get("sigma"))
+    vol = {}
+    if len(sig) >= 3:
+        a, b = sig[len(sig) // 3], sig[2 * len(sig) // 3]
+        per_hr = lambda x: x * 3600 ** 0.5 * 100  # noqa: E731
+        vol = {f"calm (<{per_hr(a):.2f}%/hr)": blk([t for t in trades if t["sigma"] < a]),
+               f"normal": blk([t for t in trades if a <= t["sigma"] < b]),
+               f"wild (≥{per_hr(b):.2f}%/hr)": blk([t for t in trades if t["sigma"] >= b])}
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    return {"by_hour": {str(h): blk(v) for h, v in by_hour.items()},
+            "by_weekday": {days[d]: blk(v) for d, v in by_day.items()},
+            "grid": [[_mean([t["pnl"] for t in grid[(d, h)]]) for h in range(24)] for d in range(7)],
+            "grid_n": [[len(grid[(d, h)]) for h in range(24)] for d in range(7)],
+            "by_volatility": vol}
 
 
 def verdict(rep: dict) -> list[str]:
@@ -223,18 +265,78 @@ def print_report(rep: dict) -> None:
     print("\nSaved to data/report.json. The dashboard shows it at http://localhost:8000/report\n")
 
 
+def compare_strategies(db, since: float | None = None) -> list[dict]:
+    """The same report card for every strategy (blend ones are tested by `python -m s33k3r.blend`)."""
+    from . import strategies as strat_mod
+    out = []
+    for st in strat_mod.load():
+        if st["rules"].get("model") == "blend":
+            out.append({"id": st["id"], "name": st["name"], "active": st["active"], "blend": True})
+            continue
+        t = summarize(build_rows(db, since, st["rules"]))["trades"]["all"]
+        out.append({"id": st["id"], "name": st["name"], "active": st["active"], **t})
+    return out
+
+
+def print_strategies(rows: list[dict]) -> None:
+    print("\nSTRATEGIES SIDE BY SIDE (same windows, taker price + fee, first signal per window)")
+    print(f"   {'strategy':<22} {'trades':>7} {'win%':>6} {'expected':>9} {'actual':>8} {'95% range':>18}")
+    for r in rows:
+        if r.get("blend"):
+            print(f"   {r['name']:<22} {'tested by: python -m s33k3r.blend':>51}")
+            continue
+        rng = f"{_f(r['ci_low'], cents=True)} … {_f(r['ci_high'], cents=True)}" if r["ci_low"] is not None else "–"
+        flag = "  ← above zero" if r["ci_low"] is not None and r["ci_low"] > 0 else ""
+        print(f"   {r['name']:<22} {r['n']:>7} {_f(r['win_rate'], pct=True):>6} {_f(r['expected_edge'], cents=True):>9} "
+              f"{_f(r['avg_pnl'], cents=True):>8} {rng:>18}{flag}")
+    print()
+
+
+def print_when(rep: dict) -> None:
+    w = rep["trades"].get("when") or {}
+    if not w or not rep["trades"]["all"]["n"]:
+        return
+    print("WHEN IT WORKS BEST (this computer's time zone)")
+    days = w["by_weekday"]
+    print("   " + "  ".join(f"{d} {_f(b['avg_pnl'], cents=True)} ({b['n']})" for d, b in days.items() if b["n"]))
+    hours = sorted(((int(h), b) for h, b in w["by_hour"].items() if b["n"] >= 10),
+                   key=lambda x: x[1]["avg_pnl"], reverse=True)
+    if hours:
+        best = ", ".join(f"{h}:00 {_f(b['avg_pnl'], cents=True)}" for h, b in hours[:3])
+        worst = ", ".join(f"{h}:00 {_f(b['avg_pnl'], cents=True)}" for h, b in hours[-3:])
+        print(f"   best hours: {best}\n   worst hours: {worst}   (hours with ≥10 trades; small samples are noisy)")
+    for k, b in (w.get("by_volatility") or {}).items():
+        if b["n"]:
+            rng = f"{_f(b['ci_low'], cents=True)} … {_f(b['ci_high'], cents=True)}" if b["ci_low"] is not None else "–"
+            print(f"   {k:<24} {b['n']:>6} trades  avg {_f(b['avg_pnl'], cents=True):>7}   95% {rng}")
+    print()
+
+
 def main() -> None:
+    from . import strategies as strat_mod
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--days", type=float, default=None, help="only the most recent N days")
+    ap.add_argument("--strategy", default=None,
+                    help="strategy id to grade in full (default: the first one switched on), e.g. strong_momentum")
     a = ap.parse_args()
     config.use_coin(a.coin)
     db = connect()
     since = time.time() - a.days * 86400 if a.days else None
-    rep = summarize(build_rows(db, since))
+    items = strat_mod.load()
+    st = (strat_mod.get(items, a.strategy) if a.strategy
+          else next((x for x in items if x["active"] and x["rules"].get("model") != "blend"), items[0]))
+    if st is None:
+        raise SystemExit(f"No strategy '{a.strategy}'. Choose from: {', '.join(x['id'] for x in items)}")
+    rep = summarize(build_rows(db, since, st["rules"]))
+    rep["strategy"] = {"id": st["id"], "name": st["name"]}
+    rep["strategies"] = compare_strategies(db, since)
     path = config.DB_PATH.parent / "report.json"
     path.write_text(json.dumps(rep, indent=1))
+    print(f"\nStrategy graded in full: {st['name']}  (--strategy {st['id']})")
     print_report(rep)
+    print_when(rep)
+    print_strategies(rep["strategies"])
 
 
 if __name__ == "__main__":

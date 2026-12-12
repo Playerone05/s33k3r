@@ -31,6 +31,12 @@ CREATE TABLE IF NOT EXISTS orderbook (
 );
 CREATE INDEX IF NOT EXISTS orderbook_ticker ON orderbook(ticker, ts);
 
+CREATE TABLE IF NOT EXISTS scans (
+    ts REAL NOT NULL, ticker TEXT, secs_left REAL,
+    strategy TEXT, signal TEXT, reason TEXT
+);
+CREATE INDEX IF NOT EXISTS scans_ts ON scans(ts);
+
 CREATE TABLE IF NOT EXISTS windows (
     ticker TEXT PRIMARY KEY,
     open_ts REAL, close_ts REAL,
@@ -41,6 +47,20 @@ CREATE TABLE IF NOT EXISTS windows (
     result TEXT DEFAULT ''
 );
 """
+
+
+def _reason_kind(reason: str) -> str:
+    """Group reasons with different numbers into one kind ('moved +0.05%, needs ≥ 0.12%' → 'move too small')."""
+    r = reason.lower()
+    for needle, kind in (("moved", "move too small"), ("other side of the start", "wrong side of start"),
+                         ("went the other way", "last minutes disagree"), ("outside its time", "outside time window"),
+                         ("estimate", "start price estimated"), ("spread", "spread too wide"),
+                         ("outside", "price out of range"), ("already", "side balance"), ("rsi", "RSI filter"),
+                         ("trend", "trend filter"), ("blend not used", "blend not passed"),
+                         ("enough edge", "not enough edge"), ("missing or old", "stale data")):
+        if needle in r:
+            return kind
+    return reason or "other"
 
 
 class Store:
@@ -69,6 +89,32 @@ class Store:
                         [ts, ticker, secs_left, json.dumps(book["yes"]), json.dumps(book["no"]),
                          sum(q for _, q in book["yes"]), sum(q for _, q in book["no"])])
         self.db.commit()
+
+    def add_scan(self, ts, ticker, secs_left, strategy, signal, reason) -> None:
+        self.db.execute("INSERT INTO scans VALUES (?,?,?,?,?,?)", [ts, ticker, secs_left, strategy, signal, reason])
+        self.db.commit()
+
+    def scans(self, limit: int = 100, strategy: str | None = None) -> list[dict]:
+        q, a = "SELECT * FROM scans", []
+        if strategy:
+            q, a = q + " WHERE strategy=?", [strategy]
+        return [dict(r) for r in self.db.execute(q + " ORDER BY ts DESC LIMIT ?", a + [limit])]
+
+    def block_reasons(self, since: float, strategy: str | None = None) -> list[dict]:
+        """Most common reasons a strategy didn't trade, since `since` (first reason of each row)."""
+        q, a = "SELECT strategy, reason FROM scans WHERE ts>=? AND signal NOT IN ('YES','NO')", [since]
+        if strategy:
+            q, a = q + " AND strategy=?", a + [strategy]
+        counts: dict[tuple, int] = {}
+        for r in self.db.execute(q, a):
+            reason = (r["reason"] or "").split(";")[0]
+            key = (r["strategy"], _reason_kind(reason))
+            counts[key] = counts.get(key, 0) + 1
+        tot: dict[str, int] = {}
+        for (sid, _), n in counts.items():
+            tot[sid] = tot.get(sid, 0) + n
+        return sorted(({"strategy": sid, "reason": k, "n": n, "share": n / tot[sid]}
+                       for (sid, k), n in counts.items()), key=lambda x: -x["n"])
 
     def book_rows(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM orderbook").fetchone()[0]
