@@ -17,7 +17,7 @@ def test_use_coin_paths_and_symbols(tmp_path, monkeypatch):
         assert config.SERIES == "KXBTC15M" and config.DB_PATH == tmp_path / "data" / "s33k3r.db"
         config.use_coin("doge")
         assert config.SERIES == "KXDOGE15M" and config.DB_PATH == tmp_path / "data" / "doge" / "s33k3r.db"
-        urls = {k: v[0] for k, v in LiveFeeds.exchanges().items()}
+        urls = {k: v[1] for k, v in LiveFeeds.exchanges().items()}
         assert "DOGE-USD" in urls["coinbase"] and "XDGUSD" in urls["kraken"] and "dogeusd" in urls["gemini"]
     finally:
         config.use_coin("btc")

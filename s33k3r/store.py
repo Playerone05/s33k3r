@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS ticks (
 );
 CREATE INDEX IF NOT EXISTS ticks_ticker ON ticks(ticker, ts);
 
+CREATE TABLE IF NOT EXISTS orderbook (
+    ts REAL NOT NULL, ticker TEXT, secs_left REAL,
+    yes TEXT, no TEXT,                -- JSON [[price, qty], …], best bid first
+    yes_depth REAL, no_depth REAL     -- contracts in the levels saved
+);
+CREATE INDEX IF NOT EXISTS orderbook_ticker ON orderbook(ticker, ts);
+
 CREATE TABLE IF NOT EXISTS windows (
     ticker TEXT PRIMARY KEY,
     open_ts REAL, close_ts REAL,
@@ -56,6 +63,15 @@ class Store:
             {**t, "btc_sources": json.dumps(t.get("btc_sources") or {}),
              "ind": json.dumps(t.get("ind") or {})})
         self.db.commit()
+
+    def add_book(self, ts: float, ticker: str, secs_left: float, book: dict) -> None:
+        self.db.execute("INSERT INTO orderbook VALUES (?,?,?,?,?,?,?)",
+                        [ts, ticker, secs_left, json.dumps(book["yes"]), json.dumps(book["no"]),
+                         sum(q for _, q in book["yes"]), sum(q for _, q in book["no"])])
+        self.db.commit()
+
+    def book_rows(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM orderbook").fetchone()[0]
 
     def upsert_window(self, w: dict) -> None:
         cols = ["ticker", "open_ts", "close_ts", "strike", "strike_source"]

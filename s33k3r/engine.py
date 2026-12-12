@@ -11,6 +11,7 @@ from . import config
 from .feeds import make_feeds
 from . import blend, indicators, rules as rules_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
+from .kalshi_auth import KalshiAuth
 from .paper import PaperBook
 from .store import Store
 
@@ -30,6 +31,28 @@ class Engine:
         self.tf_candles: dict[int, list[dict]] = {tf: [] for tf in TIMEFRAMES}
         self.rules = rules_mod.load()
         self.paper = PaperBook(self.store.db, config.FEE_RATE)
+        self.book: dict | None = None
+        self.book_ts = 0.0
+        self.portfolio: dict | None = None
+        if config.SIM:  # sample account so the layout can be checked without a real key
+            from .portfolio import summarize
+            now = time.time()
+            iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+            self.portfolio = {**summarize(
+                {"balance_dollars": "84.20", "portfolio_value_dollars": "4.40"},
+                {"market_positions": [{"ticker": "SIM-SAMPLE", "position_fp": "-10.00",
+                                       "market_exposure_dollars": "4.4000"}]},
+                [{"ticker": "SIM-SAMPLE", "outcome_side": "no", "count_fp": "10.00", "yes_price_dollars": "0.56",
+                  "no_price_dollars": "0.44", "is_taker": False, "fee_cost": "0.0200", "created_time": iso(now - 300)}],
+                [{"ticker": "S1", "market_result": "yes", "yes_total_cost_dollars": "4.80", "no_total_cost_dollars": "0",
+                  "revenue": 1000, "fee_cost": "0.18", "settled_time": iso(now - 3600)},
+                 {"ticker": "S2", "market_result": "no", "yes_total_cost_dollars": "5.10", "no_total_cost_dollars": "0",
+                  "revenue": 0, "fee_cost": "0.18", "settled_time": iso(now - 7200)}], now), "sample": True}
+        try:
+            self.auth = None if config.SIM else KalshiAuth.from_env()
+            self.auth_error = None
+        except Exception as e:  # noqa: BLE001  bad key file shouldn't stop the watch bot
+            self.auth, self.auth_error = None, f"{type(e).__name__}: {e}"[:200]
         self.notes: list[str] = []
         self.blend_model = blend.load_model()
         self._blend_checked = time.time()
@@ -44,7 +67,8 @@ class Engine:
 
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
-        loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop)
+        loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop,
+                 self._book_loop, self._portfolio_loop)
         self._tasks = [asyncio.create_task(self._guard(f)) for f in loops]
 
     async def stop(self) -> None:
@@ -58,11 +82,12 @@ class Engine:
         while True:
             try:
                 await fn()
+                return                       # a loop that finishes on purpose (e.g. no API key) stays done
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
                 self.errors[name] = f"{type(e).__name__}: {e}"[:200]
-                await asyncio.sleep(3)
+                await asyncio.sleep(30 if name == "portfolio_loop" else 3)
 
     # ---------------------------------------------------------------------- loops
     async def _price_loop(self) -> None:
@@ -229,6 +254,29 @@ class Engine:
         return self.rules
 
     # ---------------------------------------------------------------------- views
+    async def _book_loop(self) -> None:
+        """Record Kalshi's order book (top 10 levels each side) every few seconds."""
+        while True:
+            m = self.market
+            if m:
+                book = await self.feeds.orderbook(m["ticker"], self.auth)
+                now = time.time()
+                self.book, self.book_ts = book, now
+                self.store.add_book(now, m["ticker"], m["close_ts"] - now, book)
+                self.errors.pop("book_loop", None)
+            await asyncio.sleep(config.BOOK_POLL_SECS)
+
+    async def _portfolio_loop(self) -> None:
+        """Your real Kalshi account (read-only), if an API key is set up."""
+        if not self.auth:
+            return
+        from .portfolio import Portfolio
+        pf = Portfolio(self.auth, self.feeds.http)
+        while True:
+            self.portfolio = await pf.snapshot()
+            self.errors.pop("portfolio_loop", None)
+            await asyncio.sleep(config.PORTFOLIO_POLL_SECS)
+
     def state(self) -> dict:
         now = time.time()
         m = self.market
@@ -248,6 +296,10 @@ class Engine:
             "price_age": now - self.price_ts if self.price_ts else None,
             "kalshi_age": now - self.kalshi_ts if self.kalshi_ts else None,
             "errors": self.errors,
+            "book": self.book if (self.book and time.time() - self.book_ts < 30) else None,
+            "book_rows": self.store.book_rows(),
+            "portfolio": self.portfolio or {"connected": False, "error": self.auth_error,
+                                            "configured": bool(self.auth)},
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},
             "notes": self.notes if m else [],
             "blend": {"trained": self.blend_model.get("trained"), "windows": self.blend_model.get("windows"),

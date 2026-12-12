@@ -34,19 +34,26 @@ def _i(name: str, default: int) -> int:
 SIM = os.environ.get("S33K3R_SIM", "0") == "1"           # fake data, for testing the UI
 KALSHI_API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
 
-# Kalshi 15-minute series and exchange symbols for each coin.
-# (BNB and HYPE also have 15-min markets but aren't on Coinbase, which the history needs.)
+# Kalshi 15-minute series and price sources for each coin.
+# "candles": 1-minute history sources, tried in order. Spot quotes come from every listed exchange.
 COINS = {
     "btc": {"name": "Bitcoin", "series": "KXBTC15M", "coinbase": "BTC-USD", "kraken": "XBTUSD",
-            "bitstamp": "btcusd", "gemini": "btcusd"},
+            "bitstamp": "btcusd", "gemini": "btcusd", "candles": [("coinbase", "BTC-USD")]},
     "eth": {"name": "Ethereum", "series": "KXETH15M", "coinbase": "ETH-USD", "kraken": "ETHUSD",
-            "bitstamp": "ethusd", "gemini": "ethusd"},
+            "bitstamp": "ethusd", "gemini": "ethusd", "candles": [("coinbase", "ETH-USD")]},
     "sol": {"name": "Solana", "series": "KXSOL15M", "coinbase": "SOL-USD", "kraken": "SOLUSD",
-            "bitstamp": "solusd", "gemini": "solusd"},
+            "bitstamp": "solusd", "gemini": "solusd", "candles": [("coinbase", "SOL-USD")]},
     "xrp": {"name": "XRP", "series": "KXXRP15M", "coinbase": "XRP-USD", "kraken": "XRPUSD",
-            "bitstamp": "xrpusd", "gemini": "xrpusd"},
+            "bitstamp": "xrpusd", "gemini": "xrpusd", "candles": [("coinbase", "XRP-USD")]},
     "doge": {"name": "Dogecoin", "series": "KXDOGE15M", "coinbase": "DOGE-USD", "kraken": "XDGUSD",
-             "bitstamp": "dogeusd", "gemini": "dogeusd"},
+             "bitstamp": "dogeusd", "gemini": "dogeusd", "candles": [("coinbase", "DOGE-USD")]},
+    # Not on Coinbase. USDT-priced sources can sit a few hundredths of a percent off the USD index.
+    "bnb": {"name": "BNB", "series": "KXBNB15M", "binanceus": "BNBUSD", "kraken": "BNBUSD",
+            "kucoin": "BNB-USDT",
+            "candles": [("binanceus", "BNBUSD"), ("kucoin", "BNB-USDT"), ("okx", "BNB-USDT")]},
+    "hype": {"name": "Hyperliquid", "series": "KXHYPE15M", "hyperliquid": "HYPE", "kraken": "HYPEUSD",
+             "kucoin": "HYPE-USDT",
+             "candles": [("kucoin", "HYPE-USDT"), ("okx", "HYPE-USDT"), ("hyperliquid", "HYPE")]},
 }
 
 COIN = "btc"
@@ -73,6 +80,8 @@ HOST = os.environ.get("S33K3R_HOST", "127.0.0.1")
 PORT = _i("S33K3R_PORT", 8000)
 
 PRICE_POLL_SECS = _f("PRICE_POLL_SECS", 2.0)    # exchange prices
+BOOK_POLL_SECS = _f("BOOK_POLL_SECS", 5.0)      # Kalshi order book recorder
+PORTFOLIO_POLL_SECS = _f("PORTFOLIO_POLL_SECS", 30.0)
 KALSHI_POLL_SECS = _f("KALSHI_POLL_SECS", 2.0)  # Kalshi quotes
 STALE_SECS = _f("STALE_SECS", 10.0)             # older than this = no signal
 

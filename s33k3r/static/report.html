@@ -62,6 +62,13 @@
     </div>
     <div class="sub" style="margin-top:6px">Build or refresh with <span class="mono">python -m s33k3r.blend</span>. "K recal" = Kalshi's price alone, re-calibrated: if the blend can't beat that, the extra inputs add nothing.</div>
   </div>
+  <div class="card" id="makerCard">
+    <h2>5 · Limit orders (maker), filled against the real trade tape</h2>
+    <ul id="mVerdict" style="margin-bottom:8px"></ul>
+    <table id="mTable"></table>
+    <div class="sub" style="margin-top:6px">"through" = honest fills (someone traded past our price). "touch" = hopeful (traded at our price; only if we were first in line).
+      "won" vs "said": if filled orders win less than the fair value said, that's adverse selection. Build with <span class="mono">python -m s33k3r.tape --days 30</span> then <span class="mono">python -m s33k3r.maker</span>.</div>
+  </div>
   <div class="sub" style="text-align:center"><a href="/">← back to the live dashboard</a> · rebuild with <span class="mono">python -m s33k3r.report</span></div>
 </div>
 <script>
@@ -111,6 +118,18 @@ fetch("/api/report").then(r => r.json()).then(rep => {
              `<td class="mono ${cls}">${ct(b.avg_pnl)}</td><td class="mono">${b.ci_low == null ? "–" : ct(b.ci_low) + " … " + ct(b.ci_high)}</td>` +
              `<td class="mono">${b.total_pnl >= 0 ? "+" : ""}${b.total_pnl.toFixed(2)}</td></tr>`;
     }).join("");
+});
+fetch("/api/maker").then(r => r.json()).then(m => {
+  if (!m || m.missing){ $("mVerdict").innerHTML = '<li>Not built yet.</li>'; return; }
+  $("mVerdict").innerHTML = m.verdict.map(() => "<li></li>").join("");
+  [...$("mVerdict").children].forEach((li, i) => li.textContent = m.verdict[i]);
+  const p = x => x == null ? "–" : Math.round(x * 100) + "%";
+  $("mTable").innerHTML = "<tr><th>fair value / fills</th><th>orders</th><th>filled</th><th>won</th><th>said</th><th>avg</th><th>95% range</th></tr>" +
+    Object.entries(m.results).map(([k, r]) => { const a = r.all;
+      return `<tr><td>${k}</td><td class="mono">${a.orders}</td><td class="mono">${a.fills} (${p(a.fill_rate)})</td>` +
+        `<td class="mono">${p(a.filled_won)}</td><td class="mono">${p(a.fair_said)}</td>` +
+        `<td class="mono ${a.ci_low > 0 ? "up" : a.ci_high < 0 ? "down" : ""}">${ct(a.avg_pnl)}</td>` +
+        `<td class="mono">${a.ci_low == null ? "–" : ct(a.ci_low) + " … " + ct(a.ci_high)}</td></tr>`; }).join("");
 });
 fetch("/api/compare").then(r => r.json()).then(c => {
   if (!c || c.missing || !c.rows || !c.rows.length) return;

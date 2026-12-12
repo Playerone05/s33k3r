@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import config
+from . import config, prices
 
 UA = {"User-Agent": "s33k3r/0.1 (watch mode)"}
 
@@ -64,60 +64,71 @@ def market_view(m: dict) -> dict:
     }
 
 
+def parse_book(j: dict, depth: int = 10) -> dict:
+    """Kalshi order book → best-first bid ladders for YES and NO.
+
+    Kalshi only lists bids: a NO bid at X is the same as a YES ask at 1 − X.
+    Returns {"yes": [[price, qty], …], "no": [[price, qty], …]} with the best (highest) bid first.
+    """
+    ob = j.get("orderbook_fp") or j.get("orderbook") or {}
+
+    def side(name):
+        lv = ob.get(f"{name}_dollars")
+        if lv is not None:
+            rows = [(_num(p), _num(q)) for p, q in lv]
+        else:  # older cents format
+            rows = [((_num(p) or 0) / 100, _num(q)) for p, q, *_ in (ob.get(name) or [])]
+        rows = [(round(p, 4), q) for p, q in rows if p is not None and q]
+        return [[p, q] for p, q in sorted(rows, key=lambda r: -r[0])[:depth]]
+
+    return {"yes": side("yes"), "no": side("no")}
+
+
 # --------------------------------------------------------------------------- real
 class LiveFeeds:
     @staticmethod
     def exchanges() -> dict:
-        y = config.SYMBOLS
-        return {
-            "coinbase": (f"https://api.exchange.coinbase.com/products/{y['coinbase']}/ticker",
-                         lambda j: j["price"]),
-            "kraken": (f"https://api.kraken.com/0/public/Ticker?pair={y['kraken']}",
-                       lambda j: next(iter(j["result"].values()))["c"][0]),
-            "bitstamp": (f"https://www.bitstamp.net/api/v2/ticker/{y['bitstamp']}/", lambda j: j["last"]),
-            "gemini": (f"https://api.gemini.com/v1/pubticker/{y['gemini']}", lambda j: j["last"]),
-        }
+        return prices.spot_sources()
 
     def __init__(self) -> None:
-        self.http = httpx.AsyncClient(timeout=5.0, headers=UA)
-        self.EXCHANGES = self.exchanges()
+        self.http = httpx.AsyncClient(timeout=8.0, headers=UA)
 
     async def close(self) -> None:
         await self.http.aclose()
 
-    async def _one(self, name: str) -> tuple[str, float | None]:
-        url, pick = self.EXCHANGES[name]
-        try:
-            r = await self.http.get(url)
-            r.raise_for_status()
-            return name, _num(pick(r.json()))
-        except Exception:
-            return name, None
-
     async def btc_prices(self) -> dict[str, float]:
-        res = await asyncio.gather(*(self._one(n) for n in self.EXCHANGES))
-        return {n: p for n, p in res if p}
+        """Live spot from every exchange that lists the coin (name kept from the BTC-only days)."""
+        return await prices.spot(self.http)
 
     async def candles(self, granularity: int = 60, n: int = 300) -> list[dict]:
-        """Recent Coinbase candles (60 / 300 / 900 s), oldest first. The last one is still forming."""
-        r = await self.http.get(
-            f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
-            params={"granularity": granularity})
+        """Recent candles (60 / 300 / 900 s), oldest first. The last one is still forming."""
+        y = config.SYMBOLS
+        if y.get("coinbase"):
+            r = await self.http.get(f"https://api.exchange.coinbase.com/products/{y['coinbase']}/candles",
+                                    params={"granularity": granularity})
+            r.raise_for_status()
+            rows = sorted(r.json(), key=lambda row: row[0])[-n:]
+            return [{"t": float(t), "l": float(lo), "h": float(hi), "o": float(o),
+                     "c": float(c), "v": float(v)} for t, lo, hi, o, c, v in rows]
+        minutes = min(n * granularity // 60, 1500)
+        now = time.time()
+        _, ones = await prices.candles_range(self.http, now - minutes * 60, now)
+        return (ones if granularity == 60 else prices.aggregate(ones, granularity))[-n:]
+
+    async def orderbook(self, ticker: str, auth=None, depth: int = 10) -> dict:
+        url = f"{config.KALSHI_API}/markets/{ticker}/orderbook"
+        headers = auth.headers("GET", url) if auth else None
+        r = await self.http.get(url, params={"depth": depth}, headers=headers)
+        if r.status_code == 401:
+            raise PermissionError("order book needs a Kalshi API key (add it to .env)")
         r.raise_for_status()
-        rows = sorted(r.json(), key=lambda row: row[0])[-n:]
-        return [{"t": float(t), "l": float(lo), "h": float(hi), "o": float(o),
-                 "c": float(c), "v": float(v)} for t, lo, hi, o, c, v in rows]
+        return parse_book(r.json(), depth)
 
     async def minute_close_at(self, ts: float) -> float | None:
-        """Coinbase 1-minute close for the minute starting at `ts` (fallback strike)."""
-        start = datetime.fromtimestamp(ts, timezone.utc).isoformat()
-        end = datetime.fromtimestamp(ts + 60, timezone.utc).isoformat()
-        r = await self.http.get(
-            f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
-            params={"granularity": 60, "start": start, "end": end})
-        r.raise_for_status()
-        rows = r.json()
-        return float(rows[0][4]) if rows else None
+        """1-minute close for the minute starting at `ts` (fallback strike)."""
+        _, bars = await prices.candles_range(self.http, ts, ts + 60)
+        bar = next((b for b in bars if b["t"] == ts), bars[0] if bars else None)
+        return bar["c"] if bar else None
 
     async def open_markets(self) -> list[dict]:
         r = await self.http.get(f"{config.KALSHI_API}/markets",
@@ -206,6 +217,13 @@ class SimFeeds:
     async def minute_close_at(self, ts: float) -> float | None:
         before = [p for t, p in self.hist if ts <= t < ts + 60]
         return statistics.fmean(before) if before else None
+
+    async def orderbook(self, ticker: str, auth=None, depth: int = 10) -> dict:
+        m = (await self.open_markets())[0]
+        yb, nb = m["yes_bid"], m["no_bid"]
+        lad = lambda best: [[round(best - 0.01 * i, 2), float(random.randint(20, 900))]  # noqa: E731
+                            for i in range(depth) if best - 0.01 * i > 0]
+        return {"yes": lad(yb), "no": lad(nb)}
 
     def _ticker(self, close_ts: float) -> str:
         d = datetime.fromtimestamp(close_ts, timezone.utc)

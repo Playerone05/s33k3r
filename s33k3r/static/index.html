@@ -80,6 +80,9 @@
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
   .mini{border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--panel2)}
   .mini h4{margin:0 0 2px;font-size:11px}
+  .bk{position:relative;padding:2px 6px!important}
+  .bk i{position:absolute;top:2px;bottom:2px;border-radius:3px;opacity:.22}
+  .bk span{position:relative}
   .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
   .stat div{background:var(--panel2);border-radius:7px;padding:5px 7px}
   .stat .v{font-weight:700;font-size:14px}
@@ -193,6 +196,28 @@
       </div>
     </div>
 
+    <details data-k="portfolio" open>
+      <summary>Kalshi account (real) <span class="peek mono" id="peekPf"></span></summary>
+      <div class="body" id="pfBody">
+        <div class="note" id="pfSetup">Not connected. To see your real balance, positions and results here,
+          add your Kalshi API key to <span class="mono">.env</span> (read-only: the bot never places orders):<br>
+          <span class="mono">KALSHI_KEY_ID=…</span><br><span class="mono">KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/key.pem</span></div>
+        <div id="pfLive" style="display:none">
+          <div class="row" style="margin-top:2px">
+            <span class="mono" style="font-size:22px;font-weight:800" id="pfTotal">–</span>
+            <span class="dim mono" style="font-size:11px" id="pfSplit"></span>
+          </div>
+          <div class="stat mono">
+            <div><div class="lbl">24h P&amp;L</div><div class="v" id="pf24">–</div></div>
+            <div><div class="lbl">7d P&amp;L</div><div class="v" id="pf7">–</div></div>
+            <div><div class="lbl">7d win %</div><div class="v" id="pfWin">–</div></div>
+          </div>
+          <table id="pfPos" style="margin-top:6px"></table>
+          <table id="pfFills" style="margin-top:6px"></table>
+        </div>
+      </div>
+    </details>
+
     <div class="card">
       <div class="row"><span class="lbl">Paper trading</span><span class="dim" id="paperOn" style="font-size:11px"></span></div>
       <div class="row" style="margin-top:4px">
@@ -238,6 +263,14 @@
           <span class="note" id="rulesMsg" style="margin:0">The report card uses these rules too.</span>
           <button class="btn" id="rulesSave">Save</button>
         </div>
+      </div>
+    </details>
+
+    <details data-k="book">
+      <summary>Order book <span class="peek mono" id="peekBook"></span></summary>
+      <div class="body">
+        <table id="bookTable" class="mono"></table>
+        <div class="note" id="bookNote"></div>
       </div>
     </details>
 
@@ -301,6 +334,7 @@ function setCoin(s){
 }
 function render(s){
   setCoin(s);
+  renderPortfolio(s.portfolio); renderBook(s.book, s.book_rows);
   if (s.tick && s.tick.btc){
     const d = decFor(s.tick.btc);
     if (d !== DEC){
@@ -380,6 +414,52 @@ function renderHistory(h){
       (w.result==="yes"?"UP":"DOWN") + "</span>" : "…") + "</td></tr>").join("");
 }
 
+const m2 = v => v == null ? "–" : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const sm2 = v => v == null ? "–" : (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
+function renderPortfolio(pf){
+  if (!pf || !pf.connected){
+    $("pfSetup").style.display = ""; $("pfLive").style.display = "none";
+    $("peekPf").textContent = pf && pf.error ? "key problem" : pf && pf.configured ? "connecting…" : "not connected";
+    if (pf && pf.error) $("pfSetup").textContent = "Couldn't load your Kalshi key: " + pf.error;
+    return;
+  }
+  $("pfSetup").style.display = "none"; $("pfLive").style.display = "";
+  $("pfTotal").textContent = m2(pf.total);
+  $("pfSplit").textContent = "cash " + m2(pf.cash) + " · in positions " + m2(pf.value);
+  const d1 = pf.settled_24h || {}, d7 = pf.settled_7d || {};
+  $("pf24").textContent = sm2(d1.pnl); $("pf24").className = "v " + (d1.pnl > 0 ? "up" : d1.pnl < 0 ? "down" : "");
+  $("pf7").textContent = sm2(d7.pnl); $("pf7").className = "v " + (d7.pnl > 0 ? "up" : d7.pnl < 0 ? "down" : "");
+  $("pfWin").textContent = d7.win_rate == null ? "–" : Math.round(d7.win_rate * 100) + "% of " + d7.n;
+  $("peekPf").textContent = (pf.sample ? "SAMPLE · " : "") + m2(pf.total) + " · 24h " + sm2(d1.pnl);
+  const pos = pf.positions || [];
+  $("pfPos").innerHTML = pos.length ? "<tr><th>open</th><th>side</th><th>qty</th><th>exposure</th></tr>" +
+    pos.map(p => `<tr><td class="mono">${p.ticker}</td><td class="${p.side === "YES" ? "up" : "down"}">${p.side}</td>` +
+      `<td class="mono">${p.contracts}</td><td class="mono">${m2(p.exposure)}</td></tr>`).join("")
+    : '<tr><td class="dim">No open positions</td></tr>';
+  const f = (pf.recent_fills || []).slice(0, 6);
+  $("pfFills").innerHTML = f.length ? "<tr><th>recent fills</th><th>side</th><th>qty @ price</th><th></th></tr>" +
+    f.map(x => `<tr><td class="dim">${x.ts ? tm(x.ts) : ""}</td><td class="${x.side === "YES" ? "up" : "down"}">${x.side}</td>` +
+      `<td class="mono">${x.contracts} @ ${Math.round(x.price * 100)}¢</td><td class="dim">${x.taker ? "taker" : "maker"}</td></tr>`).join("") : "";
+}
+function renderBook(b, rows){
+  if (!b){ $("bookTable").innerHTML = ""; $("peekBook").textContent = "–";
+           $("bookNote").textContent = rows ? rows.toLocaleString() + " snapshots recorded" : ""; return; }
+  // Kalshi lists bids only: a NO bid at X is a YES ask at 1−X
+  const asks = b.no.slice(0, 6).map(([p, q]) => [1 - p, q]).reverse();
+  const bids = b.yes.slice(0, 6);
+  const mx = Math.max(1, ...asks.map(r => r[1]), ...bids.map(r => r[1]));
+  const row = ([p, q], cls) => `<tr><td class="bk ${cls}"><i style="right:0;width:${Math.round(q / mx * 100)}%;background:var(--${cls === "up" ? "yes" : "no"})"></i>` +
+    `<span>${Math.round(p * 100)}¢</span></td><td style="text-align:right">${Math.round(q).toLocaleString()}</td></tr>`;
+  const spread = asks.length && bids.length ? Math.round((asks[asks.length - 1][0] - bids[0][0]) * 100) : null;
+  $("bookTable").innerHTML = "<tr><th>YES price</th><th>contracts</th></tr>" +
+    asks.map(r => row(r, "down")).join("") +
+    `<tr><td colspan="2" class="dim" style="text-align:center;font-size:10.5px">spread ${spread == null ? "–" : spread + "¢"}</td></tr>` +
+    bids.map(r => row(r, "up")).join("");
+  const dy = b.yes.reduce((a, r) => a + r[1], 0), dn = b.no.reduce((a, r) => a + r[1], 0);
+  $("peekBook").textContent = "spread " + (spread == null ? "–" : spread + "¢") + " · " + Math.round(dy / Math.max(dy + dn, 1) * 100) + "% bids";
+  $("bookNote").textContent = "red = offers to sell YES (NO bids) · green = bids to buy YES · " +
+    (rows ? rows.toLocaleString() + " snapshots recorded" : "");
+}
 function renderPaper(p){
   $("paperOn").textContent = rulesNow && rulesNow.paper ? rulesNow.contracts + " contracts / trade" : "off";
   $("pEq").textContent = "$" + p.equity.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); cls($("pEq"), p.equity - p.bankroll_start);

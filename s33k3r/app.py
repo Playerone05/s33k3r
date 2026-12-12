@@ -75,6 +75,12 @@ def blend_data():
     return json.loads(path.read_text()) if path.exists() else {"missing": True}
 
 
+@app.get("/api/maker")
+def maker_data():
+    path = config.DB_PATH.parent / "maker_report.json"
+    return json.loads(path.read_text()) if path.exists() else {"missing": True}
+
+
 @app.get("/api/compare")
 def compare_data():
     path = config.ROOT / "data" / "compare.json"

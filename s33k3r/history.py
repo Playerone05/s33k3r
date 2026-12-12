@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import config
+from . import config, prices
 from .feeds import _num, market_view, parse_ts
 
 CHECKPOINTS = (840, 600, 300, 120, 60)  # seconds left in the window
@@ -182,26 +182,29 @@ async def fetch_quotes(c: Client, w: dict, cutoff: float | None) -> list[tuple]:
 
 # --------------------------------------------------------------------- btc
 async def fetch_btc(c: Client, since: float, until: float, have: set[int]) -> list[tuple]:
-    """Coinbase 1-minute candles (300 per request)."""
-    starts = []
-    t = int(since // 60 * 60)
+    """1-minute candles for the coin, from the first price source that has them.
+    (Name kept from the BTC-only days; works for every coin.)"""
+    gaps, t = [], int(since // 60 * 60)
+    step = 1440 * 60                                     # check one day at a time for missing minutes
     while t < until:
-        chunk = range(t, min(t + 300 * 60, int(until)), 60)
-        if any(m not in have for m in chunk):
-            starts.append(t)
-        t += 300 * 60
-
-    async def one(s: int) -> list[tuple]:
-        iso = lambda x: datetime.fromtimestamp(x, timezone.utc).isoformat()  # noqa: E731
-        rows = await c.get(f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
-                           {"granularity": 60, "start": iso(s), "end": iso(min(s + 299 * 60, until))})
-        return [(int(r[0]), float(r[3]), float(r[2]), float(r[1]), float(r[4]), float(r[5])) for r in rows or []]
-
+        day = range(t, min(t + step, int(until)), 60)
+        if any(m not in have for m in day):
+            gaps.append((t, min(t + step - 60, int(until))))
+        t += step
     out: list[tuple] = []
-    for i in range(0, len(starts), 20):
-        for rows in await asyncio.gather(*(one(s) for s in starts[i:i + 20])):
-            out += rows
-        progress("BTC candles", min(i + 20, len(starts)), len(starts))
+    used = None
+    for i in range(0, len(gaps), 8):
+        batch = gaps[i:i + 8]
+        res = await asyncio.gather(*(prices.candles_range(c.http, s, e) for s, e in batch))
+        for name, bars in res:
+            used = used or name
+            out += [(int(b["t"]), b["o"], b["h"], b["l"], b["c"], b["v"]) for b in bars]
+        progress("price candles", min(i + 8, len(gaps)), len(gaps))
+    if gaps and not out:
+        print(f"  No price history found for {config.COIN.upper()} from any source "
+              f"({', '.join(n for n, _ in config.SYMBOLS.get('candles', []))}).")
+    elif used and used != "coinbase":
+        print(f"  prices from {used}")
     return out
 
 
@@ -251,7 +254,7 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
                 db.commit()
                 progress("windows", min(i + 25, len(todo)), len(todo))
 
-        print(f"{config.COIN.upper()} 1-minute candles (Coinbase {config.SYMBOLS['coinbase']})…")
+        print(f"{config.COIN.upper()} 1-minute candles…")
         # Only fetch prices for the stretch that actually has Kalshi windows (with --all or a long
         # --days, the market may be younger than the range asked for).
         first = db.execute("SELECT MIN(open_ts) FROM hist_windows WHERE close_ts>=?", [since]).fetchone()[0]

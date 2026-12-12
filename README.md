@@ -77,7 +77,7 @@ Kalshi runs the same 15-minute up/down markets on other coins. Less crowded mark
 carefully, so the same tools can check each one:
 
 ```bash
-python -m s33k3r.compare --download        # 30 days for BTC, ETH, SOL, XRP, DOGE, then grade + rank
+python -m s33k3r.compare --download        # 30 days for BTC, ETH, SOL, XRP, DOGE, BNB, HYPE, then grade + rank
 python -m s33k3r.compare                   # re-grade what's already downloaded
 python -m s33k3r.compare --download --days 14 --coins sol,xrp
 python -m s33k3r.history --all              # everything Kalshi has for BTC (run overnight)
@@ -97,8 +97,47 @@ python -m s33k3r.blend --coin sol
 
 BTC keeps using `data/`; other coins get their own folder (`data/sol/`, …) with their own database,
 rules, paper trades and reports, so nothing mixes. To run two dashboards at once, give one another
-port: `python -m s33k3r --coin sol --port 8001`. BNB and HYPE also have 15-minute markets on Kalshi
-but aren't on Coinbase, which the history download uses, so they're not included yet.
+port: `python -m s33k3r --coin sol --port 8001`. BNB and HYPE aren't on Coinbase, so their prices come from Binance.US (BNB) and
+KuCoin / OKX / Hyperliquid (HYPE), whichever answers first. Those are USDT prices, which can sit a few
+hundredths of a percent off the USD index Kalshi settles on, so treat their results as slightly rougher.
+
+## Limit orders (maker backtest)
+
+Every other test buys at the ask and pays the taker fee. A limit order posts your own price and waits:
+you skip most of the fee and earn the spread, but you tend to get filled when the price is moving against you.
+
+```bash
+python -m s33k3r.tape --days 30            # Kalshi's public trade tape for downloaded windows
+python -m s33k3r.maker                     # replay resting orders against it
+python -m s33k3r.maker --hold 60 --edge 0.03 --maker-fee 0
+```
+
+At each checkpoint it rests a buy at the bid (or 1¢ better) when a fair value (Kalshi's mid, our math, or
+the blend on unseen windows) says it's worth it after the maker fee, for `--hold` seconds. Fills come from
+real trades: **through** = someone traded past our price (honest), **touch** = traded at our price (only
+if we were first in line, so optimistic). It reports fill rate, P&L with a 95% range, and **adverse
+selection**: how often filled orders won vs what the fair value said. Check Kalshi's fee schedule for
+whether a series charges maker fees (default assumes 0.0175).
+
+## Order book recorder
+
+The live bot saves Kalshi's order book (top 10 levels each side) every 5 seconds to the `orderbook` table,
+and shows it as a ladder on the dashboard (red = offers to sell YES, green = bids). Kalshi's history doesn't
+include the book, so this builds a dataset for later maker and order-flow research.
+
+## Your Kalshi account (read-only)
+
+Add an API key to `.env` (create it on Kalshi under Account → API keys; save the private key file somewhere
+outside this folder):
+
+```
+KALSHI_KEY_ID=your-key-id
+KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem
+```
+
+The dashboard then shows your real balance, open positions, recent fills and settled P&L (24 h and 7 days),
+refreshed every 30 s. The bot only reads: it never places or cancels orders. The key also lets the order
+book recorder work if Kalshi requires login for it. **Never commit `.env` or the key file** (both are ignored).
 
 ## Blended model
 
