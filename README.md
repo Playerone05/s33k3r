@@ -127,8 +127,13 @@ include the book, so this builds a dataset for later maker and order-flow resear
 
 ## Your Kalshi account (read-only)
 
-Add an API key to `.env` (create it on Kalshi under Account → API keys; save the private key file somewhere
-outside this folder):
+**Easiest:** create an API key on Kalshi (Account → API keys), then on the dashboard open
+*Kalshi account (real)*, paste the Key ID and the whole private key, and press **Connect**. The bot checks the
+key with Kalshi first, then saves it to `~/.kalshi/s33k3r.pem` (owner-only permissions, outside this repo) and
+adds the two lines to `.env` for you. The form only works from the computer running the bot.
+*Disconnect this key* removes both.
+
+Or add it by hand to `.env`:
 
 ```
 KALSHI_KEY_ID=your-key-id

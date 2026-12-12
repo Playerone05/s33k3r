@@ -108,3 +108,49 @@ def test_parse_book_dollars_and_cents():
     assert b["no"] == [[0.52, 3.0]]
     old = parse_book({"orderbook": {"yes": [[44, 10], [46, 5]], "no": None}})
     assert old["yes"][0] == [0.46, 5.0] and old["no"] == []
+
+
+def test_connect_key_endpoint_saves_privately_and_rejects_bad(tmp_path, monkeypatch):
+    """Paste-to-connect: checked with Kalshi first, saved outside the repo with owner-only permissions,
+    refused from other computers, and never echoed back."""
+    from fastapi.testclient import TestClient
+
+    from s33k3r import app as app_mod, config, kalshi_auth
+
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(kalshi_auth, "KEY_FILE", tmp_path / "home" / ".kalshi" / "s33k3r.pem")
+    monkeypatch.setattr(config, "SIM", False)
+    for k in ("KALSHI_KEY_ID", "KALSHI_PRIVATE_KEY_PATH"):
+        monkeypatch.delenv(k, raising=False)
+    eng = app_mod.engine
+    eng.feeds.http = httpx.AsyncClient(transport=httpx.MockTransport(fake_account))
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem_text = pem(key).decode()
+
+    c = TestClient(app_mod.app)           # no lifespan: background loops not started
+    bad = c.post("/api/kalshi-key", json={"key_id": "kid", "private_key": "hello"}).json()
+    assert not bad["ok"] and "whole private key" in bad["error"]
+
+    ok = c.post("/api/kalshi-key", json={"key_id": "kid", "private_key": pem_text}).json()
+    assert ok["ok"] and ok["portfolio"]["cash"] == 123.45
+    assert pem_text not in str(ok)                                        # key never echoed
+    kf = kalshi_auth.KEY_FILE
+    assert kf.exists() and oct(kf.stat().st_mode & 0o777) == "0o600"
+    env = (tmp_path / ".env").read_text()
+    assert "KALSHI_KEY_ID=kid" in env and f"KALSHI_PRIVATE_KEY_PATH={kf}" in env
+    assert eng.auth is not None
+
+    def reject(req):
+        return httpx.Response(401)
+    eng.feeds.http = httpx.AsyncClient(transport=httpx.MockTransport(reject))
+    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    r = c.post("/api/kalshi-key", json={"key_id": "x", "private_key": pem(other).decode()}).json()
+    assert not r["ok"] and "rejected" in r["error"]
+    assert "KALSHI_KEY_ID=kid" in (tmp_path / ".env").read_text()        # good key not overwritten
+
+    remote = TestClient(app_mod.app, client=("192.168.1.50", 5000))
+    assert remote.post("/api/kalshi-key", json={"key_id": "a", "private_key": pem_text}).status_code == 403
+
+    assert c.delete("/api/kalshi-key").json()["ok"]
+    assert not kf.exists() and "KALSHI_KEY_ID" not in (tmp_path / ".env").read_text()
+    assert eng.auth is None

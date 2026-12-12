@@ -69,7 +69,8 @@ class Engine:
     async def start(self) -> None:
         loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop,
                  self._book_loop, self._portfolio_loop)
-        self._tasks = [asyncio.create_task(self._guard(f)) for f in loops]
+        self._tasks = [asyncio.create_task(self._guard(f), name=f.__name__.strip("_").replace("_loop", ""))
+                       for f in loops]
 
     async def stop(self) -> None:
         for t in self._tasks:
@@ -266,13 +267,48 @@ class Engine:
                 self.errors.pop("book_loop", None)
             await asyncio.sleep(config.BOOK_POLL_SECS)
 
+    async def connect_key(self, key_id: str, pem: str) -> dict:
+        """Check a pasted key with Kalshi; if it works, save it and start the account view."""
+        from .kalshi_auth import KalshiAuth, save_key
+        from .portfolio import Portfolio
+        key_id, pem_b = (key_id or "").strip(), (pem or "").strip().encode() + b"\n"
+        if not key_id or b"PRIVATE KEY" not in pem_b:
+            return {"ok": False, "error": "Paste both the Key ID and the whole private key, including the "
+                                          "-----BEGIN … PRIVATE KEY----- and -----END … PRIVATE KEY----- lines."}
+        try:
+            auth = KalshiAuth(key_id, pem_b)
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "error": "That private key couldn't be read. Copy the whole .key/.pem file text."}
+        try:
+            snap = await Portfolio(auth, self.feeds.http).snapshot()
+        except PermissionError:
+            return {"ok": False, "error": "Kalshi rejected this key. Check that the Key ID matches the private key."}
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"Couldn't reach Kalshi to check the key ({type(e).__name__}). Try again."}
+        save_key(key_id, pem_b)
+        self.auth, self.auth_error, self.portfolio = auth, None, snap
+        if not any(t.get_name() == "portfolio" and not t.done() for t in self._tasks):
+            t = asyncio.create_task(self._guard(self._portfolio_loop), name="portfolio")
+            self._tasks.append(t)
+        return {"ok": True, "portfolio": snap}
+
+    def disconnect_key(self) -> dict:
+        from .kalshi_auth import forget_key
+        forget_key()
+        self.auth, self.portfolio = None, None
+        for t in self._tasks:
+            if t.get_name() == "portfolio":
+                t.cancel()
+        return {"ok": True}
+
     async def _portfolio_loop(self) -> None:
         """Your real Kalshi account (read-only), if an API key is set up."""
         if not self.auth:
             return
         from .portfolio import Portfolio
         pf = Portfolio(self.auth, self.feeds.http)
-        while True:
+        while self.auth:
+            pf.auth = self.auth
             self.portfolio = await pf.snapshot()
             self.errors.pop("portfolio_loop", None)
             await asyncio.sleep(config.PORTFOLIO_POLL_SECS)

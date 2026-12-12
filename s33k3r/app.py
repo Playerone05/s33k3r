@@ -5,7 +5,7 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Body, FastAPI
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -51,6 +51,27 @@ def get_rules():
 @app.post("/api/rules")
 def post_rules(new: dict = Body(...)):
     return {"rules": engine.set_rules(new)}
+
+
+def _local_only(request: Request) -> None:
+    """Keys can only be added from this computer, never over the network."""
+    host = request.client.host if request.client else ""
+    if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(403, "Kalshi keys can only be added from the computer running the bot.")
+    if config.SIM:
+        raise HTTPException(400, "Fake-data mode doesn't connect to Kalshi.")
+
+
+@app.post("/api/kalshi-key")
+async def connect_key(request: Request, body: dict = Body(...)):
+    _local_only(request)
+    return await engine.connect_key(body.get("key_id", ""), body.get("private_key", ""))
+
+
+@app.delete("/api/kalshi-key")
+def disconnect_key(request: Request):
+    _local_only(request)
+    return engine.disconnect_key()
 
 
 @app.get("/api/paper")

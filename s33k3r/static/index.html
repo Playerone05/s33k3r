@@ -199,9 +199,20 @@
     <details data-k="portfolio" open>
       <summary>Kalshi account (real) <span class="peek mono" id="peekPf"></span></summary>
       <div class="body" id="pfBody">
-        <div class="note" id="pfSetup">Not connected. To see your real balance, positions and results here,
-          add your Kalshi API key to <span class="mono">.env</span> (read-only: the bot never places orders):<br>
-          <span class="mono">KALSHI_KEY_ID=…</span><br><span class="mono">KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/key.pem</span></div>
+        <div id="pfSetup">
+          <div class="note" style="margin-top:0">Connect your Kalshi account to see your real balance, positions and results here.
+            Read-only: the bot never places orders. Your key stays on this computer.</div>
+          <form id="pfForm" autocomplete="off" style="display:grid;gap:6px;margin-top:6px">
+            <input id="pfKeyId" placeholder="Key ID (from Kalshi → Account → API keys)" spellcheck="false"
+                   style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:7px;font:12px ui-monospace,monospace">
+            <textarea id="pfPem" rows="4" spellcheck="false" placeholder="Paste the whole private key: -----BEGIN … PRIVATE KEY----- … -----END … PRIVATE KEY-----"
+                   style="background:var(--panel2);border:1px solid var(--line);border-radius:7px;color:var(--text);padding:7px;font:11px ui-monospace,monospace;resize:vertical"></textarea>
+            <div class="row" style="align-items:center">
+              <span class="note" id="pfMsg" style="margin:0"></span>
+              <button type="submit" id="pfBtn" style="background:var(--yes);color:#06120b;border:0;border-radius:7px;padding:6px 16px;font-weight:700;cursor:pointer">Connect</button>
+            </div>
+          </form>
+        </div>
         <div id="pfLive" style="display:none">
           <div class="row" style="margin-top:2px">
             <span class="mono" style="font-size:22px;font-weight:800" id="pfTotal">–</span>
@@ -214,6 +225,8 @@
           </div>
           <table id="pfPos" style="margin-top:6px"></table>
           <table id="pfFills" style="margin-top:6px"></table>
+          <div class="row" style="margin-top:6px"><span></span>
+            <a href="#" id="pfDisconnect" class="dim" style="font-size:11px">Disconnect this key</a></div>
         </div>
       </div>
     </details>
@@ -420,7 +433,7 @@ function renderPortfolio(pf){
   if (!pf || !pf.connected){
     $("pfSetup").style.display = ""; $("pfLive").style.display = "none";
     $("peekPf").textContent = pf && pf.error ? "key problem" : pf && pf.configured ? "connecting…" : "not connected";
-    if (pf && pf.error) $("pfSetup").textContent = "Couldn't load your Kalshi key: " + pf.error;
+    if (pf && pf.error && !$("pfMsg").dataset.busy) $("pfMsg").textContent = "Saved key didn't load: " + pf.error;
     return;
   }
   $("pfSetup").style.display = "none"; $("pfLive").style.display = "";
@@ -440,6 +453,34 @@ function renderPortfolio(pf){
   $("pfFills").innerHTML = f.length ? "<tr><th>recent fills</th><th>side</th><th>qty @ price</th><th></th></tr>" +
     f.map(x => `<tr><td class="dim">${x.ts ? tm(x.ts) : ""}</td><td class="${x.side === "YES" ? "up" : "down"}">${x.side}</td>` +
       `<td class="mono">${x.contracts} @ ${Math.round(x.price * 100)}¢</td><td class="dim">${x.taker ? "taker" : "maker"}</td></tr>`).join("") : "";
+}
+$("pfForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const msg = $("pfMsg"), btn = $("pfBtn");
+  msg.dataset.busy = "1"; msg.className = "note"; msg.textContent = "Checking with Kalshi…"; btn.disabled = true;
+  try {
+    const r = await fetch("/api/kalshi-key", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({key_id: $("pfKeyId").value, private_key: $("pfPem").value})});
+    const j = await r.json();
+    if (j.ok){
+      $("pfPem").value = ""; $("pfKeyId").value = "";            // don't keep the key in the page
+      msg.textContent = ""; renderPortfolio(j.portfolio);
+    } else { msg.className = "note down"; msg.textContent = j.error || j.detail || "Couldn't connect."; }
+  } catch(e){ msg.className = "note down"; msg.textContent = "Couldn't reach the bot: " + e; }
+  btn.disabled = false; delete msg.dataset.busy;
+});
+$("pfDisconnect").addEventListener("click", async ev => {
+  ev.preventDefault();
+  if (!confirmDisconnect()) return;
+  await fetch("/api/kalshi-key", {method: "DELETE"});
+  renderPortfolio(null);
+});
+function confirmDisconnect(){
+  const a = $("pfDisconnect");
+  if (a.dataset.armed){ delete a.dataset.armed; a.textContent = "Disconnect this key"; return true; }
+  a.dataset.armed = "1"; a.textContent = "Click again to remove the saved key";
+  setTimeout(() => { delete a.dataset.armed; a.textContent = "Disconnect this key"; }, 4000);
+  return false;
 }
 function renderBook(b, rows){
   if (!b){ $("bookTable").innerHTML = ""; $("peekBook").textContent = "–";
