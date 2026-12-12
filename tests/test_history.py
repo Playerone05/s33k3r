@@ -70,7 +70,20 @@ def handler(req: httpx.Request) -> httpx.Response:
         chunk = ms[page * 100:(page + 1) * 100]
         nxt = str(page + 1) if (page + 1) * 100 < len(ms) else ""
         return httpx.Response(200, json={"markets": chunk, "cursor": nxt})
+    if path.endswith("/markets/candlesticks"):           # batch: many tickers at once
+        calls["batch"] = calls.get("batch", 0) + 1
+        tks = q["market_tickers"].split(",")
+        assert len(tks) <= 100
+        out = []
+        for tk in tks:
+            close = int(tk.rsplit("-", 1)[1])
+            sub = httpx.Request("GET", f"https://x/series/S/markets/{tk}/candlesticks",
+                                params={"start_ts": close - 900, "end_ts": close}, headers={"x-sub": "1"})
+            out.append({"market_ticker": tk, "candlesticks": json.loads(handler(sub).content)["candlesticks"]})
+        return httpx.Response(200, json={"markets": out})
     if path.endswith("/candlesticks"):
+        if "x-sub" not in req.headers:
+            calls["single"] = calls.get("single", 0) + 1
         s, e = int(q["start_ts"]), int(q["end_ts"])
         close, strike = e, btc_price(int(s - 60))
         cs = []
@@ -87,12 +100,15 @@ def handler(req: httpx.Request) -> httpx.Response:
 
 
 def test_download_and_report(tmp_path, monkeypatch):
+    calls.clear(); calls.update(hist_400=0, live_pages=0)          # other test files reuse this fake server
     db_path = tmp_path / "h.db"
     monkeypatch.setattr(report.config, "DB_PATH", db_path)
     res = asyncio.run(history.run(days=3, transport=httpx.MockTransport(handler), db_path=db_path, now=NOW))
     assert res["windows"] == 288 - 1 or res["windows"] == 288      # 3 days of 15-min windows
     assert res["quoted"] == res["windows"]
     assert calls["hist_400"] >= 1 and calls["live_pages"] >= 2     # archive fallback + paging used
+    assert calls["batch"] >= 3                                     # recent windows came 50 at a time
+    assert calls["single"] <= 100                                  # only the ~96 archived ones one by one
 
     # re-running fills nothing new and doesn't duplicate
     res2 = asyncio.run(history.run(days=3, transport=httpx.MockTransport(handler), db_path=db_path, now=NOW))
@@ -121,3 +137,13 @@ def test_long_range_only_fetches_prices_where_windows_exist(tmp_path):
     asyncio.run(history.run(days=3650, transport=httpx.MockTransport(spy), db_path=db_path, now=NOW))
     first_open = min(datetime.fromisoformat(m["open_time"].replace("Z", "+00:00")).timestamp() for m in WINDOWS)
     assert asked and min(asked) >= first_open - 7200 - 60      # not 10 years of prices
+
+
+def test_batch_refused_falls_back_to_one_by_one(tmp_path):
+    def no_batch(req):
+        if req.url.path.endswith("/markets/candlesticks"):
+            return httpx.Response(403, json={"error": "nope"})
+        return handler(req)
+    db_path = tmp_path / "nb.db"
+    res = asyncio.run(history.run(days=1, transport=httpx.MockTransport(no_batch), db_path=db_path, now=NOW))
+    assert res["windows"] >= 95 and res["quoted"] == res["windows"]

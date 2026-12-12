@@ -50,6 +50,10 @@ saved on each tick, so backtests can check whether a filter actually helps befor
 
 ## History + report card
 
+Recent windows download 50 at a time (Kalshi's batch candlestick endpoint); windows in Kalshi's
+historical archive can only be fetched one at a time, so those stay slower. Downloads resume where
+they stopped. With `compare --download`, BTC goes first.
+
 Download past windows, then replay the model over them:
 
 ```bash
@@ -183,7 +187,9 @@ instead of its own 4-exchange median; the window's start price is the index's 60
 not our estimate. The dashboard says "BRTI (what Kalshi settles on)" under the price when it's in use, or why
 not ("needs your Kalshi key", or Kalshi refusing because the key lacks CF Benchmarks access). Each read costs
 50 of the 200 read tokens per second on Kalshi's basic tier. Turn it off with `USE_CF_INDEX=0` in `.env`.
-The report card still uses Coinbase 1-minute closes for history.
+Every index value is also saved to the database (`index_values` table), so keep the bot running: this
+is the only way to get a record of the exact numbers Kalshi settles on. The report card still uses
+Coinbase 1-minute closes for history.
 
 ## Your Kalshi account (read-only)
 

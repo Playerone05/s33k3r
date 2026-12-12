@@ -26,6 +26,7 @@ class Engine:
         self.samples: deque[tuple[float, float]] = deque(maxlen=3000)  # (ts, btc) exchange median
         self.index: deque[tuple[float, float]] = deque(maxlen=5000)    # (ts, value) CF Benchmarks settlement index
         self.index_status = "off"
+        self.index_saved = False
         self.sources: dict[str, float] = {}
         self.price_ts = 0.0
         self.kalshi_ts = 0.0
@@ -129,7 +130,12 @@ class Engine:
                 await asyncio.sleep(300)
                 continue
             last = self.index[-1][0] if self.index else 0
-            self.index.extend(p for p in pts if p[0] > last)
+            new = [p for p in pts if p[0] > last]
+            self.index.extend(new)
+            if not self.index_saved:          # first read after start: keep the whole hour Kalshi sent
+                new, self.index_saved = pts, True
+            if new:
+                self.store.add_index(new)
             self.index_status = "live" if self._index_fresh() else "no recent values"
             self.errors.pop("index_loop", None)
             await asyncio.sleep(config.INDEX_POLL_SECS)
@@ -417,6 +423,7 @@ class Engine:
             "series": self.series[-500:],
             "price_age": now - self.price_ts if self.price_ts else None,
             "index": {"id": config.SYMBOLS.get("cf_index"), "status": self.index_status,
+                      "saved": self.store.index_rows(),
                       "value": self.index[-1][1] if self.index else None,
                       "age": now - self.index[-1][0] if self.index else None},
             "kalshi_age": now - self.kalshi_ts if self.kalshi_ts else None,

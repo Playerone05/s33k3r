@@ -84,6 +84,8 @@ class Client:
                     return r.json()
                 if r.status_code == 400:
                     raise ValueError(f"400 from {url}: {r.text[:200]}")
+                if r.status_code in (401, 403):
+                    raise PermissionError(f"{r.status_code} from {url}")
             await asyncio.sleep(min(2 ** attempt * 0.5, 10))
         raise RuntimeError(f"gave up on {url} {params}")
 
@@ -145,39 +147,57 @@ async def fetch_windows(c: Client, since: float, until: float) -> list[dict]:
 
 
 # ------------------------------------------------------------------ quotes
+BATCH_TICKERS = 50          # Kalshi allows 100 tickers / 10,000 candles per batch request; 50 leaves room
+
+
+def _close_of(obj, name):
+    if not isinstance(obj, dict):
+        return None
+    v = _num(obj.get(f"{name}_dollars"))
+    if v is None and obj.get(name) is not None:
+        v = _num(obj.get(name))
+        v = v / 100 if v is not None else None
+    return v
+
+
+def quote_rows(w: dict, candles) -> list[tuple]:
+    """Kalshi YES bid/ask at each checkpoint, from a window's 1-minute candles."""
+    by_end = {}
+    for k in candles or []:
+        end = _ts(k.get("end_period_ts"))
+        if end is not None:
+            by_end[int(end)] = k
+    rows = []
+    for left in CHECKPOINTS:
+        k = by_end.get(int(w["close_ts"] - left))
+        if not k:
+            continue
+        yb, ya = _close_of(k.get("yes_bid"), "close"), _close_of(k.get("yes_ask"), "close")
+        last = _close_of(k.get("price"), "close")
+        rows.append((w["ticker"], left, yb, ya if ya and ya > 0 else None, last,
+                     _num(k.get("volume_fp") or k.get("volume"))))
+    return rows
+
+
 async def fetch_quotes(c: Client, w: dict, cutoff: float | None) -> list[tuple]:
-    """Kalshi YES bid/ask at each checkpoint, from 1-minute candles."""
+    """One window at a time (the only way for windows in Kalshi's historical archive)."""
     archived = cutoff is not None and w["close_ts"] < cutoff
     path = (f"/historical/markets/{w['ticker']}/candlesticks" if archived
             else f"/series/{config.SERIES}/markets/{w['ticker']}/candlesticks")
     j = await c.get(f"{config.KALSHI_API}{path}",
                     {"start_ts": int(w["open_ts"]), "end_ts": int(w["close_ts"]), "period_interval": 1},
                     ok404=True)
-    by_end = {}
-    for k in (j or {}).get("candlesticks", []) or []:
-        end = _ts(k.get("end_period_ts"))
-        if end is not None:
-            by_end[int(end)] = k
+    return quote_rows(w, (j or {}).get("candlesticks"))
 
-    def close_of(obj, name):
-        if not isinstance(obj, dict):
-            return None
-        v = _num(obj.get(f"{name}_dollars"))
-        if v is None and obj.get(name) is not None:
-            v = _num(obj.get(name))
-            v = v / 100 if v is not None else None
-        return v
 
-    rows = []
-    for left in CHECKPOINTS:
-        k = by_end.get(int(w["close_ts"] - left))
-        if not k:
-            continue
-        yb, ya = close_of(k.get("yes_bid"), "close"), close_of(k.get("yes_ask"), "close")
-        last = close_of(k.get("price"), "close")
-        rows.append((w["ticker"], left, yb, ya if ya and ya > 0 else None, last,
-                     _num(k.get("volume_fp") or k.get("volume"))))
-    return rows
+async def fetch_quotes_batch(c: Client, ws: list[dict]) -> dict[str, list[tuple]]:
+    """Up to BATCH_TICKERS recent windows in one request (GET /markets/candlesticks)."""
+    j = await c.get(f"{config.KALSHI_API}/markets/candlesticks",
+                    {"market_tickers": ",".join(w["ticker"] for w in ws),
+                     "start_ts": int(min(w["open_ts"] for w in ws)),
+                     "end_ts": int(max(w["close_ts"] for w in ws)), "period_interval": 1})
+    got = {m.get("market_ticker") or m.get("ticker"): m.get("candlesticks") for m in (j or {}).get("markets") or []}
+    return {w["ticker"]: quote_rows(w, got.get(w["ticker"])) for w in ws}
 
 
 # --------------------------------------------------------------------- btc
@@ -242,17 +262,55 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
                 "SELECT * FROM hist_windows WHERE quotes_done=0 AND close_ts>=? ORDER BY close_ts",
                 [since])]
             print(f"Kalshi prices for {len(todo)} windows (1-min candles)…")
-            for i in range(0, len(todo), 25):
-                batch = todo[i:i + 25]
+            recent = [w for w in todo if cutoff is None or w["close_ts"] >= cutoff]
+            archived = [w for w in todo if not (cutoff is None or w["close_ts"] >= cutoff)]
+            done = 0
+
+            def save(w, rows):
+                db.executemany("INSERT OR REPLACE INTO hist_quotes VALUES (?,?,?,?,?,?)", rows)
+                db.execute("UPDATE hist_windows SET quotes_done=1 WHERE ticker=?", [w["ticker"]])
+
+            # recent windows: many per request; anything the batch didn't cover goes one at a time below
+            single = list(archived)
+            chunks = [recent[i:i + BATCH_TICKERS] for i in range(0, len(recent), BATCH_TICKERS)]
+            batch_ok = True
+            for i in range(0, len(chunks), 5):
+                group = chunks[i:i + 5]
+                if not batch_ok:
+                    single += [w for ch in group for w in ch]
+                    continue
+                results = await asyncio.gather(*(fetch_quotes_batch(c, ch) for ch in group),
+                                               return_exceptions=True)
+                for ch, res in zip(group, results):
+                    if isinstance(res, Exception):
+                        batch_ok = False                      # Kalshi refused batching: fall back for the rest
+                        single += ch
+                        continue
+                    for w in ch:
+                        if res.get(w["ticker"]):
+                            save(w, res[w["ticker"]])
+                            done += 1
+                        else:
+                            single.append(w)
+                db.commit()
+                progress("windows", done, len(todo))
+            if not batch_ok:
+                print("\n  (batch download not allowed here; using one window at a time)")
+
+            single.sort(key=lambda w: w["close_ts"])
+            for i in range(0, len(single), 25):
+                batch = single[i:i + 25]
                 results = await asyncio.gather(*(fetch_quotes(c, w, cutoff) for w in batch),
                                                return_exceptions=True)
                 for w, rows in zip(batch, results):
                     if isinstance(rows, Exception):
                         continue
-                    db.executemany("INSERT OR REPLACE INTO hist_quotes VALUES (?,?,?,?,?,?)", rows)
-                    db.execute("UPDATE hist_windows SET quotes_done=1 WHERE ticker=?", [w["ticker"]])
+                    save(w, rows)
                 db.commit()
-                progress("windows", min(i + 25, len(todo)), len(todo))
+                done += len(batch)
+                progress("windows", done, len(todo))
+            if todo and done < len(todo):
+                progress("windows", len(todo), len(todo))
 
         print(f"{config.COIN.upper()} 1-minute candles…")
         # Only fetch prices for the stretch that actually has Kalshi windows (with --all or a long

@@ -31,6 +31,11 @@ CREATE TABLE IF NOT EXISTS orderbook (
 );
 CREATE INDEX IF NOT EXISTS orderbook_ticker ON orderbook(ticker, ts);
 
+-- the CF Benchmarks index Kalshi settles on (BRTI for BTC), about one value per second, while the bot runs
+CREATE TABLE IF NOT EXISTS index_values (
+    ts REAL PRIMARY KEY, value REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scans (
     ts REAL NOT NULL, ticker TEXT, secs_left REAL,
     strategy TEXT, signal TEXT, reason TEXT
@@ -89,6 +94,19 @@ class Store:
                         [ts, ticker, secs_left, json.dumps(book["yes"]), json.dumps(book["no"]),
                          sum(q for _, q in book["yes"]), sum(q for _, q in book["no"])])
         self.db.commit()
+
+    def add_index(self, points) -> int:
+        """Save settlement-index values (ts, value); already-saved times are skipped."""
+        cur = self.db.executemany("INSERT OR IGNORE INTO index_values VALUES (?,?)", list(points))
+        self.db.commit()
+        return cur.rowcount
+
+    def index_rows(self) -> int:
+        return self.db.execute("SELECT COALESCE(MAX(rowid), 0) FROM index_values").fetchone()[0]   # fast count
+
+    def index_between(self, a: float, b: float) -> list[tuple[float, float]]:
+        return [tuple(r) for r in self.db.execute(
+            "SELECT ts, value FROM index_values WHERE ts >= ? AND ts < ? ORDER BY ts", [a, b])]
 
     def add_scan(self, ts, ticker, secs_left, strategy, signal, reason) -> None:
         self.db.execute("INSERT INTO scans VALUES (?,?,?,?,?,?)", [ts, ticker, secs_left, strategy, signal, reason])

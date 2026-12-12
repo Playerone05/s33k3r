@@ -127,3 +127,6 @@ def test_engine_prices_off_the_index(tmp_path, monkeypatch):
     assert eng.index_status == "live"
     assert eng._spot(now) == (101.0, "cf index")
     assert eng.strike == 100.0 and eng.strike_source == "cf index avg"
+    saved = eng.store.index_between(0, now + 1)                  # every value Kalshi sent is in the database
+    assert len(saved) == len(pts) and saved[-1] == (float(pts[-1][0]), 101.0)
+    assert eng.store.add_index(pts[-5:]) == 0                     # repeats are skipped
