@@ -346,9 +346,11 @@ def run(min_train_days: float = 10, test_days: float = 7, db_path=None) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--min-train-days", type=float, default=10)
     ap.add_argument("--test-days", type=float, default=7)
     a = ap.parse_args()
+    config.use_coin(a.coin)
     rep = run(a.min_train_days, a.test_days)
     if not rep.get("checkpoints"):
         print("Not enough history. Run: python -m s33k3r.history --days 30")

@@ -225,8 +225,10 @@ def print_report(rep: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--days", type=float, default=None, help="only the most recent N days")
     a = ap.parse_args()
+    config.use_coin(a.coin)
     db = connect()
     since = time.time() - a.days * 86400 if a.days else None
     rep = summarize(build_rows(db, since))

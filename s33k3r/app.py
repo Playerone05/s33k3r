@@ -75,6 +75,12 @@ def blend_data():
     return json.loads(path.read_text()) if path.exists() else {"missing": True}
 
 
+@app.get("/api/compare")
+def compare_data():
+    path = config.ROOT / "data" / "compare.json"
+    return json.loads(path.read_text()) if path.exists() else {"missing": True}
+
+
 @app.get("/api/history")
 def history():
     return engine.history()

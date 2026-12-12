@@ -111,7 +111,7 @@ class Engine:
                 self.errors.pop("kalshi_loop", None)
             else:
                 self.market = None
-                self.errors["kalshi_loop"] = "no open KXBTC15M window right now"
+                self.errors["kalshi_loop"] = f"no open {config.SERIES} window right now"
             await asyncio.sleep(config.KALSHI_POLL_SECS)
 
     async def _settle_loop(self) -> None:
@@ -237,6 +237,7 @@ class Engine:
             t["secs_left"] = max(m["close_ts"] - now, 0)
         return {
             "mode": "SIM" if config.SIM else "WATCH",
+            "coin": config.COIN, "series_ticker": config.SERIES,
             "now": now,
             "market": m,
             "tick": t,

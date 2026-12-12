@@ -111,14 +111,14 @@
 <body>
 <div class="wrap">
   <header>
-    <div><span class="brand">s33k3r</span><span class="mode" id="mode">…</span></div>
+    <div><span class="brand">s33k3r</span><span class="mode" id="mode">…</span><span class="mode" id="seriesLbl"></span></div>
     <div class="bigpx">
       <b class="mono" id="bigPx">–</b>
       <span class="mono" id="bigDiff"></span>
       <small id="bigSub">vs start</small>
     </div>
     <div class="health">
-      <span><span class="dot" id="dPrice"></span>BTC</span>
+      <span><span class="dot" id="dPrice"></span><span id="coinLbl">BTC</span></span>
       <span><span class="dot" id="dKalshi"></span>Kalshi</span>
     </div>
   </header>
@@ -273,7 +273,9 @@
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const usd = v => v == null ? "–" : "$" + v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+let DEC = 2;   // decimals for prices: BTC 2, XRP 4, DOGE 5 …
+const decFor = p => p >= 1000 ? 2 : p >= 10 ? 3 : p >= 1 ? 4 : 5;
+const usd = v => v == null ? "–" : "$" + v.toLocaleString(undefined,{minimumFractionDigits:DEC,maximumFractionDigits:DEC});
 const money = v => v == null ? "–" : (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
 const pct = v => v == null ? "–" : (v*100).toFixed(1) + "%";
 const pct0 = v => v == null ? "–" : Math.round(v*100) + "%";
@@ -288,7 +290,25 @@ let clockBase = null, rulesNow = null;
 function dot(el, age){ el.className = "dot " + (age == null ? "" : age < 10 ? "ok" : "bad"); }
 
 // =================================================================== state
+let coinSet = null;
+function setCoin(s){
+  if (!s.coin || coinSet === s.coin) return;
+  coinSet = s.coin;
+  const C = s.coin.toUpperCase();
+  $("coinLbl").textContent = C;
+  document.title = "s33k3r · " + C;
+  $("seriesLbl").textContent = s.series_ticker || "";
+}
 function render(s){
+  setCoin(s);
+  if (s.tick && s.tick.btc){
+    const d = decFor(s.tick.btc);
+    if (d !== DEC){
+      DEC = d;
+      const axis = s.tick.btc >= 1000 ? 0 : d;
+      candles.applyOptions({priceFormat: {type: "price", precision: axis, minMove: Math.pow(10, -axis)}});
+    }
+  }
   const t = s.tick || {}, m = s.market;
   rulesNow = s.settings;
   $("mode").textContent = s.mode;
@@ -297,7 +317,7 @@ function render(s){
   $("bigPx").textContent = usd(t.btc);
   if (t.btc && t.strike){
     const d = t.btc - t.strike;
-    $("bigDiff").textContent = (d>=0?"+":"−") + Math.abs(d).toFixed(2);
+    $("bigDiff").textContent = (d>=0?"+":"−") + Math.abs(d).toFixed(DEC);
     $("bigDiff").className = "mono " + (d>=0?"up":"down");
     $("distLine").innerHTML = 'start <b class="mono">' + usd(t.strike) + "</b>" + (s.strike_source && s.strike_source !== "kalshi" ? " (" + s.strike_source + ")" : "");
   }
@@ -313,7 +333,7 @@ function render(s){
     "NO TRADE": "no side clears your rules (min edge " + sgn(s.settings.min_edge) + ")",
     "WAIT": "outside your call window (" + s.settings.max_secs_left + "s → " + s.settings.min_secs_left + "s left)",
     "STALE": "missing or old data, no call",
-    "NO WINDOW": "no open KXBTC15M window",
+    "NO WINDOW": "no open " + (s.series_ticker || "15-minute") + " window",
   }[sig] || "";
   $("notes").innerHTML = (s.notes || []).map(x => "<div></div>").join("");
   [...$("notes").children].forEach((d, i) => d.textContent = s.notes[i]);
@@ -362,7 +382,7 @@ function renderHistory(h){
 
 function renderPaper(p){
   $("paperOn").textContent = rulesNow && rulesNow.paper ? rulesNow.contracts + " contracts / trade" : "off";
-  $("pEq").textContent = usd(p.equity); cls($("pEq"), p.equity - p.bankroll_start);
+  $("pEq").textContent = "$" + p.equity.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); cls($("pEq"), p.equity - p.bankroll_start);
   $("pReal").textContent = money(p.realized); cls($("pReal"), p.realized);
   $("pToday").textContent = money(p.today); cls($("pToday"), p.today);
   $("pN").textContent = p.trades;
@@ -497,7 +517,7 @@ function showOhlc(b){
   if (!b) return;
   const chg = b.close - b.open, col = chg >= 0 ? "up" : "down";
   $("ohlc").innerHTML = `${new Date((b.time - TZ)*1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})} · ` +
-    `O <b>${b.open.toFixed(2)}</b> H <b>${b.high.toFixed(2)}</b> L <b>${b.low.toFixed(2)}</b> C <b class="${col}">${b.close.toFixed(2)}</b> ` +
+    `O <b>${b.open.toFixed(DEC)}</b> H <b>${b.high.toFixed(DEC)}</b> L <b>${b.low.toFixed(DEC)}</b> C <b class="${col}">${b.close.toFixed(DEC)}</b> ` +
     `<span class="${col}">${chg >= 0 ? "+" : ""}${chg.toFixed(2)}</span>` + (b.vol != null ? ` · vol <b>${b.vol.toFixed(2)}</b>` : "");
 }
 px.subscribeCrosshairMove(p => {

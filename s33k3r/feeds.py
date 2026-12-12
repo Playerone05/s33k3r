@@ -1,4 +1,4 @@
-"""Data sources: BTC spot from several exchanges, and Kalshi KXBTC15M quotes.
+"""Data sources: coin spot price from several exchanges, and Kalshi 15-minute quotes.
 
 All endpoints here are public and need no API keys.
 The CF Benchmarks index that settles KXBTC15M is built from several
@@ -66,17 +66,21 @@ def market_view(m: dict) -> dict:
 
 # --------------------------------------------------------------------------- real
 class LiveFeeds:
-    EXCHANGES = {
-        "coinbase": ("https://api.exchange.coinbase.com/products/BTC-USD/ticker",
-                     lambda j: j["price"]),
-        "kraken": ("https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
-                   lambda j: next(iter(j["result"].values()))["c"][0]),
-        "bitstamp": ("https://www.bitstamp.net/api/v2/ticker/btcusd/", lambda j: j["last"]),
-        "gemini": ("https://api.gemini.com/v1/pubticker/btcusd", lambda j: j["last"]),
-    }
+    @staticmethod
+    def exchanges() -> dict:
+        y = config.SYMBOLS
+        return {
+            "coinbase": (f"https://api.exchange.coinbase.com/products/{y['coinbase']}/ticker",
+                         lambda j: j["price"]),
+            "kraken": (f"https://api.kraken.com/0/public/Ticker?pair={y['kraken']}",
+                       lambda j: next(iter(j["result"].values()))["c"][0]),
+            "bitstamp": (f"https://www.bitstamp.net/api/v2/ticker/{y['bitstamp']}/", lambda j: j["last"]),
+            "gemini": (f"https://api.gemini.com/v1/pubticker/{y['gemini']}", lambda j: j["last"]),
+        }
 
     def __init__(self) -> None:
         self.http = httpx.AsyncClient(timeout=5.0, headers=UA)
+        self.EXCHANGES = self.exchanges()
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -97,7 +101,7 @@ class LiveFeeds:
     async def candles(self, granularity: int = 60, n: int = 300) -> list[dict]:
         """Recent Coinbase candles (60 / 300 / 900 s), oldest first. The last one is still forming."""
         r = await self.http.get(
-            "https://api.exchange.coinbase.com/products/BTC-USD/candles",
+            f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
             params={"granularity": granularity})
         r.raise_for_status()
         rows = sorted(r.json(), key=lambda row: row[0])[-n:]
@@ -109,7 +113,7 @@ class LiveFeeds:
         start = datetime.fromtimestamp(ts, timezone.utc).isoformat()
         end = datetime.fromtimestamp(ts + 60, timezone.utc).isoformat()
         r = await self.http.get(
-            "https://api.exchange.coinbase.com/products/BTC-USD/candles",
+            f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
             params={"granularity": 60, "start": start, "end": end})
         r.raise_for_status()
         rows = r.json()
@@ -138,7 +142,7 @@ class SimFeeds:
     """
 
     def __init__(self) -> None:
-        self.px = 92_000.0
+        self.px = {"btc": 92_000.0, "eth": 3_200.0, "sol": 140.0, "xrp": 2.1, "doge": 0.15}.get(config.COIN, 100.0)
         self.last = time.time()
         self.sigma = 9e-5
         self.hist: list[tuple[float, float]] = []

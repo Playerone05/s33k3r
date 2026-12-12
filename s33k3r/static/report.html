@@ -30,6 +30,11 @@
     <h1>Report card</h1>
     <div class="sub" id="meta">loading…</div>
   </div>
+  <div class="card" id="cmpCard" style="display:none">
+    <h2>Coin comparison · blend on unseen windows, after fees</h2>
+    <table id="cmp"></table>
+    <div class="sub" style="margin-top:6px">math−Kalshi = accuracy gap at 5 min left (negative = our math beats Kalshi). Refresh with <span class="mono">python -m s33k3r.compare</span>. Sections below are for the coin this dashboard is running.</div>
+  </div>
   <div class="card"><h2>Verdict</h2><ul id="verdict"></ul></div>
   <div class="grid">
     <div class="card">
@@ -106,6 +111,16 @@ fetch("/api/report").then(r => r.json()).then(rep => {
              `<td class="mono ${cls}">${ct(b.avg_pnl)}</td><td class="mono">${b.ci_low == null ? "–" : ct(b.ci_low) + " … " + ct(b.ci_high)}</td>` +
              `<td class="mono">${b.total_pnl >= 0 ? "+" : ""}${b.total_pnl.toFixed(2)}</td></tr>`;
     }).join("");
+});
+fetch("/api/compare").then(r => r.json()).then(c => {
+  if (!c || c.missing || !c.rows || !c.rows.length) return;
+  $("cmpCard").style.display = "";
+  $("cmp").innerHTML = "<tr><th>coin</th><th>windows</th><th>math−Kalshi</th><th>blend trades</th><th>avg</th><th>95% range</th><th>gate</th></tr>" +
+    c.rows.map(r => `<tr><td><b>${r.coin.toUpperCase()}</b></td><td class="mono">${r.windows}</td>` +
+      `<td class="mono ${r.math_vs_kalshi_5m < 0 ? "up" : ""}">${r.math_vs_kalshi_5m == null ? "–" : (r.math_vs_kalshi_5m >= 0 ? "+" : "") + r.math_vs_kalshi_5m.toFixed(4)}</td>` +
+      `<td class="mono">${r.blend_trades || 0}</td><td class="mono ${r.blend_lo > 0 ? "up" : r.blend_hi < 0 ? "down" : ""}">${ct(r.blend_avg)}</td>` +
+      `<td class="mono">${r.blend_lo == null ? "–" : ct(r.blend_lo) + " … " + ct(r.blend_hi)}</td>` +
+      `<td>${r.passed ? '<span class="up">PASSED</span>' : '<span class="dim">no</span>'}</td></tr>`).join("");
 });
 fetch("/api/blend").then(r => r.json()).then(b => {
   if (!b || b.missing || !b.checkpoints){

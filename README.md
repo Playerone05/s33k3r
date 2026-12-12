@@ -71,6 +71,34 @@ Kalshi keeps older markets in an archive (`/historical/...`). The downloader che
 cutoff and asks both places. Approximations: spot is Coinbase's 1-minute close (live mode uses a
 4-exchange median) and Kalshi prices are 1-minute candle closes.
 
+## Other coins (ETH, SOL, XRP, DOGE)
+
+Kalshi runs the same 15-minute up/down markets on other coins. Less crowded markets may be priced less
+carefully, so the same tools can check each one:
+
+```bash
+python -m s33k3r.compare --download        # 30 days for BTC, ETH, SOL, XRP, DOGE, then grade + rank
+python -m s33k3r.compare                   # re-grade what's already downloaded
+python -m s33k3r.compare --download --days 14 --coins sol,xrp
+```
+
+It prints a ranked table (also on **/report**) of each coin's accuracy vs Kalshi and the blend's trades
+after fees on unseen windows, and says if any coin passed the gate.
+
+Every command takes `--coin` (default `btc`):
+
+```bash
+python -m s33k3r --coin sol                 # live dashboard on SOL
+python -m s33k3r.history --coin sol --days 30
+python -m s33k3r.report --coin sol
+python -m s33k3r.blend --coin sol
+```
+
+BTC keeps using `data/`; other coins get their own folder (`data/sol/`, …) with their own database,
+rules, paper trades and reports, so nothing mixes. To run two dashboards at once, give one another
+port: `python -m s33k3r --coin sol --port 8001`. BNB and HYPE also have 15-minute markets on Kalshi
+but aren't on Coinbase, which the history download uses, so they're not included yet.
+
 ## Blended model
 
 ```bash

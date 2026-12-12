@@ -32,9 +32,43 @@ def _i(name: str, default: int) -> int:
 
 
 SIM = os.environ.get("S33K3R_SIM", "0") == "1"           # fake data, for testing the UI
-SERIES = os.environ.get("S33K3R_SERIES", "KXBTC15M")
 KALSHI_API = os.environ.get("KALSHI_API", "https://api.elections.kalshi.com/trade-api/v2")
-DB_PATH = Path(os.environ.get("S33K3R_DB", ROOT / "data" / "s33k3r.db"))
+
+# Kalshi 15-minute series and exchange symbols for each coin.
+# (BNB and HYPE also have 15-min markets but aren't on Coinbase, which the history needs.)
+COINS = {
+    "btc": {"name": "Bitcoin", "series": "KXBTC15M", "coinbase": "BTC-USD", "kraken": "XBTUSD",
+            "bitstamp": "btcusd", "gemini": "btcusd"},
+    "eth": {"name": "Ethereum", "series": "KXETH15M", "coinbase": "ETH-USD", "kraken": "ETHUSD",
+            "bitstamp": "ethusd", "gemini": "ethusd"},
+    "sol": {"name": "Solana", "series": "KXSOL15M", "coinbase": "SOL-USD", "kraken": "SOLUSD",
+            "bitstamp": "solusd", "gemini": "solusd"},
+    "xrp": {"name": "XRP", "series": "KXXRP15M", "coinbase": "XRP-USD", "kraken": "XRPUSD",
+            "bitstamp": "xrpusd", "gemini": "xrpusd"},
+    "doge": {"name": "Dogecoin", "series": "KXDOGE15M", "coinbase": "DOGE-USD", "kraken": "XDGUSD",
+             "bitstamp": "dogeusd", "gemini": "dogeusd"},
+}
+
+COIN = "btc"
+SYMBOLS = COINS["btc"]
+SERIES = "KXBTC15M"
+DB_PATH = ROOT / "data" / "s33k3r.db"
+
+
+def use_coin(coin: str) -> None:
+    """Point everything (Kalshi series, exchange symbols, data folder) at one coin.
+    BTC keeps data/ as before; other coins get data/<coin>/ so nothing mixes."""
+    global COIN, SYMBOLS, SERIES, DB_PATH
+    coin = coin.lower()
+    if coin not in COINS:
+        raise SystemExit(f"Unknown coin '{coin}'. Choose from: {', '.join(COINS)}")
+    COIN, SYMBOLS = coin, COINS[coin]
+    SERIES = os.environ.get("S33K3R_SERIES") or SYMBOLS["series"]
+    default_db = ROOT / "data" / "s33k3r.db" if coin == "btc" else ROOT / "data" / coin / "s33k3r.db"
+    DB_PATH = Path(os.environ.get("S33K3R_DB") or default_db)
+
+
+use_coin(os.environ.get("S33K3R_COIN", "btc"))
 HOST = os.environ.get("S33K3R_HOST", "127.0.0.1")
 PORT = _i("S33K3R_PORT", 8000)
 

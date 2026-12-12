@@ -193,7 +193,7 @@ async def fetch_btc(c: Client, since: float, until: float, have: set[int]) -> li
 
     async def one(s: int) -> list[tuple]:
         iso = lambda x: datetime.fromtimestamp(x, timezone.utc).isoformat()  # noqa: E731
-        rows = await c.get("https://api.exchange.coinbase.com/products/BTC-USD/candles",
+        rows = await c.get(f"https://api.exchange.coinbase.com/products/{config.SYMBOLS['coinbase']}/candles",
                            {"granularity": 60, "start": iso(s), "end": iso(min(s + 299 * 60, until))})
         return [(int(r[0]), float(r[3]), float(r[2]), float(r[1]), float(r[4]), float(r[5])) for r in rows or []]
 
@@ -230,6 +230,9 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
             [(w["ticker"], w["open_ts"], w["close_ts"], w["floor_strike"], w["result"]) for w in windows])
         db.commit()
         print(f"  {len(windows)} windows saved")
+        if not windows:
+            print(f"  No settled {config.SERIES} windows found. If this coin's series has a different "
+                  "name on Kalshi, set S33K3R_SERIES=<name>.")
 
         if quotes:
             todo = [dict(r) for r in db.execute(
@@ -248,7 +251,7 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
                 db.commit()
                 progress("windows", min(i + 25, len(todo)), len(todo))
 
-        print("BTC 1-minute candles (Coinbase)…")
+        print(f"{config.COIN.upper()} 1-minute candles (Coinbase {config.SYMBOLS['coinbase']})…")
         have = {r[0] for r in db.execute("SELECT t FROM btc_1m WHERE t>=?", [int(since) - 7200])}
         rows = await fetch_btc(c, since - 7200, until, have)  # 2h extra for volatility lookback
         db.executemany("INSERT OR REPLACE INTO btc_1m VALUES (?,?,?,?,?,?)", rows)
@@ -256,8 +259,8 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
         n_btc = db.execute("SELECT COUNT(*) FROM btc_1m").fetchone()[0]
         n_w = db.execute("SELECT COUNT(*) FROM hist_windows").fetchone()[0]
         n_q = db.execute("SELECT COUNT(DISTINCT ticker) FROM hist_quotes").fetchone()[0]
-        print(f"Done. {n_w} windows ({n_q} with Kalshi prices), {n_btc:,} BTC minutes in {db_path or config.DB_PATH}")
-        print("Next: python -m s33k3r.report")
+        print(f"Done. {n_w} windows ({n_q} with Kalshi prices), {n_btc:,} price minutes in {db_path or config.DB_PATH}")
+        print(f"Next: python -m s33k3r.report --coin {config.COIN}")
         return {"windows": n_w, "quoted": n_q, "btc_minutes": n_btc}
     finally:
         await c.close()
@@ -266,9 +269,11 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--days", type=float, default=30, help="how far back (default 30)")
     ap.add_argument("--no-quotes", action="store_true", help="skip Kalshi prices (much faster)")
     a = ap.parse_args()
+    config.use_coin(a.coin)
     asyncio.run(run(a.days, quotes=not a.no_quotes))
 
 
