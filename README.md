@@ -86,6 +86,7 @@ Several strategies make calls at once on the same live data, each with its own c
 | **Math edge** | our probability vs Kalshi's ask (your existing signal rules) | yes |
 | **Strong Momentum** | buy the side BTC is already moving toward: 2–12 min left, 20–85¢, spread ≤ 5¢, moved ≥ 0.12% from the start, the move *and* the last 3 minutes agree, edge ≥ 3¢, skip a side that already has 8 of the last 10 signals | yes |
 | **Blend** | the trained model; only trades if it passed its test | no |
+| **Early blend** | the trained blend, 12–14 min left, edge 5¢+. Calls even though the blend hasn't passed its test, marked "not proven: watch only" (`watch_unproven`) | yes |
 | **Buy the leader** | buy whichever side Kalshi prices above 50¢, 2–10 min left, 55–85¢ | no |
 | **Late favorite** | buy the 90–99¢ favorite in the last 5 minutes | no |
 | **Fade the leader** | buy the cheap side (15–45¢), betting the favorite is overpriced | no |
@@ -186,6 +187,18 @@ whether a series charges maker fees (default assumes 0.0175).
 The live bot saves Kalshi's order book (top 10 levels each side) every 5 seconds to the `orderbook` table,
 and shows it as a ladder on the dashboard (red = offers to sell YES, green = bids). Kalshi's history doesn't
 include the book, so this builds a dataset for later maker and order-flow research.
+
+### Checking a lead on other coins
+
+The full-year BTC test (Dec 2026) found the blend's only clearly positive results early in the round.
+That was picked after looking, so check it on data it never saw, such as another coin:
+
+```bash
+python -m s33k3r.history --coin eth --all
+python -m s33k3r.blend --coin eth --strategy early_blend
+```
+
+The last line prints how Early blend's rules did on ETH's unseen rounds.
 
 ## Settlement index (needs your key)
 

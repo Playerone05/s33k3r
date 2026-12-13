@@ -237,6 +237,11 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
       <div id="cOpen" class="note"></div>
     </div>
 
+    <div class="card">
+      <div class="row"><span class="lbl">Strategies switched on</span><span class="dim" style="font-size:11px">what each one says now</span></div>
+      <div id="stratList" style="margin-top:6px;font-size:12px"></div>
+    </div>
+
     <details data-k="rules">
       <summary>Signal rules <span class="peek mono" id="peekRules"></span></summary>
       <div class="body">
@@ -371,6 +376,15 @@ function render(s){
   }[sig] || "";
   $("notes").innerHTML = (s.notes || []).map(x => "<div></div>").join("");
   [...$("notes").children].forEach((d, i) => d.textContent = s.notes[i]);
+  const on = (s.strategies || []).filter(x => x.active);
+  $("stratList").innerHTML = on.map(() => `<div style="display:flex;gap:8px;padding:5px 0;border-top:1px solid #1e2632"><b class="sn"></b><span class="sg mono"></span><span class="dim sw" style="flex:1;text-align:right"></span></div>`).join("") || '<div class="dim">None switched on.</div>';
+  [...$("stratList").children].forEach((row, i) => {
+    const x = on[i]; if (!x) return;
+    const sig = x.signal === "YES" ? "UP" : x.signal === "NO" ? "DOWN" : (x.signal || "–");
+    row.querySelector(".sn").textContent = x.name;
+    const g = row.querySelector(".sg"); g.textContent = sig; g.className = "sg mono " + (x.signal === "YES" ? "up" : x.signal === "NO" ? "down" : "dim");
+    row.querySelector(".sw").textContent = (x.notes || [])[0] || "";
+  });
   $("ticker").textContent = m ? m.ticker : "–";
   clockBase = m ? {close: m.close_ts, at: Date.now()/1000, now: s.now} : null;
 
@@ -461,6 +475,7 @@ function renderBook(b, rows){
     (rows ? rows.toLocaleString() + " snapshots recorded" : "");
 }
 function renderCalls(c){
+  const names = Object.fromEntries((c.strategies || []).map(x => [x.id, x.name]));
   const per = v => v == null ? "–" : (v >= 0 ? "+" : "") + Math.round(v * 100) + "¢";
   const t = c.today || {};
   $("cToday").textContent = t.calls ? per(t.total_per_contract) : "–"; cls($("cToday"), t.total_per_contract || 0);
@@ -470,11 +485,11 @@ function renderCalls(c){
   $("cAllRight").textContent = c.calls ? c.right + " of " + c.calls : "–";
   $("cPer").textContent = per(c.per_contract); cls($("cPer"), c.per_contract || 0);
   $("cOpen").innerHTML = c.open.length ? c.open.map(o =>
-    `This round: <b class="${o.side==="YES"?"up":"down"}">${o.side==="YES"?"UP":"DOWN"}</b> at ${cents(o.price)} (${o.strategy})`).join("<br>")
+    `This round: <b class="${o.side==="YES"?"up":"down"}">${o.side==="YES"?"UP":"DOWN"}</b> at ${cents(o.price)} (${(names[o.strategy] || o.strategy).replace(/[<>&]/g, "")})`).join("<br>")
     : "No call this round.";
   $("peekTrades").textContent = c.calls ? c.right + " of " + c.calls + " right · " + per(c.total_per_contract) : (c.open.length ? "1 waiting" : "none yet");
-  $("tradeTable").innerHTML = "<tr><th>time</th><th>call</th><th>price</th><th>left</th><th>result</th><th>each</th></tr>" +
-    [...c.open, ...c.recent].map(d => `<tr><td>${tm(d.opened_ts)}</td><td class="${d.side==="YES"?"up":"down"}">${d.side==="YES"?"UP":"DOWN"}</td>` +
+  $("tradeTable").innerHTML = "<tr><th>time</th><th>strategy</th><th>call</th><th>price</th><th>left</th><th>result</th><th>each</th></tr>" +
+    [...c.open, ...c.recent].map(d => `<tr><td>${tm(d.opened_ts)}</td><td class="dim">${(names[d.strategy] || d.strategy).replace(/[<>&]/g, "")}</td><td class="${d.side==="YES"?"up":"down"}">${d.side==="YES"?"UP":"DOWN"}</td>` +
       `<td class="mono">${cents(d.price)}</td><td class="mono">${Math.round(d.secs_left/60)}m</td>` +
       `<td>${d.result ? ((d.result==="yes")===(d.side==="YES") ? "right" : "wrong") : "waiting"}</td><td class="mono ${d.pnl==null?"":d.pnl>=0?"up":"down"}">${d.pnl==null?"…":per(d.pnl)}</td></tr>`).join("");
 }

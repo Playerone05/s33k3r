@@ -70,7 +70,7 @@ def test_new_presets_appear_once_for_existing_users(tmp_path, monkeypatch):
     items = S.load()
     ids = [s["id"] for s in items]
     assert ids[:2] == ["math", "strong_momentum"] and "blend" not in ids   # user had deleted blend: stays gone
-    for sid in ("leader", "late_favorite", "fade", "streak", "joovier", "icc"):
+    for sid in ("leader", "late_favorite", "fade", "streak", "joovier", "icc"):  # early_blend starts on (own test)
         s = S.get(items, sid)
         assert s and not s["active"]
     S.delete("fade")

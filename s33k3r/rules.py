@@ -28,6 +28,7 @@ DEFAULTS = {
     "side_balance_max": 0.80,
     "est_strike_min_edge": 0.12,              # bigger edge needed while the start price is only our estimate
     "model": "math",                          # math | blend (blend only if it passed its test)
+    "watch_unproven": False,                  # blend: make calls even before it passes, clearly marked watch-only
     "entry": "edge",                          # edge | leader | fade | streak (how the side is picked)
     "streak_n": 2,                            # streak: how many past windows in a row must agree
     "setup_fresh_secs": 120,                  # joovier / icc: a chart setup counts for this long after it forms

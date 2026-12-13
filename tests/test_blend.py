@@ -104,7 +104,9 @@ def test_end_to_end_on_downloaded_history(tmp_path):
     import test_history as th
     db_path = tmp_path / "h.db"
     asyncio.run(history.run(days=3, transport=httpx.MockTransport(th.handler), db_path=db_path, now=th.NOW))
-    rep = blend.run(min_train_days=1, test_days=1, db_path=db_path)
+    rep = blend.run(min_train_days=1, test_days=1, db_path=db_path, strategy="early_blend")
     assert rep["checkpoints"] and "gate" in rep
+    sc = rep["strategy_check"]
+    assert sc["id"] == "early_blend" and set(sc["by_checkpoint"]) <= {"840"}     # only early-round calls
     assert (tmp_path / "blend.json").exists() and (tmp_path / "blend_report.json").exists()
     blend.print_report(rep)

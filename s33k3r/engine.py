@@ -285,7 +285,8 @@ class Engine:
         for st in self.strategies:
             r = st["rules"]
             wants_blend = r.get("model") == "blend"
-            use_blend = wants_blend and passed and p_blend is not None
+            watch_only = wants_blend and not passed and bool(r.get("watch_unproven"))
+            use_blend = wants_blend and (passed or watch_only) and p_blend is not None
             p_s = p_blend if use_blend else p_math
             e_y = edge(p_s, m["yes_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p_s is not None else None
             e_n = edge(1 - p_s, m["no_ask"], config.FEE_CONTRACTS, config.FEE_RATE) if p_s is not None else None
@@ -302,6 +303,8 @@ class Engine:
                 notes = notes + ["blend not used: " + ("it didn't pass its test" if self.blend_model and not passed
                                  else "no trained blend yet (python -m s33k3r.blend)" if not self.blend_model
                                  else "missing inputs this tick")]
+            if use_blend and watch_only:
+                notes = notes + ["not proven yet: watch only, don't trade on it"]
             fresh_s = sig in ("YES", "NO") and sig != self._last_sig.get(st["id"])
             self._last_sig[st["id"]] = sig
             self.strat_state[st["id"]] = {"signal": sig, "notes": notes, "p": p_s, "edge_yes": e_y, "edge_no": e_n,
@@ -461,11 +464,10 @@ class Engine:
         return out
 
     def calls_state(self) -> dict:
-        """How the bot's calls did: the main strategy, today and all time, plus each strategy."""
+        """How the bot's calls did: all strategies together, today and all time, plus each strategy."""
         day = time.time() - 86400
-        pid = self._primary()["id"]
-        out = self.calls.summary(pid)
-        out["today"] = {k: v for k, v in self.calls.summary(pid, since=day).items() if k not in ("open", "recent")}
+        out = self.calls.summary()                       # every switched-on strategy's calls together
+        out["today"] = {k: v for k, v in self.calls.summary(since=day).items() if k not in ("open", "recent")}
         out["strategies"] = [{"id": st["id"], "name": st["name"], "active": st["active"],
                               **{k: v for k, v in self.calls.summary(st["id"]).items() if k not in ("open", "recent")}}
                              for st in self.strategies]

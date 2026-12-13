@@ -328,12 +328,20 @@ def print_report(rep: dict) -> None:
     print()
 
 
-def run(min_train_days: float = 10, test_days: float = 7, db_path=None) -> dict:
+def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> dict:
     db = connect(db_path)
     rows = feature_rows(db)
     rules = rules_mod.load()
     oos = walk_forward(rows, min_train_days, test_days)
     rep = evaluate(oos, rules)
+    if strategy:                                  # one strategy's own rules, on the same unseen rounds
+        from . import strategies as strat_mod
+        st = strat_mod.get(strat_mod.load(), strategy)
+        if st:
+            ts = simulate(oos, st["rules"])
+            rep["strategy_check"] = {"id": st["id"], "name": st["name"], **block(ts),
+                                     "by_checkpoint": {str(l): block([t for t in ts if t["left"] == l])
+                                                       for l in sorted({t["left"] for t in ts}, reverse=True)}}
     rep["generated"] = time.time()
     rep["features"] = FEATURES
     final = {"trained": time.time(), "features": FEATURES, "windows": len({r["ticker"] for r in rows}),
@@ -349,13 +357,22 @@ def main() -> None:
     ap.add_argument("--coin", default=config.COIN, choices=list(config.COINS), help="which coin (default btc)")
     ap.add_argument("--min-train-days", type=float, default=10)
     ap.add_argument("--test-days", type=float, default=7)
+    ap.add_argument("--strategy", help="also grade this strategy's rules on the same unseen rounds (e.g. early_blend)")
     a = ap.parse_args()
     config.use_coin(a.coin)
-    rep = run(a.min_train_days, a.test_days)
+    rep = run(a.min_train_days, a.test_days, strategy=a.strategy)
     if not rep.get("checkpoints"):
         print("Not enough history. Run: python -m s33k3r.history --days 30")
         return
     print_report(rep)
+    sc = rep.get("strategy_check")
+    if sc:
+        rng = (f"{sc['ci_low'] * 100:+.1f}¢ … {sc['ci_high'] * 100:+.1f}¢" if sc.get("ci_low") is not None else "–")
+        print(f"3) {sc['name']} on the same unseen rounds: {sc['n']} calls, "
+              f"{(sc['avg_pnl'] or 0) * 100:+.1f}¢ per contract after fees (95% range {rng})"
+              + ("  ← above zero" if sc.get("ci_low") is not None and sc["ci_low"] > 0 else "") + "\n")
+    elif a.strategy:
+        print(f"(No strategy called '{a.strategy}' for {a.coin}.)\n")
     print("Saved data/blend.json (live model) and data/blend_report.json. See http://localhost:8000/report\n")
 
 

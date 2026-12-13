@@ -31,6 +31,16 @@ PRESETS = {
         "desc": "Kalshi price + math + momentum, trained (only if it passes its test)",
         "rules": {"model": "blend"},
     },
+    # The full-year walk-forward test (Dec 2026) found the blend's only clearly positive slices early in
+    # the round (+1.6¢ at 14 min left) and at 5–10¢ edges (+1.9¢). Picked after looking, so it is a lead
+    # to confirm on new rounds and other coins, not a proven edge: watch-only.
+    "early_blend": {
+        "name": "Early blend",
+        "desc": "The trained blend, early in the round, 5¢+ edge. Not proven: watch only",
+        "start_on": True,
+        "rules": {"model": "blend", "watch_unproven": True, "min_secs_left": 720, "max_secs_left": 840,
+                  "min_edge": 0.05},
+    },
     # Common public strategies, added so the report card can test them on your own data.
     # A Bot for Kalshi study of 6,298 BTC windows found all of these slightly negative after fees.
     "leader": {
@@ -71,7 +81,7 @@ PRESETS = {
                   "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05},
     },
 }
-DEFAULT_ACTIVE = {"math": True, "strong_momentum": True}       # everything else starts switched off
+DEFAULT_ACTIVE = {"math": True, "strong_momentum": True, "early_blend": True}       # everything else starts switched off
 
 
 def _path():
@@ -108,7 +118,7 @@ def load() -> list[dict]:
     added = [sid for sid in PRESETS if sid not in seen and sid not in have]
     for sid in added:
         p = PRESETS[sid]
-        data.append({"id": sid, "name": p["name"], "desc": p["desc"], "preset": sid, "active": False,
+        data.append({"id": sid, "name": p["name"], "desc": p["desc"], "preset": sid, "active": bool(p.get("start_on")),
                      "rules": preset_rules(sid)})
     out = []
     for s in data:
