@@ -90,7 +90,14 @@ Several strategies paper-trade at once on the same live data, each with its own 
 | **Fade the leader** | buy the cheap side (15–45¢), betting the favorite is overpriced | no |
 | **Streak** | repeat the last 2 results when they agree, in the first 5 minutes, 30–70¢ | no |
 
-The last four are common public strategies, added so you can test them on your own history. A public study
+| **Joovier superscalp** | 1-minute Heikin Ashi + 100 EMA: last swing on the right side of the EMA, 2+ clean pullback candles, then a high-volume doji → that direction | no |
+| **ICC (Trades by Sci)** | 5-minute bars: close breaks the last swing (indication), price comes back to that level (correction), closes back beyond it (continuation), with the 1-hour trend | no |
+
+Joovier and ICC are our own exact-rule readings of public descriptions (`s33k3r/setups.py`, no code
+copied); the originals leave room for judgement. A setup counts for 2 min (Joovier) or 5 min (ICC) after
+it forms (`setup_fresh_secs`), and the report checks them every minute of each window.
+
+The four before them are common public strategies, added so you can test them on your own history. A public study
 of 6,298 BTC windows ([Bot for Kalshi](https://www.botforkalshi.com/blog/kalshi-15-minute-bitcoin-markets))
 found all of them slightly negative after fees. They don't use our math model: rule key `entry` picks the side
 (`edge` = our model, `leader`, `fade`, `streak`; `streak_n` sets how many results must agree). Existing setups

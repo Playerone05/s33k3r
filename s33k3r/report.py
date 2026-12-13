@@ -20,7 +20,7 @@ import math
 import time
 
 from . import config
-from .history import CHECKPOINTS, connect
+from .history import CHECKPOINTS, MINUTES, connect
 from . import indicators
 from . import rules as rules_mod
 from .model import edge, fair_prob_yes, sigma_from_closes, taker_fee_per_contract
@@ -49,6 +49,12 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
     Signals use the same rules as the live bot, including the momentum filters."""
     rules = rules or rules_mod.load()
     btc = {r["t"]: r["c"] for r in db.execute("SELECT t, c FROM btc_1m")}
+    setup, looks = None, CHECKPOINTS
+    if rules.get("entry") in ("joovier", "icc"):          # chart setups can fire any minute: look every minute
+        from . import setups as setups_mod
+        bars = [dict(r) for r in db.execute("SELECT t, o, h, l, c, v FROM btc_1m ORDER BY t")]
+        setup = setups_mod.Lookup(setups_mod.events(rules["entry"], bars))
+        looks = MINUTES
     quotes = {(r["ticker"], r["secs_left"]): dict(r) for r in db.execute("SELECT * FROM hist_quotes")}
     q = "SELECT * FROM hist_windows WHERE result IN ('yes','no')"
     params: list = []
@@ -73,7 +79,7 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
             continue
         outcome = 1 if w["result"] == "yes" else 0
         traded = False
-        for left in CHECKPOINTS:
+        for left in looks:
             t = int(w["close_ts"] - left)          # the moment we "look"
             spot = btc.get(t - 60)                 # close of the minute that just finished
             hist = [btc.get(t - 60 * k) for k in range(61, 0, -1)]
@@ -97,7 +103,8 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
                 "p": p, "secs_left": left, "yes_bid": yb, "yes_ask": ya, "no_ask": no_ask,
                 "edge_yes": e_yes, "edge_no": e_no, "ind": ind, "move": math.log(spot / strike),
                 "confirm": math.log(spot / past) if past else None, "strike_est": strike_est,
-                "recent_sides": sides_hist, "prev_results": before})
+                "recent_sides": sides_hist, "prev_results": before, "now": t,
+                "setups": {rules["entry"]: setup.at(t)} if setup else {}})
             side = sig if sig in ("YES", "NO") else None
             if side:
                 e, price = (e_yes, ya) if side == "YES" else (e_no, no_ask)

@@ -34,9 +34,10 @@ DEFAULTS = {
     "model": "math",                          # math | blend (blend only if it passed its test)
     "entry": "edge",                          # edge | leader | fade | streak (how the side is picked)
     "streak_n": 2,                            # streak: how many past windows in a row must agree
+    "setup_fresh_secs": 120,                  # joovier / icc: a chart setup counts for this long after it forms
 }
 
-ENTRIES = ("edge", "leader", "fade", "streak")
+ENTRIES = ("edge", "leader", "fade", "streak", "joovier", "icc")
 
 LIMITS = {
     "min_edge": (0.0, 0.5), "min_secs_left": (0, 900), "max_secs_left": (0, 900),
@@ -45,6 +46,7 @@ LIMITS = {
     "min_move": (0.0, 0.05), "confirm_minutes": (0, 10), "side_balance_n": (2, 100),
     "side_balance_max": (0.5, 1.0), "est_strike_min_edge": (0.0, 0.5),
     "max_trades_per_window": (1, 10), "bankroll": (1, 1_000_000), "streak_n": (1, 8),
+    "setup_fresh_secs": (30, 900),
 }
 
 
@@ -221,4 +223,13 @@ def _pick_side(entry: str, r: dict, c: dict) -> tuple[str | None, str]:
         if len(set(past)) != 1:
             return None, f"last {n} windows didn't all go the same way"
         return past[0], f"last {n} went {past[0]}"
+    if entry in ("joovier", "icc"):
+        from .setups import NAMES
+        ev = (c.get("setups") or {}).get(entry)
+        if not ev:
+            return None, f"no {NAMES[entry]} setup yet"
+        age = (c.get("now") or ev[0]) - ev[0]
+        if age > r.get("setup_fresh_secs", 120):
+            return None, f"last {NAMES[entry]} setup was {age / 60:.0f} min ago"
+        return ev[1], ev[2]
     return None, f"unknown entry '{entry}'"

@@ -71,9 +71,9 @@ def test_strategies_defaults_create_update_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "s.db")
     (tmp_path / "rules.json").write_text(json.dumps({"min_edge": 0.05}))      # user's old single rules
     items = S.load()
-    assert [s["id"] for s in items] == ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak"]
+    assert [s["id"] for s in items] == ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc"]
     assert S.get(items, "math")["rules"]["min_edge"] == 0.05                     # carried over
-    assert [s["active"] for s in items] == [True, True, False, False, False, False, False]
+    assert [s["active"] for s in items] == [True, True, False, False, False, False, False, False, False]
     items = S.create("Moderate Momentum", "strong_momentum", {"min_move": 0.0008})
     new = S.get(items, "moderate_momentum")
     assert not new["active"] and new["rules"]["min_move"] == 0.0008 and new["rules"]["confirm_minutes"] == 3
@@ -130,7 +130,7 @@ def test_report_strategies_and_when(tmp_path, monkeypatch):
     strict = report.summarize(report.build_rows(db, rules=R.clean({"min_move": 0.04}, dict(R.DEFAULTS))))
     assert strict["trades"]["all"]["n"] == 0                                  # a 4% move never happens here
     comp = report.compare_strategies(db)
-    assert [c["id"] for c in comp] == ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak"] and comp[2]["blend"]
+    assert [c["id"] for c in comp] == ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc"] and comp[2]["blend"]
     assert all(c["n"] > 0 for c in comp if c["id"] in ("leader", "fade"))        # new entries trade on history
     report.print_when(rep)
     report.print_strategies(comp)

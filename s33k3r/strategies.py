@@ -58,6 +58,21 @@ PRESETS = {
                   "min_price": 0.30, "max_price": 0.70, "max_spread": 0.05, "max_trades_per_window": 1,
                   "contracts": 10},
     },
+    # Chart setups from popular trading educators, as exact rules (see setups.py)
+    "joovier": {
+        "name": "Joovier superscalp",
+        "desc": "1m Heikin Ashi + 100 EMA: clean pullback, then a high-volume doji",
+        "rules": {"entry": "joovier", "setup_fresh_secs": 120, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05, "max_trades_per_window": 1,
+                  "contracts": 10},
+    },
+    "icc": {
+        "name": "ICC (Trades by Sci)",
+        "desc": "5m break, pullback, continuation, with the 1-hour trend",
+        "rules": {"entry": "icc", "setup_fresh_secs": 300, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05, "max_trades_per_window": 1,
+                  "contracts": 10},
+    },
 }
 DEFAULT_ACTIVE = {"math": True, "strong_momentum": True}       # everything else starts switched off
 

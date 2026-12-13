@@ -32,6 +32,7 @@ class Engine:
         self.kalshi_ts = 0.0
         self.sigma: float | None = None
         self.candles: list[dict] = []
+        self.setup_events: dict[str, list] = {}
         self.tf_candles: dict[int, list[dict]] = {tf: [] for tf in TIMEFRAMES}
         self.strategies = strat_mod.load()
         self.rules = self._primary()["rules"]          # rules of the strategy shown on the main signal
@@ -163,6 +164,12 @@ class Engine:
             candles = self.tf_candles[60]
             if candles:
                 self.candles = candles
+                try:
+                    from . import setups as setups_mod
+                    done = candles[:-1]                       # finished bars only
+                    self.setup_events = {k: setups_mod.events(k, done) for k in setups_mod.SETUPS}
+                except Exception as e:  # noqa: BLE001
+                    self.errors["setups"] = f"{type(e).__name__}: {e}"[:200]
                 s = sigma_from_closes([c["c"] for c in candles[:-1]][-60:])  # finished bars
                 if s:
                     self.sigma = max(s, config.SIGMA_FLOOR)
@@ -287,7 +294,8 @@ class Engine:
                 "no_ask": m["no_ask"], "edge_yes": e_y, "edge_no": e_n, "ind": ind, "move": move,
                 "confirm": self._confirm(btc, now, int(r.get("confirm_minutes") or 3)),
                 "strike_est": self.strike_source not in ("kalshi", "cf index avg"),
-                "recent_sides": self._recent_sides(st["id"], r), "prev_results": prev_results})
+                "recent_sides": self._recent_sides(st["id"], r), "prev_results": prev_results, "now": now,
+                "setups": {k: (v[-1] if v else None) for k, v in self.setup_events.items()}})
             if wants_blend and not use_blend:
                 if sig in ("YES", "NO"):
                     sig = "NO TRADE"
