@@ -35,15 +35,16 @@ S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 |---|---|
 | Header | Big BTC price (median of exchanges) and how far it is above/below the window's start line |
 | Signal | `BUY YES` / `BUY NO` when a side passes your signal rules; otherwise `NO TRADE` (with the reason), `WAIT` or `STALE`. Countdown to close. |
-| Chart | 1m / 5m / 15m candles with EMA 9/21, Bollinger (20, 2), window VWAP, the **START** line, a **68% / 95% cone** showing where BTC could reasonably be at the close, the current window shaded, volume bars, a **volume profile** on the right (orange = POC, the most-traded price; lines at the value-area high/low), Kalshi odds band, window results (▲ UP / ▼ DN) and paper buys (B). Lower pane: RSI, MACD or CHOP (choppiness: high = sideways, low = trending). Every layer has a toggle. |
+| Chart | 1m / 5m / 15m candles with EMA 9/21, Bollinger (20, 2), window VWAP, the **START** line, a **68% / 95% cone** showing where BTC could reasonably be at the close, the current window shaded, volume bars, a **volume profile** on the right (orange = POC, the most-traded price; lines at the value-area high/low), Kalshi odds band, round results (▲ UP / ▼ DN) and the bot's calls (C). Lower pane: RSI, MACD or CHOP (choppiness: high = sideways, low = trending). Every layer has a toggle. |
 | Fair probability | Our UP/DOWN chance as a big bar with Kalshi's price marked, plus YES/NO ask, bid and edge |
-| Paper trading | Pretend balance, P&L (total and last 24 h), win rate vs what the model expected, open position marked to the current bid, equity sparkline |
-| Signal rules | Edit live: min edge, time window, sides, price range, max spread, trend filter, RSI filter, paper on/off, contracts, trades per window, bankroll. Saved to `data/rules.json`. |
-| Paper trades / Scoreboard / Recent windows | Trade log; Brier score ours vs Kalshi; recent results |
+| Bot's calls | How the calls did, today and all time: how many were right, average price, and the result per contract after fees (as if you'd bought 1 contract at the price when the call came in) |
+| Signal rules | Edit live: min edge, time window, sides, price range, max spread, trend filter, RSI filter. Saved to `data/rules.json`. |
+| Bot's calls / Scoreboard / Recent windows | Call log (right or wrong); Brier score ours vs Kalshi; recent results |
 
-**One set of rules everywhere:** the live signal, paper trading and the report card all use the same
+**One set of rules everywhere:** the live signal, the call record and the report card all use the same
 rules, so a rule you change on the dashboard is exactly what `python -m s33k3r.report` tests on history.
-Paper trades buy at the real ask plus Kalshi's fee and settle on Kalshi's result.
+Calls are scored at the real ask plus Kalshi's fee and settle on Kalshi's result. The bot never places
+orders and keeps no pretend balance: you trade on Kalshi yourself.
 
 Indicators are **context only** unless you turn on a filter rule (trend / RSI). Every indicator value is
 saved on each tick, so backtests can check whether a filter actually helps before you rely on it.
@@ -77,7 +78,7 @@ cutoff and asks both places. Approximations: spot is Coinbase's 1-minute close (
 
 ## Strategies side by side
 
-Several strategies paper-trade at once on the same live data, each with its own balance and results
+Several strategies make calls at once on the same live data, each with its own call record
 (`data/strategies.json`). Presets:
 
 | Strategy | Idea | On by default |
@@ -157,7 +158,7 @@ python -m s33k3r.blend --coin sol
 ```
 
 BTC keeps using `data/`; other coins get their own folder (`data/sol/`, …) with their own database,
-rules, paper trades and reports, so nothing mixes. To run two dashboards at once, give one another
+rules, calls and reports, so nothing mixes. To run two dashboards at once, give one another
 port: `python -m s33k3r --coin sol --port 8001`. BNB and HYPE aren't on Coinbase, so their prices come from Binance.US (BNB) and
 KuCoin / OKX / Hyperliquid (HYPE), whichever answers first. Those are USDT prices, which can sit a few
 hundredths of a percent off the USD index Kalshi settles on, so treat their results as slightly rougher.
@@ -262,14 +263,14 @@ file that isn't `.env`: this repo is public.
 ## Roadmap
 
 1. **Watch** (this version): live pricing, signals, recorder, scoreboard
-2. **Paper**: log the trades a signal would take at real asks + fees, settle them, P&L per setup
+2. **Watch the calls**: record each call at real asks + fees, settle it, results per setup
 3. **Backtest & train**: history + report card ✅ → calibration layer → trained model with weekly retrain, promoted only if it beats the current one on unseen windows after fees
-4. **Live** (only if paper holds up): tiny stakes, daily loss cap, kill switch
+4. **Live** (only if the calls hold up): tiny stakes, daily loss cap, kill switch
 
 ## Ground rules
 
 No future data in inputs · must beat Kalshi's own price · too-good backtest = bug ·
-paper before money · "no trade" is a valid answer.
+watch the calls before money · "no trade" is a valid answer.
 
 ```bash
 pip install pytest && python -m pytest -q   # offline tests

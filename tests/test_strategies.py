@@ -8,7 +8,7 @@ import time
 import httpx
 
 from s33k3r import config, report, rules as R, strategies as S
-from s33k3r.paper import PaperBook
+from s33k3r.calls import CallLog
 
 SM = S.preset_rules("strong_momentum")
 
@@ -83,23 +83,16 @@ def test_strategies_defaults_create_update_delete(tmp_path, monkeypatch):
     assert "moderate_momentum" not in [s["id"] for s in S.delete("moderate_momentum")]
 
 
-def test_paper_ledger_per_strategy_and_old_ledgers(tmp_path):
+def test_calls_per_strategy(tmp_path):
     db = sqlite3.connect(tmp_path / "p.db")
     db.row_factory = sqlite3.Row
-    db.execute("CREATE TABLE paper_trades (id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT, opened_ts REAL, "
-               "close_ts REAL, side TEXT, price REAL, contracts INTEGER, fee REAL, secs_left REAL, edge REAL, "
-               "p REAL, btc REAL, result TEXT DEFAULT '', pnl REAL, settled_ts REAL)")   # pre-strategy ledger
-    db.execute("INSERT INTO paper_trades (ticker, opened_ts, side, price, contracts, fee) VALUES ('OLD', 1, 'YES', .5, 10, .18)")
-    pb = PaperBook(db)
+    log = CallLog(db)
     tick = {"yes_ask": 0.5, "no_ask": 0.52, "p_fair": 0.6, "edge_yes": 0.08, "edge_no": None, "secs_left": 300}
-    rules = {**R.DEFAULTS, "paper": True}
-    assert pb.open(rules, "W", 100, "YES", tick, "math")
-    assert pb.open(rules, "W", 100, "YES", tick, "strong_momentum")      # separate per strategy
-    assert pb.open(rules, "W", 100, "YES", tick, "math") is None          # one per window each
-    pb.settle("W", "yes")
-    assert pb.summary(100, strategy="math")["trades"] == 1
-    assert pb.summary(100, strategy="strong_momentum")["trades"] == 1
-    assert db.execute("SELECT strategy FROM paper_trades WHERE ticker='OLD'").fetchone()[0] == "math"
+    assert log.add("W", 100, "YES", tick, "math")
+    assert log.add("W", 100, "YES", tick, "strong_momentum")       # separate per strategy
+    assert log.add("W", 100, "YES", tick, "math") is None           # one per round each
+    log.settle("W", "yes")
+    assert log.summary("math")["calls"] == 1 and log.summary("strong_momentum")["right"] == 1
 
 
 def test_block_reason_grouping(tmp_path):

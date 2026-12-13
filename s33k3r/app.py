@@ -94,9 +94,9 @@ def scans(limit: int = 100, strategy: str | None = None):
             "blocks_today": engine.store.block_reasons(_t.time() - 86400, strategy)}
 
 
-@app.get("/api/paper")
-def paper():
-    return engine.paper_state()
+@app.get("/api/calls")
+def calls():
+    return engine.calls_state()
 
 
 @app.get("/report")

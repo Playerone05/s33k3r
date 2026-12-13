@@ -176,7 +176,7 @@ def verdict(rep: dict) -> list[str]:
                 v.append(f"  Adverse selection: filled orders won {a['filled_won']:.0%} vs {a['fair_said']:.0%} "
                          "expected. You get filled most when you're about to be wrong.")
     if best and best[1]["ci_low"] > 0:
-        v.append(f"PROMISING: {best[0]} has a 95% range above zero on honest fills. Next: paper-trade "
+        v.append(f"PROMISING: {best[0]} has a 95% range above zero on honest fills. Next: watch it live "
                  "resting orders live before any money.")
     else:
         v.append("No maker setup shows a profit clearly above zero on honest fills yet. "

@@ -1,7 +1,7 @@
-"""Strategies: named rule sets that paper-trade side by side on the same live data.
+"""Strategies: named rule sets that make calls side by side on the same live data.
 
-Saved in data/strategies.json (per coin). Each one has its own rules, its own paper
-balance and its own results. Only paper trading: nothing here can place real orders.
+Saved in data/strategies.json (per coin). Each one has its own rules and its own call record
+(was each call right?). Nothing here can place orders: you trade on Kalshi yourself.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ PRESETS = {
         "rules": {"min_secs_left": 120, "max_secs_left": 720, "min_price": 0.20, "max_price": 0.85,
                   "max_spread": 0.05, "min_edge": 0.03, "min_move": 0.0012, "confirm_minutes": 3,
                   "side_balance": True, "side_balance_n": 10, "side_balance_max": 0.80,
-                  "est_strike_min_edge": 0.12, "max_trades_per_window": 1, "contracts": 10},
+                  "est_strike_min_edge": 0.12},
     },
     "blend": {
         "name": "Blend",
@@ -37,41 +37,38 @@ PRESETS = {
         "name": "Buy the leader",
         "desc": "Buys whichever side Kalshi prices above 50¢",
         "rules": {"entry": "leader", "min_secs_left": 120, "max_secs_left": 600, "min_price": 0.55,
-                  "max_price": 0.85, "max_spread": 0.05, "max_trades_per_window": 1, "contracts": 10},
+                  "max_price": 0.85, "max_spread": 0.05},
     },
     "late_favorite": {
         "name": "Late favorite",
         "desc": "Buys the 90–99¢ favorite in the last 5 minutes",
         "rules": {"entry": "leader", "min_secs_left": 30, "max_secs_left": 300, "min_price": 0.90,
-                  "max_price": 0.99, "max_spread": 0.03, "max_trades_per_window": 1, "contracts": 10},
+                  "max_price": 0.99, "max_spread": 0.03},
     },
     "fade": {
         "name": "Fade the leader",
         "desc": "Buys the cheaper side, betting the favorite is overpriced",
         "rules": {"entry": "fade", "min_secs_left": 120, "max_secs_left": 600, "min_price": 0.15,
-                  "max_price": 0.45, "max_spread": 0.05, "max_trades_per_window": 1, "contracts": 10},
+                  "max_price": 0.45, "max_spread": 0.05},
     },
     "streak": {
         "name": "Streak",
         "desc": "Repeats the last 2 results when they agree",
         "rules": {"entry": "streak", "streak_n": 2, "min_secs_left": 600, "max_secs_left": 840,
-                  "min_price": 0.30, "max_price": 0.70, "max_spread": 0.05, "max_trades_per_window": 1,
-                  "contracts": 10},
+                  "min_price": 0.30, "max_price": 0.70, "max_spread": 0.05},
     },
     # Chart setups from popular trading educators, as exact rules (see setups.py)
     "joovier": {
         "name": "Joovier superscalp",
         "desc": "1m Heikin Ashi + 100 EMA: clean pullback, then a high-volume doji",
         "rules": {"entry": "joovier", "setup_fresh_secs": 120, "min_secs_left": 120, "max_secs_left": 840,
-                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05, "max_trades_per_window": 1,
-                  "contracts": 10},
+                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05},
     },
     "icc": {
         "name": "ICC (Trades by Sci)",
         "desc": "5m break, pullback, continuation, with the 1-hour trend",
         "rules": {"entry": "icc", "setup_fresh_secs": 300, "min_secs_left": 120, "max_secs_left": 840,
-                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05, "max_trades_per_window": 1,
-                  "contracts": 10},
+                  "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05},
     },
 }
 DEFAULT_ACTIVE = {"math": True, "strong_momentum": True}       # everything else starts switched off

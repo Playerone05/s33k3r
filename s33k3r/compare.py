@@ -73,7 +73,7 @@ def print_table(rows: list[dict]) -> None:
     best = rows[0] if rows else None
     if best and best["passed"]:
         print(f"\n  → {best['coin'].upper()} passed: run the live bot with  python -m s33k3r --coin {best['coin']}"
-              "  and set Model → Blend. Paper trade it first.")
+              "  and set Model → Blend. Watch its calls before trading on them.")
     elif best:
         print("\n  → No coin passed the gate: none shows a clear edge after fees at these settings.")
         print(f"    Closest: {best['coin'].upper()} (blend avg {_c(best['blend_avg'])}). "

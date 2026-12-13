@@ -13,7 +13,7 @@ from .feeds import make_feeds
 from . import blend, indicators, rules as rules_mod, strategies as strat_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .kalshi_auth import KalshiAuth
-from .paper import PaperBook
+from .calls import CallLog
 from .store import Store
 
 TIMEFRAMES = (60, 300, 900)
@@ -39,7 +39,7 @@ class Engine:
         self.strat_state: dict[str, dict] = {}         # latest decision per strategy
         self._last_sig: dict[str, str] = {}
         self._last_log: dict[str, tuple] = {}
-        self.paper = PaperBook(self.store.db, config.FEE_RATE)
+        self.calls = CallLog(self.store.db, config.FEE_RATE)
         self.book: dict | None = None
         self.book_ts = 0.0
         self.portfolio: dict | None = None
@@ -194,12 +194,12 @@ class Engine:
 
     async def _settle_loop(self) -> None:
         while True:
-            tickers = set(self.store.unsettled(time.time() - 5)) | set(self.paper.unsettled_tickers(time.time() - 5))
+            tickers = set(self.store.unsettled(time.time() - 5)) | set(self.calls.unsettled_tickers(time.time() - 5))
             for ticker in tickers:
                 m = await self.feeds.market(ticker)
                 if m and m.get("result") in ("yes", "no"):
                     self.store.set_window(ticker, result=m["result"])
-                    self.paper.settle(ticker, m["result"])
+                    self.calls.settle(ticker, m["result"])
             await asyncio.sleep(30)
 
     # -------------------------------------------------------------------- pricing
@@ -308,9 +308,9 @@ class Engine:
                                           "model_used": "blend" if use_blend else "math"}
             self._log_scan(now, m["ticker"], secs_left, st, sig, notes, e_y, e_n)
             if fresh_s and st["active"]:
-                self.paper.open(r, m["ticker"], m["close_ts"], sig,
-                                {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
-                                 "edge_yes": e_y, "edge_no": e_n, "btc": btc}, strategy=st["id"])
+                self.calls.add(m["ticker"], m["close_ts"], sig,
+                               {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
+                                "edge_yes": e_y, "edge_no": e_n, "btc": btc}, strategy=st["id"])
             if st is primary:
                 fresh, signal, self.notes = fresh_s, sig, notes
                 p, e_yes, e_no, use_main_blend = p_s, e_y, e_n, use_blend
@@ -358,10 +358,7 @@ class Engine:
     def _recent_sides(self, sid: str, r: dict) -> list[str]:
         if not r.get("side_balance"):
             return []
-        rows = self.store.db.execute(
-            "SELECT side FROM paper_trades WHERE strategy=? ORDER BY opened_ts DESC LIMIT ?",
-            [sid, int(r.get("side_balance_n", 10))]).fetchall()
-        return [x[0] for x in reversed(rows)]
+        return self.calls.recent_sides(sid, int(r.get("side_balance_n", 10)))
 
     def _log_scan(self, now, ticker, secs_left, st, sig, notes, e_y, e_n) -> None:
         """'Why no trade?' log: a row when a strategy's decision or reason changes (or every minute)."""
@@ -460,18 +457,17 @@ class Engine:
         since = out["bars"][0]["time"] if out["bars"] else time.time() - 7200
         out["odds"] = self.store.minute_odds(since) if tf == 60 else []
         out["results"] = self.store.results_since(since)
-        out["trades"] = self.paper.markers(since)
+        out["calls"] = self.calls.markers(since)
         return out
 
-    def paper_state(self) -> dict:
-        marks = {}
-        m = self.market
-        if m:
-            marks[m["ticker"]] = {"YES": m["yes_bid"],
-                                  "NO": (1 - m["yes_ask"]) if m["yes_ask"] is not None else None}
-        out = self.paper.summary(self.rules["bankroll"], marks, self._primary()["id"])
+    def calls_state(self) -> dict:
+        """How the bot's calls did: the main strategy, today and all time, plus each strategy."""
+        day = time.time() - 86400
+        pid = self._primary()["id"]
+        out = self.calls.summary(pid)
+        out["today"] = {k: v for k, v in self.calls.summary(pid, since=day).items() if k not in ("open", "recent")}
         out["strategies"] = [{"id": st["id"], "name": st["name"], "active": st["active"],
-                              **self.paper.summary(st["rules"]["bankroll"], marks, st["id"])}
+                              **{k: v for k, v in self.calls.summary(st["id"]).items() if k not in ("open", "recent")}}
                              for st in self.strategies]
         return out
 

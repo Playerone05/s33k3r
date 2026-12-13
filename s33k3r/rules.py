@@ -1,7 +1,7 @@
 """Signal rules: when does a pricing edge become a BUY call?
 
 Edited from the dashboard (saved to data/rules.json) and shared by the live
-bot, paper trading and the report card, so all three judge the same way.
+bot, its call record and the report card, so all three judge the same way.
 """
 from __future__ import annotations
 
@@ -27,10 +27,6 @@ DEFAULTS = {
     "side_balance_n": 10,
     "side_balance_max": 0.80,
     "est_strike_min_edge": 0.12,              # bigger edge needed while the start price is only our estimate
-    "paper": True,                            # log paper trades on signals
-    "contracts": 10,                          # paper trade size
-    "max_trades_per_window": 1,
-    "bankroll": 100.0,                        # paper starting balance
     "model": "math",                          # math | blend (blend only if it passed its test)
     "entry": "edge",                          # edge | leader | fade | streak (how the side is picked)
     "streak_n": 2,                            # streak: how many past windows in a row must agree
@@ -42,10 +38,10 @@ ENTRIES = ("edge", "leader", "fade", "streak", "joovier", "icc")
 LIMITS = {
     "min_edge": (0.0, 0.5), "min_secs_left": (0, 900), "max_secs_left": (0, 900),
     "min_price": (0.01, 0.99), "max_price": (0.01, 0.99), "max_spread": (0.01, 1.0),
-    "rsi_high": (50, 100), "rsi_low": (0, 50), "contracts": (1, 1000),
+    "rsi_high": (50, 100), "rsi_low": (0, 50),
     "min_move": (0.0, 0.05), "confirm_minutes": (0, 10), "side_balance_n": (2, 100),
     "side_balance_max": (0.5, 1.0), "est_strike_min_edge": (0.0, 0.5),
-    "max_trades_per_window": (1, 10), "bankroll": (1, 1_000_000), "streak_n": (1, 8),
+    "streak_n": (1, 8),
     "setup_fresh_secs": (30, 900),
 }
 

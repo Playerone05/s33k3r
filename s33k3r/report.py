@@ -219,7 +219,7 @@ def verdict(rep: dict) -> list[str]:
         v.append(f"Trades: only {t['n']} signals. Too few to judge.")
     elif t["ci_low"] is not None and t["ci_low"] > 0:
         v.append(f"Trades: {t['n']} signals, avg {t['avg_pnl'] * 100:+.1f}¢ per contract, and the 95% range "
-                 f"stays above zero. Promising, but confirm in paper mode before any money.")
+                 f"stays above zero. Promising, but watch its live calls for 1–2 weeks before trading on them.")
     elif t["ci_high"] is not None and t["ci_high"] < 0:
         v.append(f"Trades: {t['n']} signals, avg {t['avg_pnl'] * 100:+.1f}¢ per contract, clearly losing after fees. "
                  "The signals as they stand shouldn't be traded.")

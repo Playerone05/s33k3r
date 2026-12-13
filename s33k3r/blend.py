@@ -179,7 +179,7 @@ def _ci(xs):
 def simulate(oos: list[dict], rules: dict, key: str = "q") -> list[dict]:
     """First signal per window using the same rules as the live bot, priced at the ask + fee."""
     taken, trades = set(), []
-    n, fr = rules["contracts"], config.FEE_RATE
+    n, fr = config.FEE_CONTRACTS, config.FEE_RATE
     for r in sorted(oos, key=lambda r: (r["close_ts"], -r["left"])):
         if r["ticker"] in taken:
             continue
@@ -259,7 +259,7 @@ def verdict(rep: dict) -> list[str]:
                  f"Trades: {t['n']} signals, avg {t['avg_pnl'] * 100:+.1f}¢ per contract (95% range {rng}).")
     if g["passed"]:
         v.append("PASSED the gate. The blend may drive signals (set Model → blend in Signal rules). "
-                 "Paper trade it before any real money.")
+                 "Watch its calls for 1–2 weeks before trading on them.")
     else:
         why = []
         if not g["accuracy_ok"]:

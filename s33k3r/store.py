@@ -1,5 +1,5 @@
 """SQLite recorder. Every tick and every window is saved so later phases
-(paper trading, backtests, training) can use real data we collected ourselves."""
+(the call record, backtests, training) can use real data we collected ourselves."""
 from __future__ import annotations
 
 import json
