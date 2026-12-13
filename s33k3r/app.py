@@ -31,7 +31,17 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 @app.get("/")
 def index():
+    return FileResponse(STATIC / "app.html")
+
+
+@app.get("/classic")
+def classic():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/portfolio/settlements")
+async def settlements(start: float, end: float):
+    return await engine.settlements(start, end)
 
 
 @app.get("/api/state")

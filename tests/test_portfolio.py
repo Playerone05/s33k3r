@@ -108,3 +108,16 @@ def test_parse_book_dollars_and_cents():
     assert b["no"] == [[0.52, 3.0]]
     old = parse_book({"orderbook": {"yes": [[44, 10], [46, 5]], "no": None}})
     assert old["yes"][0] == [0.46, 5.0] and old["no"] == []
+
+
+def test_settlement_rows_side_and_profit():
+    from s33k3r.portfolio import settlement_rows
+    rows = settlement_rows([
+        {"ticker": "A", "market_result": "yes", "settled_time": "2026-12-01T10:15:00Z", "yes_count": 10,
+         "no_count": 0, "yes_total_cost_dollars": "5.60", "no_total_cost_dollars": "0", "revenue": 1000, "fee_cost": "0.18"},
+        {"ticker": "B", "market_result": "yes", "settled_time": "2026-12-02T10:15:00Z", "yes_count_fp": "0",
+         "no_count_fp": "4", "yes_total_cost_dollars": "0", "no_total_cost_dollars": "2.00", "revenue": 0, "fee_cost": "0.07"}])
+    assert [r["ticker"] for r in rows] == ["B", "A"]                       # newest first
+    a = rows[1]
+    assert a["side"] == "YES" and a["contracts"] == 10 and abs(a["pnl"] - (10 - 5.60 - 0.18)) < 1e-9
+    assert rows[0]["side"] == "NO" and abs(rows[0]["pnl"] + 2.07) < 1e-9

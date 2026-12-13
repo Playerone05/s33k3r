@@ -100,4 +100,5 @@ class CallLog:
 
     def markers(self, since_ts: float) -> list[dict]:
         return [dict(r) for r in self.db.execute(
-            "SELECT opened_ts, side, price, result, pnl, strategy FROM calls WHERE opened_ts >= ?", [since_ts])]
+            "SELECT ticker, opened_ts, close_ts, side, price, result, pnl, strategy FROM calls WHERE opened_ts >= ?",
+            [since_ts])]

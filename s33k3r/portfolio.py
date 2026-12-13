@@ -52,6 +52,23 @@ class Portfolio:
         return summarize(bal, pos, fills, settles)
 
 
+def settlement_rows(settles: list[dict]) -> list[dict]:
+    """One row per settled market you held: what it cost, what it paid, fees and profit. Newest first."""
+    rows = []
+    for s in settles:
+        cost = _d(s.get("yes_total_cost_dollars")) + _d(s.get("no_total_cost_dollars"))
+        revenue = (s.get("revenue") or 0) / 100
+        fee = _d(s.get("fee_cost"))
+        yes_n = _d(s.get("yes_count_fp") if s.get("yes_count_fp") is not None else s.get("yes_count"))
+        no_n = _d(s.get("no_count_fp") if s.get("no_count_fp") is not None else s.get("no_count"))
+        rows.append({"ticker": s.get("ticker"), "result": s.get("market_result"),
+                     "ts": parse_ts(s.get("settled_time")) or 0, "cost": cost, "revenue": revenue,
+                     "fees": fee, "pnl": revenue - cost - fee,
+                     "side": "YES" if yes_n > no_n else "NO" if no_n else None, "contracts": max(yes_n, no_n)})
+    rows.sort(key=lambda r: r["ts"], reverse=True)
+    return rows
+
+
 def summarize(bal: dict, pos: dict, fills: list[dict], settles: list[dict], now: float | None = None) -> dict:
     now = now or time.time()
     cash = _num(bal.get("balance_dollars"))
@@ -71,15 +88,7 @@ def summarize(bal: dict, pos: dict, fills: list[dict], settles: list[dict], now:
                           "realized": _d(p.get("realized_pnl_dollars")),
                           "fees": _d(p.get("fees_paid_dollars"))})
 
-    rows = []
-    for s in settles:
-        cost = _d(s.get("yes_total_cost_dollars")) + _d(s.get("no_total_cost_dollars"))
-        revenue = (s.get("revenue") or 0) / 100
-        fee = _d(s.get("fee_cost"))
-        rows.append({"ticker": s.get("ticker"), "result": s.get("market_result"),
-                     "ts": parse_ts(s.get("settled_time")) or 0, "cost": cost, "revenue": revenue,
-                     "fees": fee, "pnl": revenue - cost - fee})
-    rows.sort(key=lambda r: r["ts"], reverse=True)
+    rows = settlement_rows(settles)
     day_ago = now - 86400
 
     def agg(rs):

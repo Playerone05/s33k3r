@@ -77,3 +77,11 @@ def test_minute_odds_last_value_per_minute(tmp_path):
     assert [o["time"] for o in out] == [120, 180]
     assert abs(out[0]["mid"] - 0.51) < 1e-9 and out[0]["p"] == 0.6
     assert out[1]["mid"] is None
+
+
+def test_trend_of_up_down_flat():
+    from s33k3r.indicators import trend_of
+    assert trend_of([100 + i for i in range(40)]) == "up"
+    assert trend_of([100 - i * 0.5 for i in range(40)]) == "down"
+    assert trend_of([100.0] * 40) == "flat"
+    assert trend_of([1, 2, 3]) is None

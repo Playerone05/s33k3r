@@ -109,6 +109,16 @@ def rsi_series(closes: list[float], n: int = 14) -> list[float | None]:
     return out
 
 
+def trend_of(closes: list[float], flat: float = 0.00005) -> str | None:
+    """EMA 9 against EMA 21: "up", "down", or "flat" when they're within 0.005% of each other."""
+    if len(closes) < 21:
+        return None
+    e9, e21 = ema(closes, 9)[-1], ema(closes, 21)[-1]
+    if abs(e9 - e21) <= flat * closes[-1]:
+        return "flat"
+    return "up" if e9 > e21 else "down"
+
+
 def macd_series(closes: list[float], fast: int = 12, slow: int = 26, sig: int = 9):
     if not closes:
         return [], [], []

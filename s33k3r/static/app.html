@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s33k3r</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="glow a" aria-hidden="true"></div><div class="glow b" aria-hidden="true"></div>
+
+<header>
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11" stroke="#7CD3CF" stroke-width="1.6" opacity=".55"/><circle cx="13" cy="13" r="5.5" stroke="#7CD3CF" stroke-width="1.6"/><path d="M13 2v4M13 20v4M2 13h4M20 13h4" stroke="#7CD3CF" stroke-width="1.6" stroke-linecap="round"/></svg>
+    s33k3r
+  </div>
+  <nav aria-label="Main">
+    <a href="#live" data-nav="live">Live</a>
+    <a href="#portfolio" data-nav="portfolio">Portfolio</a>
+    <a href="#strategies" data-nav="strategies">Strategies</a>
+    <a href="#backtests" data-nav="backtests">Backtests</a>
+  </nav>
+  <div class="grow"></div>
+  <span class="coin" id="coin">Bitcoin</span>
+  <div class="status">
+    <span><i class="dot" id="stKalshi"></i>Kalshi</span>
+    <span><i class="dot" id="stIndex"></i><span id="stIndexTxt">BRTI index</span></span>
+    <span><i class="dot" id="stBot"></i>Prices</span>
+    <a href="/classic" class="small">Classic view</a>
+  </div>
+</header>
+
+<main>
+<!-- ============================================================ LIVE -->
+<section class="page" data-page="live" aria-label="Live">
+  <div class="row">
+    <div class="card hero main-col target" aria-label="Target">
+      <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px">
+        <div class="lbl" id="tgRound">Waiting for the current round…</div>
+        <div><div class="lbl">Target to beat <span id="tgEst" class="dim3"></span></div><div class="big" id="tgTarget">–</div></div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+          <span class="now" id="tgNow">Now –</span><span class="pill flat mono" id="tgDist">–</span>
+        </div>
+        <p class="dim" style="margin:0;line-height:1.5;max-width:58ch" id="tgText">YES wins if the average price in the last minute ends above the target.</p>
+      </div>
+      <div style="flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between" class="small dim"><span id="railLo">–</span><span>Normal move by close</span><span id="railHi">–</span></div>
+        <div class="rail" aria-hidden="true"><div class="bar"></div><div class="mid"></div><div class="me" id="railMe" style="left:50%"></div></div>
+        <div style="display:flex;justify-content:space-between" class="small"><span class="down">▼ DOWN side</span><span class="acc">Target</span><span class="up">UP side ▲</span></div>
+        <div class="dim small" id="railText"></div>
+      </div>
+      <div class="ring">
+        <svg width="148" height="148" viewBox="0 0 148 148" role="img" aria-label="Time left in this round" id="ringSvg">
+          <circle cx="74" cy="74" r="62" fill="none" stroke="rgba(180,205,240,.12)" stroke-width="8"/>
+          <circle id="ringArc" cx="74" cy="74" r="62" fill="none" stroke="#7CD3CF" stroke-width="8" stroke-linecap="round"
+            stroke-dasharray="0 390" transform="rotate(-90 74 74)" style="filter:drop-shadow(0 0 6px rgba(124,211,207,.6))"/>
+        </svg>
+        <div class="t"><b id="ringTime">–:––</b><span class="small dim">left</span></div>
+      </div>
+    </div>
+
+    <div class="card side-col" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:10px"><span class="dot" id="callDot" style="width:12px;height:12px"></span><h1 id="callTitle">Loading…</h1></div>
+      <p class="dim" style="margin:0;line-height:1.5" id="callWhy"></p>
+      <div class="odds">
+        <div style="display:flex;justify-content:space-between" class="small"><span class="dim">Kalshi says</span><span class="mono" id="kTxt">–</span></div>
+        <div class="bar"><i id="kBar" style="width:0;background:#8EA3C0"></i></div>
+        <div style="display:flex;justify-content:space-between" class="small"><span class="dim">s33k3r says</span><span class="mono acc" id="oTxt">–</span></div>
+        <div class="bar"><i id="oBar" style="width:0;background:var(--accent);box-shadow:0 0 10px rgba(124,211,207,.6)"></i></div>
+      </div>
+      <div class="boxes">
+        <div class="box up"><span class="small dim" id="upLbl">Buy UP</span><b class="up" id="upEdge">–</b></div>
+        <div class="box down"><span class="small dim" id="dnLbl">Buy DOWN</span><b class="down" id="dnEdge">–</b></div>
+      </div>
+      <div class="note">Edge is what the bot thinks a contract is worth minus its price and Kalshi's fee. The bot never places orders: you trade on Kalshi.</div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card main-col">
+      <div class="title-row" style="align-items:center">
+        <h2 id="chartTitle">Price</h2><span class="lbl" id="chartNote"></span><span class="grow"></span>
+        <div class="seg" role="group" aria-label="Timeframe">
+          <button type="button" data-tf="15m" aria-pressed="true">15m</button>
+          <button type="button" data-tf="1H" aria-pressed="false">1H</button>
+          <button type="button" data-tf="4H" aria-pressed="false">4H</button>
+        </div>
+      </div>
+      <div id="chart"></div>
+      <div class="legend">
+        <span><i style="border-top:2px dashed var(--accent)"></i>Target for each round</span>
+        <span><span class="up">▲</span> / <span class="down">▼</span> how a round ended</span>
+        <span>✓ / ✗ was the bot's call right</span>
+      </div>
+    </div>
+    <div class="card side-col">
+      <h2 style="margin-bottom:6px">What the bot sees</h2>
+      <div class="kv"><span class="dim">Chance it flips</span><span class="mono" id="dFlip">–</span></div>
+      <div class="kv"><span class="dim">Trend</span><span class="chips" id="dTrend"></span></div>
+      <div class="kv"><span class="dim">RSI</span><span class="mono" id="dRsi">–</span></div>
+      <div class="kv"><span class="dim">MACD</span><span class="mono" id="dMacd">–</span></div>
+      <div class="kv"><span class="dim">Price vs VWAP</span><span class="mono" id="dVwap">–</span></div>
+      <div class="kv"><span class="dim">Kalshi order book</span><span id="dBook">–</span></div>
+      <div class="kv"><span class="dim">Price source</span><span class="small" id="dSrc">–</span></div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card main-col">
+      <div class="title-row"><h2>Strategies right now</h2><span class="lbl" id="sCount"></span><span class="grow"></span><a href="#strategies" class="small">Manage strategies</a></div>
+      <div class="sgrid" id="sGrid"></div>
+      <div class="note" id="sOff" style="margin-top:10px"></div>
+    </div>
+    <div class="card side-col">
+      <div class="title-row"><h2>The bot's calls today</h2><span class="lbl">if you bought 1 contract on each</span></div>
+      <div class="stats">
+        <div class="stat"><span class="small dim">Result after fees</span><b id="cdResult">–</b></div>
+        <div class="stat"><span class="small dim">Calls right</span><b id="cdRight">–</b></div>
+        <div class="stat"><span class="small dim">Average price</span><b id="cdPrice" style="font-size:18px">–</b></div>
+        <div class="stat"><span class="small dim">All time</span><b id="cdAll" style="font-size:18px">–</b></div>
+      </div>
+      <div class="note" style="margin-top:12px">Being right isn't enough on its own: at 58¢ a right call earns about 42¢ and a wrong one costs 58¢.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ PORTFOLIO -->
+<section class="page" data-page="portfolio" aria-label="Portfolio">
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+    <h1 style="font-size:28px">Portfolio</h1><span class="dim">Your Kalshi account, read-only</span><span class="grow"></span>
+    <div style="display:flex;align-items:center;gap:6px">
+      <button type="button" class="btn" id="mPrev" aria-label="Previous month" style="width:40px;padding:0">‹</button>
+      <div style="min-width:170px;text-align:center;font-size:18px;font-weight:600" id="mName">–</div>
+      <button type="button" class="btn" id="mNext" aria-label="Next month" style="width:40px;padding:0">›</button>
+    </div>
+  </div>
+  <div id="pfConnect" class="card" style="display:none">
+    <h2>Connect your Kalshi account</h2>
+    <p class="dim" style="line-height:1.5">Put your key file in <span class="mono">~/.kalshi/</span>, add these two lines to the bot's <span class="mono">.env</span> file, then restart the bot (<span class="mono">systemctl --user restart s33k3r</span>):</p>
+    <pre class="mono small" style="padding:10px;border-radius:10px;background:var(--glass2);overflow-x:auto">KALSHI_KEY_ID=your-key-id
+KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
+    <div class="down small" id="pfErr"></div>
+  </div>
+  <div class="sumgrid" id="pfSum">
+    <div class="card"><span class="lbl">Account value</span><b id="pfTotal">–</b><span class="note" id="pfCash"></span></div>
+    <div class="card"><span class="lbl">Profit this month</span><b id="pfMonth">–</b><span class="note">after fees</span></div>
+    <div class="card"><span class="lbl">Winning days</span><b id="pfWinDays">–</b><span class="note">days you traded</span></div>
+    <div class="card"><span class="lbl">Best day</span><b class="up" id="pfBest">–</b><span class="note" id="pfBestD"></span></div>
+    <div class="card"><span class="lbl">Worst day</span><b class="down" id="pfWorst">–</b><span class="note" id="pfWorstD"></span></div>
+    <div class="card"><span class="lbl">Rounds traded</span><b id="pfTrades">–</b><span class="note" id="pfFees"></span></div>
+  </div>
+  <div class="row" style="align-items:flex-start">
+    <div class="card main-col" style="padding:16px">
+      <div class="tbl"><div class="cal" id="cal"></div></div>
+      <div class="legend" style="padding:0 4px">
+        <span><i style="width:12px;height:12px;border-radius:4px;background:rgba(123,216,168,.35)"></i>Profit day, brighter is bigger</span>
+        <span><i style="width:12px;height:12px;border-radius:4px;background:rgba(242,155,133,.35)"></i>Loss day</span>
+        <span><i style="width:12px;height:12px;border-radius:4px;box-shadow:inset 0 0 0 2px var(--accent)"></i>Today</span>
+      </div>
+    </div>
+    <div class="card side-col" id="dayCard">
+      <div class="lbl" id="dayTitle">Pick a day</div>
+      <div class="mono" style="font-size:30px;font-weight:600" id="dayPnl">–</div>
+      <div class="dim small" id="daySub"></div>
+      <div id="dayList" style="margin-top:8px"></div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="card main-col">
+      <div class="title-row"><h2>Running total</h2><span class="lbl">profit added up day by day this month</span></div>
+      <svg viewBox="0 0 1000 140" width="100%" height="140" preserveAspectRatio="none" role="img" aria-label="Running profit this month" id="runSvg"></svg>
+    </div>
+    <div class="card side-col">
+      <h2 style="margin-bottom:8px">Open positions</h2>
+      <div id="posList" class="small"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ STRATEGIES -->
+<section class="page" data-page="strategies" aria-label="Strategies">
+  <div>
+    <h1 style="font-size:28px">Strategies</h1>
+    <p class="dim" style="margin:6px 0 0;line-height:1.5;max-width:75ch">Each switched-on strategy makes calls on the same live data, and the bot keeps score of each one. Backtest numbers come from your last report card. You place the trades on Kalshi yourself.</p>
+  </div>
+  <h2>Switched on</h2>
+  <div class="row" id="stOn"></div>
+  <h2>Switched off</h2>
+  <div class="card" id="stOff" style="padding:6px 22px"></div>
+  <div class="card">
+    <div class="title-row"><h2>Why no trade?</h2><span class="lbl">each strategy's latest decisions and the rule that stopped it</span><span class="grow"></span><span class="lbl" id="blockTop"></span></div>
+    <div class="tbl"><table style="min-width:720px">
+      <thead><tr><th style="width:12%">Time</th><th style="width:20%">Strategy</th><th style="width:14%">Decision</th><th>Reason</th></tr></thead>
+      <tbody id="scanRows"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<!-- ============================================================ BACKTESTS -->
+<section class="page" data-page="backtests" aria-label="Backtests">
+  <div>
+    <h1 style="font-size:28px">Backtests</h1>
+    <p class="dim" style="margin:6px 0 0;line-height:1.5" id="btHead">Loading your report card…</p>
+  </div>
+  <div class="card"><h2 style="margin-bottom:8px">The verdict</h2><div id="btVerdict" class="dim" style="line-height:1.6"></div></div>
+  <div class="row">
+    <div class="card main-col">
+      <div class="title-row"><h2>Every strategy on the same rounds</h2><span class="lbl">per contract, after fees, first call per round</span></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Strategy</th><th class="num">Calls</th><th class="num">Right</th><th class="num">Result</th><th class="num">95% range</th><th>Verdict</th></tr></thead>
+        <tbody id="btStrats"></tbody>
+      </table></div>
+    </div>
+    <div class="card side-col">
+      <div class="title-row"><h2>Who's more accurate</h2><span class="lbl">lower is better</span></div>
+      <div class="tbl"><table>
+        <thead><tr><th>Time left</th><th class="num">s33k3r</th><th class="num">Kalshi</th></tr></thead>
+        <tbody id="btAcc"></tbody>
+      </table></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="title-row"><h2>Blend model</h2><span class="lbl" id="blHead"></span></div>
+    <div id="blBody" class="dim" style="line-height:1.6"></div>
+  </div>
+  <div class="note">Update these with <span class="mono">python -m s33k3r.report</span> and <span class="mono">python -m s33k3r.blend --strategy early_blend</span>, then reload this page.</div>
+</section>
+</main>
+
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

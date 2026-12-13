@@ -201,10 +201,10 @@ class Store:
     def results_since(self, since_ts: float) -> list[dict]:
         """Settled windows (recorded live or downloaded) for chart markers."""
         rows = [dict(r) for r in self.db.execute(
-            "SELECT close_ts, result FROM windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
+            "SELECT open_ts, close_ts, strike, result FROM windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
         try:
             rows += [dict(r) for r in self.db.execute(
-                "SELECT close_ts, result FROM hist_windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
+                "SELECT open_ts, close_ts, strike, result FROM hist_windows WHERE result IN ('yes','no') AND close_ts >= ?", [since_ts])]
         except Exception:  # noqa: BLE001  (no history downloaded yet)
             pass
         return sorted({r["close_ts"]: r for r in rows}.values(), key=lambda r: r["close_ts"])

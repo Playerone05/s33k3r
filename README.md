@@ -200,6 +200,23 @@ python -m s33k3r.blend --coin eth --strategy early_blend
 
 The last line prints how Early blend's rules did on ETH's unseen rounds.
 
+## The dashboard
+
+http://localhost:8000 has four pages (top menu):
+
+- **Live**: this round's target price, where the price is now and how big the lead is compared with a normal
+  move, a countdown ring, the bot's call in plain words, Kalshi's odds next to the bot's, a chart with
+  15m / 1H / 4H views (each round's target as a dashed line, how each round ended, and whether the bot's call
+  was right), what the bot sees (trend on 1/3/5/15-minute candles, RSI, MACD, VWAP, order book), every
+  switched-on strategy's current call, and how the bot's calls did today.
+- **Portfolio**: a month calendar of your real Kalshi results (read-only, needs your key in `.env`), with
+  each day's profit or loss, week totals, the rounds on a day you pick, a running total and open positions.
+- **Strategies**: switch strategies on and off, see each one's live call record and backtest verdict, and
+  the "why no trade" log.
+- **Backtests**: your latest report card and blend test.
+
+The old one-page dashboard is still at http://localhost:8000/classic.
+
 ## Settlement index (needs your key)
 
 Kalshi settles on the CF Benchmarks index (BRTI for Bitcoin), averaged over the last minute, and lets API

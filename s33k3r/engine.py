@@ -27,6 +27,7 @@ class Engine:
         self.index: deque[tuple[float, float]] = deque(maxlen=5000)    # (ts, value) CF Benchmarks settlement index
         self.index_status = "off"
         self.index_saved = False
+        self._settle_cache: dict = {}
         self.sources: dict[str, float] = {}
         self.price_ts = 0.0
         self.kalshi_ts = 0.0
@@ -446,9 +447,41 @@ class Engine:
             "strategies": [{"id": st["id"], "name": st["name"], "active": st["active"],
                             **{k: v for k, v in (self.strat_state.get(st["id"]) or {}).items()}}
                            for st in self.strategies] if m else [],
+            "trends": self._trends(),
+            "macd_hist": self._macd_hist(),
             "blend": {"trained": self.blend_model.get("trained"), "windows": self.blend_model.get("windows"),
                       "passed": bool(self.blend_model.get("gate", {}).get("passed"))} if self.blend_model else None,
         }
+
+    def _trends(self) -> dict:
+        """Trend (EMA 9 vs 21) on 1, 3, 5 and 15-minute candles, finished bars only."""
+        ones = [c["c"] for c in (self.tf_candles.get(60) or [])[:-1]]
+        threes = ones[len(ones) % 3 + 2::3] if ones else []          # every 3rd close, ending on the latest
+        return {"1m": indicators.trend_of(ones), "3m": indicators.trend_of(threes),
+                "5m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(300) or [])[:-1]]),
+                "15m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(900) or [])[:-1]])}
+
+    def _macd_hist(self) -> float | None:
+        closes = [c["c"] for c in (self.tf_candles.get(60) or [])]
+        if len(closes) < 35:
+            return None
+        return indicators.macd_series(closes)[2][-1]
+
+    async def settlements(self, start: float, end: float) -> dict:
+        """Your settled Kalshi results between two times (read-only), for the portfolio calendar."""
+        if not self.auth:
+            return {"connected": False, "rows": []}
+        key = (int(start), int(end))
+        hit = self._settle_cache.get(key)
+        if hit and time.time() - hit[0] < 60:
+            return hit[1]
+        from .portfolio import Portfolio, settlement_rows
+        pf = Portfolio(self.auth, self.feeds.http)
+        raw = await pf._all("/portfolio/settlements", "settlements",
+                            {"min_ts": int(start), "max_ts": int(end)}, max_pages=25)
+        out = {"connected": True, "rows": settlement_rows(raw)}
+        self._settle_cache[key] = (time.time(), out)
+        return out
 
     def chart(self, tf: int = 60) -> dict:
         tf = tf if tf in TIMEFRAMES else 60
