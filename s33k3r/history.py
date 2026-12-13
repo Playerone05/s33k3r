@@ -172,11 +172,12 @@ def _close_of(obj, name):
 
 def fix_price_scale(db) -> int:
     """Repair rounds saved by the bug that divided dollar prices by 100 again (0.56 → 0.0056).
-    A real round never has every price at 1¢ or below, so those rounds get multiplied back by 100."""
+    A real round never has every price at 1¢ or below (a broken $1.00 became exactly 1¢), so those rounds
+    get multiplied back by 100."""
     bad = [r[0] for r in db.execute(
         "SELECT ticker FROM hist_quotes GROUP BY ticker HAVING "
-        "MAX(COALESCE(yes_bid,0)) <= 0.00995 AND MAX(COALESCE(yes_ask,0)) <= 0.00995 AND "
-        "MAX(COALESCE(last,0)) <= 0.00995 AND MAX(COALESCE(yes_bid,0) + COALESCE(yes_ask,0) + COALESCE(last,0)) > 0")]
+        "MAX(COALESCE(yes_bid,0)) <= 0.0100001 AND MAX(COALESCE(yes_ask,0)) <= 0.0100001 AND "
+        "MAX(COALESCE(last,0)) <= 0.0100001 AND MAX(COALESCE(yes_bid,0) + COALESCE(yes_ask,0) + COALESCE(last,0)) > 0")]
     for i in range(0, len(bad), 500):
         chunk = bad[i:i + 500]
         db.execute(f"UPDATE hist_quotes SET yes_bid=yes_bid*100, yes_ask=yes_ask*100, last=last*100 "
