@@ -110,3 +110,11 @@ def test_end_to_end_on_downloaded_history(tmp_path):
     assert sc["id"] == "early_blend" and set(sc["by_checkpoint"]) <= {"840"}     # only early-round calls
     assert (tmp_path / "blend.json").exists() and (tmp_path / "blend_report.json").exists()
     blend.print_report(rep)
+
+
+def test_by_period_splits_calls_in_time():
+    ts = [{"close_ts": 1000 + i * 900, "pnl": 0.02 if i < 150 else -0.05, "edge": 0.06} for i in range(200)]
+    per = blend.by_period(ts)
+    assert [q["n"] for q in per] == [50, 50, 50, 50]
+    assert [q["avg_pnl"] > 0 for q in per] == [True, True, True, False]
+    assert blend.by_period(ts[:60]) == []                                   # too few calls to split

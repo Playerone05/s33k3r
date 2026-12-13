@@ -194,7 +194,7 @@ def simulate(oos: list[dict], rules: dict, key: str = "q") -> list[dict]:
             continue
         price, e = (ya, e_yes) if sig == "YES" else (no_ask, e_no)
         won = r["outcome"] if sig == "YES" else 1 - r["outcome"]
-        trades.append({"ticker": r["ticker"], "left": r["left"], "side": sig, "edge": e, "price": price,
+        trades.append({"ticker": r["ticker"], "close_ts": r["close_ts"], "left": r["left"], "side": sig, "edge": e, "price": price,
                        "pnl": won - price - taker_fee_per_contract(price, n, fr)})
         taken.add(r["ticker"])
     return trades
@@ -328,6 +328,18 @@ def print_report(rep: dict) -> None:
     print()
 
 
+def by_period(ts: list[dict], parts: int = 4) -> list[dict]:
+    """Split the calls into equal stretches of time: a real edge should show up in most of them, not one."""
+    ts = sorted(ts, key=lambda t: t["close_ts"])
+    if len(ts) < parts * 20:
+        return []
+    out = []
+    for k in range(parts):
+        chunk = ts[k * len(ts) // parts:(k + 1) * len(ts) // parts]
+        out.append({"from": chunk[0]["close_ts"], "to": chunk[-1]["close_ts"], **block(chunk)})
+    return out
+
+
 def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> dict:
     db = connect(db_path)
     rows = feature_rows(db)
@@ -341,7 +353,8 @@ def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy
             ts = simulate(oos, st["rules"])
             rep["strategy_check"] = {"id": st["id"], "name": st["name"], **block(ts),
                                      "by_checkpoint": {str(l): block([t for t in ts if t["left"] == l])
-                                                       for l in sorted({t["left"] for t in ts}, reverse=True)}}
+                                                       for l in sorted({t["left"] for t in ts}, reverse=True)},
+                                     "by_period": by_period(ts)}
     rep["generated"] = time.time()
     rep["features"] = FEATURES
     final = {"trained": time.time(), "features": FEATURES, "windows": len({r["ticker"] for r in rows}),
@@ -370,7 +383,16 @@ def main() -> None:
         rng = (f"{sc['ci_low'] * 100:+.1f}¢ … {sc['ci_high'] * 100:+.1f}¢" if sc.get("ci_low") is not None else "–")
         print(f"3) {sc['name']} on the same unseen rounds: {sc['n']} calls, "
               f"{(sc['avg_pnl'] or 0) * 100:+.1f}¢ per contract after fees (95% range {rng})"
-              + ("  ← above zero" if sc.get("ci_low") is not None and sc["ci_low"] > 0 else "") + "\n")
+              + ("  ← above zero" if sc.get("ci_low") is not None and sc["ci_low"] > 0 else ""))
+        per = sc.get("by_period") or []
+        if per:
+            print("   Each quarter of the history (a real edge should be positive in most of them):")
+            for q in per:
+                d = lambda ts: time.strftime("%b %d %Y", time.localtime(ts))
+                print(f"     {d(q['from'])} – {d(q['to'])}: {q['n']} calls, {(q['avg_pnl'] or 0) * 100:+.1f}¢ per contract")
+            good = sum(1 for q in per if (q["avg_pnl"] or 0) > 0)
+            print(f"   Positive in {good} of {len(per)} quarters.")
+        print()
     elif a.strategy:
         print(f"(No strategy called '{a.strategy}' for {a.coin}.)\n")
     print("Saved data/blend.json (live model) and data/blend_report.json. See http://localhost:8000/report\n")
