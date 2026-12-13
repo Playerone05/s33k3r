@@ -23,7 +23,8 @@ import httpx
 from . import config, prices
 from .feeds import _num, market_view, parse_ts
 
-CHECKPOINTS = (840, 600, 300, 120, 60)  # seconds left in the window
+CHECKPOINTS = (840, 600, 300, 120, 60)  # seconds left in the window (what the report card grades)
+MINUTES = tuple(range(840, 59, -60))     # Kalshi prices saved for every minute (for minute-by-minute tests)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS hist_windows (
@@ -168,7 +169,7 @@ def quote_rows(w: dict, candles) -> list[tuple]:
         if end is not None:
             by_end[int(end)] = k
     rows = []
-    for left in CHECKPOINTS:
+    for left in MINUTES:
         k = by_end.get(int(w["close_ts"] - left))
         if not k:
             continue

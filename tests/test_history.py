@@ -115,6 +115,8 @@ def test_download_and_report(tmp_path, monkeypatch):
     assert res2 == res
 
     db = history.connect(db_path)
+    per = db.execute("SELECT COUNT(*) FROM hist_quotes WHERE ticker=(SELECT MAX(ticker) FROM hist_quotes)").fetchone()[0]
+    assert per == 14                                                # every minute, 14 to 1 min left
     rows = report.build_rows(db)
     rep = report.summarize(rows)
     assert rep["windows"] > 250
