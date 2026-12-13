@@ -149,3 +149,23 @@ def test_batch_refused_falls_back_to_one_by_one(tmp_path):
     db_path = tmp_path / "nb.db"
     res = asyncio.run(history.run(days=1, transport=httpx.MockTransport(no_batch), db_path=db_path, now=NOW))
     assert res["windows"] >= 95 and res["quoted"] == res["windows"]
+
+
+def test_price_scale_dollars_vs_cents():
+    assert history._close_of({"close_dollars": "0.5600"}, "close") == 0.56
+    assert history._close_of({"close": 56}, "close") == 0.56                  # cents
+    assert history._close_of({"close": 0.56}, "close") == 0.56                # archive: already dollars
+    assert history._close_of({"close": "0.56"}, "close") == 0.56
+    assert history._close_of({"close": 1}, "close") == 0.01
+
+
+def test_repair_rounds_saved_too_small(tmp_path):
+    db = history.connect(tmp_path / "r.db")
+    db.executemany("INSERT INTO hist_quotes VALUES (?,?,?,?,?,?)", [
+        ("BAD", 300, 0.0055, 0.0057, 0.0056, 5), ("BAD", 120, 0.0080, 0.0082, None, 5),
+        ("OK", 300, 0.55, 0.57, 0.56, 5), ("LATE", 60, 0.0, 0.01, 0.01, 5), ("LATE", 300, 0.40, 0.42, None, 1)])
+    assert history.fix_price_scale(db) == 1
+    got = {(r[0], r[1]): (round(r[2], 4), round(r[3], 4)) for r in db.execute("SELECT * FROM hist_quotes")}
+    assert got[("BAD", 300)] == (0.55, 0.57) and got[("OK", 300)] == (0.55, 0.57)
+    assert got[("LATE", 60)] == (0.0, 0.01)                                     # a real 1¢ quote is left alone
+    assert history.fix_price_scale(db) == 0                                     # running again changes nothing

@@ -51,6 +51,9 @@ def connect(path=None) -> sqlite3.Connection:
     db.execute("PRAGMA journal_mode=WAL")  # safe to run while the live bot is writing
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
+    n = fix_price_scale(db)
+    if n:
+        print(f"Repaired Kalshi prices in {n:,} rounds (they were saved 100× too small).")
     return db
 
 
@@ -152,13 +155,34 @@ BATCH_TICKERS = 50          # Kalshi allows 100 tickers / 10,000 candles per bat
 
 
 def _close_of(obj, name):
+    """A price in dollars. Kalshi sends `<name>_dollars` ("0.5600"), or `<name>` in cents (56) on older
+    data, but its archive also sends `<name>` already in dollars (0.56): tell them apart by the value."""
     if not isinstance(obj, dict):
         return None
     v = _num(obj.get(f"{name}_dollars"))
-    if v is None and obj.get(name) is not None:
-        v = _num(obj.get(name))
-        v = v / 100 if v is not None else None
-    return v
+    if v is not None:
+        return v
+    raw = obj.get(name)
+    v = _num(raw)
+    if v is None:
+        return None
+    looks_dollars = (isinstance(raw, str) and "." in raw) or (isinstance(raw, float) and v < 1 and v != int(v))
+    return v if looks_dollars else v / 100
+
+
+def fix_price_scale(db) -> int:
+    """Repair rounds saved by the bug that divided dollar prices by 100 again (0.56 → 0.0056).
+    A real round never has every price at 1¢ or below, so those rounds get multiplied back by 100."""
+    bad = [r[0] for r in db.execute(
+        "SELECT ticker FROM hist_quotes GROUP BY ticker HAVING "
+        "MAX(COALESCE(yes_bid,0)) <= 0.00995 AND MAX(COALESCE(yes_ask,0)) <= 0.00995 AND "
+        "MAX(COALESCE(last,0)) <= 0.00995 AND MAX(COALESCE(yes_bid,0) + COALESCE(yes_ask,0) + COALESCE(last,0)) > 0")]
+    for i in range(0, len(bad), 500):
+        chunk = bad[i:i + 500]
+        db.execute(f"UPDATE hist_quotes SET yes_bid=yes_bid*100, yes_ask=yes_ask*100, last=last*100 "
+                   f"WHERE ticker IN ({','.join('?' * len(chunk))})", chunk)
+    db.commit()
+    return len(bad)
 
 
 def quote_rows(w: dict, candles) -> list[tuple]:

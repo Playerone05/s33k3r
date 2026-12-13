@@ -211,6 +211,9 @@ def verdict(rep: dict) -> list[str]:
     cps = [c for c in rep["checkpoints"] if c["n_quoted"] >= 50]
     if not cps:
         return ["Not enough windows with Kalshi prices yet. Download more history (--days 30 or more)."]
+    if any(c["kalshi"] is not None and c["kalshi"] > 0.30 for c in cps):
+        v.append("WARNING: Kalshi's prices score worse than a coin flip. That's almost surely bad price data, "
+                 "not a real result: don't trust this report. Tell Claude.")
     beats = [c for c in cps if c["ours_h2h"] is not None and c["ours_h2h"] < c["kalshi"]]
     v.append(f"Accuracy: ours beats Kalshi's price at {len(beats)} of {len(cps)} checkpoints."
              + ("" if beats else " Kalshi's crowd is more accurate than our math right now."))
