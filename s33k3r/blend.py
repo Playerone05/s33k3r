@@ -195,7 +195,7 @@ def simulate(oos: list[dict], rules: dict, key: str = "q") -> list[dict]:
         price, e = (ya, e_yes) if sig == "YES" else (no_ask, e_no)
         won = r["outcome"] if sig == "YES" else 1 - r["outcome"]
         trades.append({"ticker": r["ticker"], "close_ts": r["close_ts"], "left": r["left"], "side": sig, "edge": e, "price": price,
-                       "pnl": won - price - taker_fee_per_contract(price, n, fr)})
+                       "grade": rules_mod.grade(e), "pnl": won - price - taker_fee_per_contract(price, n, fr)})
         taken.add(r["ticker"])
     return trades
 
@@ -230,7 +230,8 @@ def evaluate(oos: list[dict], rules: dict) -> dict:
     rep["trades"] = {"all": block(trades),
                      "by_checkpoint": {str(l): block([t for t in trades if t["left"] == l]) for l in CHECKPOINTS},
                      "by_side": {s: block([t for t in trades if t["side"] == s]) for s in ("YES", "NO")},
-                     "by_edge": {lab: block([t for t in trades if lo <= t["edge"] < hi]) for lo, hi, lab in EDGE_BUCKETS}}
+                     "by_edge": {lab: block([t for t in trades if lo <= t["edge"] < hi]) for lo, hi, lab in EDGE_BUCKETS},
+                     "by_grade": {g: block([t for t in trades if t.get("grade") == g]) for g in ("A", "B", "C")}}
     # Same rules but trading on our old math, on the same unseen windows, for comparison
     rep["trades_math"] = block(simulate(oos, rules, key="p"))
     beats = sum(1 for c in rep["checkpoints"] if c["blend"] < c["kalshi"])
@@ -322,6 +323,11 @@ def print_report(rep: dict) -> None:
     for k, b in list(t["by_side"].items()) + list(t["by_edge"].items()):
         if b["n"]:
             line(k, b)
+    print("   — by grade (does conviction separate once the model is calibrated?) —")
+    for g in ("A", "B", "C"):
+        b = (t.get("by_grade") or {}).get(g) or {}
+        if b.get("n"):
+            line(f"grade {g}", b)
     print("\nVerdict")
     for s in rep["verdict"]:
         print("   • " + s)
@@ -354,7 +360,8 @@ def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy
             rep["strategy_check"] = {"id": st["id"], "name": st["name"], **block(ts),
                                      "by_checkpoint": {str(l): block([t for t in ts if t["left"] == l])
                                                        for l in sorted({t["left"] for t in ts}, reverse=True)},
-                                     "by_period": by_period(ts)}
+                                     "by_period": by_period(ts),
+                                     "by_grade": {g: block([t for t in ts if t.get("grade") == g]) for g in ("A", "B", "C")}}
     rep["generated"] = time.time()
     rep["features"] = FEATURES
     final = {"trained": time.time(), "features": FEATURES, "windows": len({r["ticker"] for r in rows}),
@@ -392,6 +399,15 @@ def main() -> None:
                 print(f"     {d(q['from'])} – {d(q['to'])}: {q['n']} calls, {(q['avg_pnl'] or 0) * 100:+.1f}¢ per contract")
             good = sum(1 for q in per if (q["avg_pnl"] or 0) > 0)
             print(f"   Positive in {good} of {len(per)} quarters.")
+        bg = sc.get("by_grade") or {}
+        if any((bg.get(g) or {}).get("n") for g in ("A", "B", "C")):
+            print("   By grade:")
+            for g in ("A", "B", "C"):
+                b = bg.get(g) or {}
+                if b.get("n"):
+                    rg = (f"{b['ci_low'] * 100:+.1f}…{b['ci_high'] * 100:+.1f}¢" if b.get("ci_low") is not None else "–")
+                    print(f"     grade {g}: {b['n']} calls, {(b['avg_pnl'] or 0) * 100:+.1f}¢ (range {rg})"
+                          + ("  ← above zero" if b.get("ci_low") is not None and b["ci_low"] > 0 else ""))
         print()
     elif a.strategy:
         print(f"(No strategy called '{a.strategy}' for {a.coin}.)\n")

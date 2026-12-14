@@ -108,7 +108,8 @@ PRESETS = {
     },
 }
 DEFAULT_ACTIVE = {"math": True, "strong_momentum": True, "early_blend": True}       # everything else starts switched off
-RETIRED = {"leader", "late_favorite", "fade", "streak", "joovier", "icc"}           # tested, all lose; kept in code, off the roster
+RETIRED = {"leader", "late_favorite", "fade", "streak", "joovier", "icc",            # tested, all lose; kept in code, off the roster
+           "sr_break", "sr_bounce", "breakout", "mean_reversion"}                   # candle ideas from the Trenches study — all lost on BTC too
 
 
 def _path():
