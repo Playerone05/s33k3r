@@ -99,8 +99,11 @@ function renderLive(){
   else { title = (watch ? "Watch only: " : "") + (sig === "YES" ? "UP looks good" : "DOWN looks good"); dot = watch ? "warn" : sig === "YES" ? "ok" : "bad";
          why = `${s.name}: ` + ((s.notes || []).filter(n => !n.startsWith("not proven"))[0] || `edge ${sc(sig === "YES" ? s.edge_yes : s.edge_no)} after fees.`) +
                (watch ? " Not proven yet, don't trade on it." : ""); }
-  setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "12px";
+  setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
+  const cg = $("callGrade");
+  if ((sig === "YES" || sig === "NO") && s && s.grade){ cg.hidden = false; cg.textContent = s.grade; cg.className = "grade " + s.grade.toLowerCase(); }
+  else { cg.hidden = true; }
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
   setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
@@ -136,7 +139,9 @@ function renderLive(){
     const firing = x.signal === "YES" || x.signal === "NO";
     const note = (x.notes || []).filter(n => !n.startsWith("not proven"))[0]
       || (firing ? `edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` + (w ? ", watch only" : "") : reasonFor(x, {}).replace(x.name + ": ", ""));
-    return `<div class="schip${x.active ? "" : " off"}"><div class="top"><b style="font-size:13px">${esc(x.name)}</b><span class="tag ${tag[0]}">${tag[1]}</span></div>
+    const gr = firing && x.grade ? `<span class="grade sm ${x.grade.toLowerCase()}">${x.grade}</span>` : "";
+    return `<div class="schip${x.active ? "" : " off"}"><div class="top"><b style="font-size:13px">${esc(x.name)}</b>
+      <span style="display:flex;align-items:center;gap:7px">${gr}<span class="tag ${tag[0]}">${tag[1]}</span></span></div>
       <div class="dim small" style="margin-top:5px;line-height:1.4">${esc(note)}</div></div>`;
   }).join("") || '<div class="empty">Nothing is switched on, so the bot makes no calls.</div>';
   setText("sOff", offNames.length ? "Switched off: " + offNames.join(", ") : "");
@@ -158,7 +163,7 @@ function tickClock(){
   setText("ringTime", Math.floor(left / 60) + ":" + String(Math.floor(left % 60)).padStart(2, "0"));
   const C = 2 * Math.PI * 62;
   $("ringArc").setAttribute("stroke-dasharray", (C * left / span).toFixed(1) + " " + C.toFixed(1));
-  $("ringArc").setAttribute("stroke", left < 60 ? "#E6C27A" : "#7CD3CF");
+  $("ringArc").setAttribute("stroke", left < 60 ? "#F6C560" : "#9B87FF");
   $("ringSvg").setAttribute("aria-label", `${Math.floor(left / 60)} minutes ${Math.floor(left % 60)} seconds left in this round`);
 }
 
@@ -170,6 +175,11 @@ async function pollCalls(){
   setText("cdRight", d.calls ? `${d.right} of ${d.calls}` : "–");
   setText("cdPrice", d.avg_price == null ? "–" : cents(d.avg_price));
   setText("cdAll", calls.calls ? `${calls.right} of ${calls.calls}, ${sc(calls.per_contract)} each` : "–");
+  const bg = calls.by_grade || {};
+  $("cdGrades").innerHTML = ["A", "B", "C"].map(g => {
+    const b = bg[g] || {}; if (!b.calls) return "";
+    return `<span><span class="grade sm ${g.toLowerCase()}" style="width:22px;height:22px;font-size:12px">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
+  }).join("") || '<span class="dim3 small">No settled calls yet today.</span>';
 }
 
 // ---------------------------------------------------------------- chart
@@ -177,14 +187,14 @@ let chart = null, candleS = null, targetS = null, tf = "15m", lastRound = null;
 function makeChart(){
   chart = LightweightCharts.createChart($("chart"), {
     autoSize: true,
-    layout: {background: {color: "transparent"}, textColor: "#8B9AAF", fontSize: 11, fontFamily: "Geist, system-ui, sans-serif"},
-    grid: {vertLines: {color: "rgba(180,205,240,.05)"}, horzLines: {color: "rgba(180,205,240,.07)"}},
-    rightPriceScale: {borderColor: "rgba(180,205,240,.12)"},
-    timeScale: {borderColor: "rgba(180,205,240,.12)", timeVisible: true, secondsVisible: false, rightOffset: 1},
-    crosshair: {mode: 0, vertLine: {color: "rgba(180,205,240,.3)", labelBackgroundColor: "#1B2636"}, horzLine: {color: "rgba(180,205,240,.3)", labelBackgroundColor: "#1B2636"}},
+    layout: {background: {color: "transparent"}, textColor: "#9E9BC4", fontSize: 11, fontFamily: "JetBrains Mono, ui-monospace, monospace"},
+    grid: {vertLines: {color: "rgba(165,150,255,.05)"}, horzLines: {color: "rgba(165,150,255,.06)"}},
+    rightPriceScale: {borderColor: "rgba(165,150,255,.12)"},
+    timeScale: {borderColor: "rgba(165,150,255,.12)", timeVisible: true, secondsVisible: false, rightOffset: 1},
+    crosshair: {mode: 0, vertLine: {color: "rgba(165,150,255,.35)", labelBackgroundColor: "#211C3B"}, horzLine: {color: "rgba(165,150,255,.35)", labelBackgroundColor: "#211C3B"}},
   });
-  candleS = chart.addCandlestickSeries({upColor: "#7BD8A8", downColor: "#F29B85", borderVisible: false, wickUpColor: "#7BD8A8", wickDownColor: "#F29B85"});
-  targetS = chart.addLineSeries({color: "#7CD3CF", lineWidth: 2, lineStyle: 2, lineType: 1, priceLineVisible: false, lastValueVisible: true,
+  candleS = chart.addCandlestickSeries({upColor: "#42E29B", downColor: "#FB7185", borderVisible: false, wickUpColor: "#42E29B", wickDownColor: "#FB7185"});
+  targetS = chart.addLineSeries({color: "#9B87FF", lineWidth: 2, lineStyle: 2, lineType: 1, priceLineVisible: false, lastValueVisible: true,
     title: "Target", crosshairMarkerVisible: false});
 }
 document.querySelectorAll("[data-tf]").forEach(b => b.addEventListener("click", () => {
@@ -225,12 +235,12 @@ async function pollChart(){
     if (!barSet.has(t2)) continue;
     const cs = callsBy[r.close] || [], up = r.result === "yes";
     const right = cs.length ? (cs.some(c => (c.side === "YES") === up) ? " ✓" : " ✗") : "";
-    marks.push({time: t2 + TZ, position: up ? "aboveBar" : "belowBar", color: up ? "#7BD8A8" : "#F29B85",
+    marks.push({time: t2 + TZ, position: up ? "aboveBar" : "belowBar", color: up ? "#42E29B" : "#FB7185",
                 shape: up ? "arrowUp" : "arrowDown", text: tf === "4H" ? right.trim() : (up ? "Up" : "Down") + right});
   }
   for (const c of (d.calls || []).filter(c2 => c2.close_ts === close)){
     const t2 = Math.floor(c.opened_ts / per) * per;
-    if (barSet.has(t2)) marks.push({time: t2 + TZ, position: c.side === "YES" ? "belowBar" : "aboveBar", color: "#E6C27A", shape: "circle", text: "call " + (c.side === "YES" ? "UP" : "DOWN")});
+    if (barSet.has(t2)) marks.push({time: t2 + TZ, position: c.side === "YES" ? "belowBar" : "aboveBar", color: "#F6C560", shape: "circle", text: "call " + (c.side === "YES" ? "UP" : "DOWN")});
   }
   marks.sort((a, b2) => a.time - b2.time);
   candleS.setMarkers(marks);
@@ -293,7 +303,7 @@ function renderMonth(a, b){
       const label = d.toLocaleDateString([], {month: "long", day: "numeric"}) + (has ? `, ${money(pnl)}` : ", no trades");
       html += `<button type="button" class="day${future ? " future" : ""}${k === todayK ? " today" : ""}${k === selDay ? " sel" : ""}" style="${bg}"
         data-day="${k}" ${future ? "disabled" : ""} aria-label="${esc(label)}"><span class="n">${d.getDate()}</span>
-        ${future ? "" : `<span class="p ${has ? (pnl >= 0 ? "up" : "down") : "dim3"}" style="${has ? "" : "font:12px Geist,sans-serif"}">${has ? money(pnl) : "No trades"}</span>
+        ${future ? "" : `<span class="p ${has ? (pnl >= 0 ? "up" : "down") : "dim3"}" style="${has ? "" : "font:12px var(--sans)"}">${has ? money(pnl) : "No trades"}</span>
         <span class="small dim3">${has ? rs.length + (rs.length === 1 ? " round" : " rounds") : ""}</span>`}</button>`;
     }
     html += `<div class="week"><span class="mono ${wn ? cls(ws) : "dim3"}" style="font-weight:600">${wn ? money(ws) : "–"}</span><span class="small dim3">${wn ? wn + " rounds" : ""}</span></div></div>`;
@@ -335,8 +345,8 @@ function renderMonth(a, b){
     const lo = Math.min(0, ...pts), hi = Math.max(0.01, ...pts), X = i => i / (days - 1) * 1000, Y = v => 130 - (v - lo) / (hi - lo || 1) * 120;
     const line = pts.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join(" ");
     $("runSvg").innerHTML = `<line x1="0" x2="1000" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(180,205,240,.18)" stroke-dasharray="3 5"/>
-      <path d="${line} L${X(pts.length - 1)} ${Y(lo)} L0 ${Y(lo)} Z" fill="rgba(124,211,207,.10)"/>
-      <path d="${line}" fill="none" stroke="#7CD3CF" stroke-width="2.2" style="filter:drop-shadow(0 0 5px rgba(124,211,207,.55))"/>`;
+      <path d="${line} L${X(pts.length - 1)} ${Y(lo)} L0 ${Y(lo)} Z" fill="rgba(155,135,255,.12)"/>
+      <path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.2" style="filter:drop-shadow(0 0 6px rgba(155,135,255,.6))"/>`;
     $("runSvg").setAttribute("aria-label", "Running profit this month, now " + money(run));
   } else $("runSvg").innerHTML = "";
 }
@@ -377,16 +387,20 @@ async function loadStrategies(){
   await loadReports();
   try { calls = await get("/api/calls"); } catch (e) {}
   const rec = Object.fromEntries(((calls && calls.strategies) || []).map(x => [x.id, x]));
+  const live = Object.fromEntries(((S && S.strategies) || []).map(x => [x.id, x]));
   const on = st.strategies.filter(s => s.active), off = st.strategies.filter(s => !s.active);
   $("stOn").innerHTML = on.map(s => {
-    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b);
+    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = live[s.id] || {};
+    const firing = L.signal === "YES" || L.signal === "NO";
+    const now = firing ? `<span class="tag ${L.signal === "YES" ? "yes" : "no"}">${L.signal === "YES" ? "UP now" : "DOWN now"}</span>` : "";
+    const gr = firing && L.grade ? `<span class="grade sm ${L.grade.toLowerCase()}">${L.grade}</span>` : "";
     return `<div class="card scard" style="flex:1 1 440px;min-width:0">
-      <div class="head"><div style="flex:1;min-width:0"><div style="font-size:18px;font-weight:600">${esc(s.name)}</div><div class="dim" style="margin-top:3px">${esc(s.desc || "")}</div></div>
+      <div class="head"><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">${esc(s.name)}</span>${gr}${now}</div><div class="dim" style="margin-top:3px">${esc(s.desc || "")}</div></div>
       <button type="button" class="btn on" data-flip="${esc(s.id)}" aria-pressed="true">On</button></div>
       <div class="mini">
         <div><span class="small dim">Live calls right</span><b>${r.calls ? `${r.right} of ${r.calls}` : "none yet"}</b></div>
         <div><span class="small dim">Live, each call</span><b class="${cls(r.per_contract)}">${r.calls ? sc(r.per_contract) : "–"}</b></div>
-        <div><span class="small dim">Backtest</span><b class="${v[1]}" style="font-family:Geist,sans-serif">${v[0]}</b></div>
+        <div><span class="small dim">Backtest</span><b class="${v[1]}" style="font-family:var(--sans)">${v[0]}</b></div>
       </div>
       <div class="small dim">${b && b.n ? `Backtest (${b.src}): ${b.n.toLocaleString()} calls, ${sc(b.avg_pnl)} each after fees, range ${sc(b.ci_low)} to ${sc(b.ci_high)}` : "No backtest yet: run the report card."}</div>
       <div class="rules">${ruleChips(s.rules).map(x => `<span>${esc(x)}</span>`).join("")}</div>
@@ -427,6 +441,18 @@ async function loadBacktests(){
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"});
   setText("btHead", `${(NAMES[(S && S.coin)] || "Bitcoin")}: ${R.windows.toLocaleString()} real rounds, ${day(R.first)} to ${day(R.last)}. Made ${new Date(R.generated * 1000).toLocaleString()}.`);
   $("btVerdict").innerHTML = (R.verdict || []).map(v => `<div>${esc(v)}</div>`).join("");
+  const bg = (R.trades || {}).by_grade || {};
+  $("btGrades").innerHTML = ["A", "B", "C"].map(g => {
+    const b = bg[g] || {};
+    const v = b.n ? btVerdict(b) : ["No calls", "dim3"];
+    return `<div class="card" style="padding:16px 18px">
+      <div style="display:flex;align-items:center;gap:10px"><span class="grade ${g.toLowerCase()}">${g}</span>
+      <div><div class="mono ${cls(b.avg_pnl)}" style="font-size:22px;font-weight:600">${b.n ? sc(b.avg_pnl) : "–"}</div><div class="small dim">per contract</div></div></div>
+      <div class="kv"><span class="dim small">Calls</span><span class="mono">${(b.n || 0).toLocaleString()}</span></div>
+      <div class="kv"><span class="dim small">Right</span><span class="mono">${b.n ? pct(b.win_rate) : "–"}</span></div>
+      <div class="kv"><span class="dim small">95% range</span><span class="mono small">${b.ci_low == null ? "–" : sc(b.ci_low) + " to " + sc(b.ci_high)}</span></div>
+      <div class="${v[1]}" style="font-weight:600;margin-top:8px">${v[0]}</div></div>`;
+  }).join("");
   const rows = (R.strategies || []).filter(s => !s.blend);
   const sb = BLEND && BLEND.strategy_check;
   if (sb && !rows.some(r => r.id === sb.id)) rows.push({...sb, fromBlend: true});

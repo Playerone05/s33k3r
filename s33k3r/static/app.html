@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>s33k3r</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
@@ -54,21 +54,27 @@
       <div class="ring">
         <svg width="148" height="148" viewBox="0 0 148 148" role="img" aria-label="Time left in this round" id="ringSvg">
           <circle cx="74" cy="74" r="62" fill="none" stroke="rgba(180,205,240,.12)" stroke-width="8"/>
-          <circle id="ringArc" cx="74" cy="74" r="62" fill="none" stroke="#7CD3CF" stroke-width="8" stroke-linecap="round"
-            stroke-dasharray="0 390" transform="rotate(-90 74 74)" style="filter:drop-shadow(0 0 6px rgba(124,211,207,.6))"/>
+          <circle id="ringArc" cx="74" cy="74" r="62" fill="none" stroke="#9B87FF" stroke-width="8" stroke-linecap="round"
+            stroke-dasharray="0 390" transform="rotate(-90 74 74)" style="filter:drop-shadow(0 0 6px rgba(155,135,255,.6))"/>
         </svg>
         <div class="t"><b id="ringTime">–:––</b><span class="small dim">left</span></div>
       </div>
     </div>
 
-    <div class="card side-col" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
-      <div style="display:flex;align-items:center;gap:10px"><span class="dot" id="callDot" style="width:12px;height:12px"></span><h1 id="callTitle">Loading…</h1></div>
+    <div class="card hero side-col" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:13px">
+        <div class="grade" id="callGrade" title="Call grade" hidden></div>
+        <div style="flex:1;min-width:0">
+          <div class="eyebrow">The bot's call</div>
+          <div style="display:flex;align-items:center;gap:9px;margin-top:3px"><span class="dot" id="callDot" style="width:11px;height:11px"></span><h1 id="callTitle">Loading…</h1></div>
+        </div>
+      </div>
       <p class="dim" style="margin:0;line-height:1.5" id="callWhy"></p>
       <div class="odds">
         <div style="display:flex;justify-content:space-between" class="small"><span class="dim">Kalshi says</span><span class="mono" id="kTxt">–</span></div>
         <div class="bar"><i id="kBar" style="width:0;background:#8EA3C0"></i></div>
         <div style="display:flex;justify-content:space-between" class="small"><span class="dim">s33k3r says</span><span class="mono acc" id="oTxt">–</span></div>
-        <div class="bar"><i id="oBar" style="width:0;background:var(--accent);box-shadow:0 0 10px rgba(124,211,207,.6)"></i></div>
+        <div class="bar"><i id="oBar" style="width:0;background:var(--accent);box-shadow:0 0 10px rgba(155,135,255,.6)"></i></div>
       </div>
       <div class="boxes">
         <div class="box up"><span class="small dim" id="upLbl">Buy UP</span><b class="up" id="upEdge">–</b></div>
@@ -121,7 +127,8 @@
         <div class="stat"><span class="small dim">Average price</span><b id="cdPrice" style="font-size:18px">–</b></div>
         <div class="stat"><span class="small dim">All time</span><b id="cdAll" style="font-size:18px">–</b></div>
       </div>
-      <div class="note" style="margin-top:12px">Being right isn't enough on its own: at 58¢ a right call earns about 42¢ and a wrong one costs 58¢.</div>
+      <div class="chips" id="cdGrades" style="margin-top:12px"></div>
+      <div class="note" style="margin-top:10px">Grade = the bot's edge after fees (A is best). Being right isn't enough: at 58¢ a right call earns ~42¢ and a wrong one costs 58¢.</div>
     </div>
   </div>
 </section>
@@ -205,6 +212,11 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     <p class="dim" style="margin:6px 0 0;line-height:1.5" id="btHead">Loading your report card…</p>
   </div>
   <div class="card"><h2 style="margin-bottom:8px">The verdict</h2><div id="btVerdict" class="dim" style="line-height:1.6"></div></div>
+  <div class="card">
+    <div class="title-row"><h2>Does the grade work?</h2><span class="lbl">your calls split by grade — the question Trenches can't answer</span></div>
+    <div class="sgrid" id="btGrades" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
+    <div class="note" style="margin-top:10px">A real grade means A-grade calls make more per contract than B and C. If A isn't clearly above zero, the edge isn't there yet.</div>
+  </div>
   <div class="row">
     <div class="card main-col">
       <div class="title-row"><h2>Every strategy on the same rounds</h2><span class="lbl">per contract, after fees, first call per round</span></div>
