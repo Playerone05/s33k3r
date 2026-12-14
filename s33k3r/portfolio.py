@@ -53,18 +53,35 @@ class Portfolio:
 
 
 def settlement_rows(settles: list[dict]) -> list[dict]:
-    """One row per settled market you held: what it cost, what it paid, fees and profit. Newest first."""
+    """One row per settled market you held: what it cost, what it paid, fees and profit. Newest first.
+
+    Payout = the winning side's contracts × the settlement value ($1 on Kalshi binaries).
+    Kalshi often leaves the `revenue` field at 0 on these settlements, so we compute the
+    payout from the counts and only fall back to `revenue` when no count is given.
+    """
     rows = []
     for s in settles:
         cost = _d(s.get("yes_total_cost_dollars")) + _d(s.get("no_total_cost_dollars"))
-        revenue = (s.get("revenue") or 0) / 100
         fee = _d(s.get("fee_cost"))
         yes_n = _d(s.get("yes_count_fp") if s.get("yes_count_fp") is not None else s.get("yes_count"))
         no_n = _d(s.get("no_count_fp") if s.get("no_count_fp") is not None else s.get("no_count"))
-        rows.append({"ticker": s.get("ticker"), "result": s.get("market_result"),
+        result = s.get("market_result")
+        val = _d(s.get("value_dollars"))
+        if not val and s.get("value") is not None:
+            val = _d(s.get("value")) / 100
+        val = val or 1.0                                    # Kalshi binaries pay $1 per winning contract
+        win_n = yes_n if result == "yes" else no_n if result == "no" else 0.0
+        revenue = win_n * val
+        if not revenue:                                     # no winning contracts counted → use the field
+            revenue = _d(s.get("revenue_dollars"))
+            if not revenue and s.get("revenue") is not None:
+                revenue = _d(s.get("revenue")) / 100
+        net = yes_n - no_n                                  # net direction; equal YES/NO = hedged (no side)
+        side = "YES" if net > 1e-6 else "NO" if net < -1e-6 else None
+        rows.append({"ticker": s.get("ticker"), "result": result,
                      "ts": parse_ts(s.get("settled_time")) or 0, "cost": cost, "revenue": revenue,
                      "fees": fee, "pnl": revenue - cost - fee,
-                     "side": "YES" if yes_n > no_n else "NO" if no_n else None, "contracts": max(yes_n, no_n)})
+                     "side": side, "contracts": max(yes_n, no_n)})
     rows.sort(key=lambda r: r["ts"], reverse=True)
     return rows
 

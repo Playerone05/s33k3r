@@ -121,3 +121,17 @@ def test_settlement_rows_side_and_profit():
     a = rows[1]
     assert a["side"] == "YES" and a["contracts"] == 10 and abs(a["pnl"] - (10 - 5.60 - 0.18)) < 1e-9
     assert rows[0]["side"] == "NO" and abs(rows[0]["pnl"] + 2.07) < 1e-9
+
+
+def test_settlement_payout_from_counts_when_revenue_blank():
+    """Real Kalshi shape: value_dollars set, revenue left at 0, both sides held (hedged)."""
+    from s33k3r.portfolio import settlement_rows
+    r = settlement_rows([
+        {"ticker": "KXBTC15M-X-45", "market_result": "yes", "settled_time": "2026-12-14T23:45:05Z",
+         "yes_count_fp": "42.57", "no_count_fp": "42.57", "yes_total_cost_dollars": "25.967700",
+         "no_total_cost_dollars": "24.264900", "revenue": 0, "revenue_dollars": "0.0000",
+         "value": 100, "value_dollars": "1.0000", "fee_cost": "1.439400"}])[0]
+    # payout = 42.57 winning YES × $1, not the blank revenue field
+    assert abs(r["revenue"] - 42.57) < 1e-6
+    assert abs(r["pnl"] - (42.57 - (25.9677 + 24.2649) - 1.4394)) < 1e-6   # ≈ −$9.10, a real loss
+    assert r["side"] is None and abs(r["contracts"] - 42.57) < 1e-6        # equal YES/NO = hedged
