@@ -49,9 +49,9 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
     Signals use the same rules as the live bot, including the momentum filters."""
     rules = rules or rules_mod.load()
     btc = {r["t"]: r["c"] for r in db.execute("SELECT t, c FROM btc_1m")}
+    from . import setups as setups_mod
     setup, looks = None, CHECKPOINTS
-    if rules.get("entry") in ("joovier", "icc"):          # chart setups can fire any minute: look every minute
-        from . import setups as setups_mod
+    if rules.get("entry") in setups_mod.SETUPS:           # chart setups can fire any minute: look every minute
         bars = [dict(r) for r in db.execute("SELECT t, o, h, l, c, v FROM btc_1m ORDER BY t")]
         setup = setups_mod.Lookup(setups_mod.events(rules["entry"], bars))
         looks = MINUTES
@@ -108,16 +108,20 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
             side = sig if sig in ("YES", "NO") else None
             if side:
                 e, price = (e_yes, ya) if side == "YES" else (e_no, no_ask)
-            pnl = None
+            pnl = grd = None
             if side:
                 won = outcome if side == "YES" else 1 - outcome
                 pnl = won - price - taker_fee_per_contract(price, config.FEE_CONTRACTS, config.FEE_RATE)
+                tr_up = indicators.ema(hist, 9)[-1] > indicators.ema(hist, 21)[-1]
+                mv = math.log(spot / strike)
+                agree = ((tr_up == (side == "YES")) + ((mv > 0) == (side == "YES")))
+                grd = rules_mod.grade(e, agree)
                 if not traded:
                     sides_hist.append(side)
                     traded = True
             rows.append({"ticker": w["ticker"], "close_ts": w["close_ts"], "left": left,
                          "p": p, "mid": mid, "outcome": outcome, "side": side, "sigma": sigma,
-                         "edge": e if side else None, "pnl": pnl})
+                         "edge": e if side else None, "pnl": pnl, "grade": grd})
     return rows
 
 
@@ -170,6 +174,7 @@ def summarize(rows: list[dict]) -> dict:
     out["trades"]["by_side"] = {s: block([t for t in trades if t["side"] == s]) for s in ("YES", "NO")}
     out["trades"]["by_edge"] = {lab: block([t for t in trades if lo <= t["edge"] < hi])
                                 for lo, hi, lab in EDGE_BUCKETS}
+    out["trades"]["by_grade"] = {g: block([t for t in trades if t.get("grade") == g]) for g in ("A", "B", "C")}
     out["trades"]["when"] = when_breakdown(trades)
     out["verdict"] = verdict(out)
     return out
@@ -214,6 +219,11 @@ def verdict(rep: dict) -> list[str]:
     if any(c["kalshi"] is not None and c["kalshi"] > 0.30 for c in cps):
         v.append("WARNING: Kalshi's prices score worse than a coin flip. That's almost surely bad price data, "
                  "not a real result: don't trust this report. Tell Claude.")
+    ga = (rep.get("trades", {}).get("by_grade") or {}).get("A") or {}
+    if ga.get("n"):
+        tag = " — above zero after fees" if ga.get("ci_low") is not None and ga["ci_low"] > 0 else ""
+        v.append(f"Grade A calls: {ga['n']} of them, {ga['win_rate'] * 100:.0f}% right, "
+                 f"{ga['avg_pnl'] * 100:+.1f}¢ per contract after fees{tag}.")
     beats = [c for c in cps if c["ours_h2h"] is not None and c["ours_h2h"] < c["kalshi"]]
     v.append(f"Accuracy: ours beats Kalshi's price at {len(beats)} of {len(cps)} checkpoints."
              + ("" if beats else " Kalshi's crowd is more accurate than our math right now."))
@@ -276,6 +286,11 @@ def print_report(rep: dict) -> None:
     for k, b in t["by_edge"].items():
         if b["n"]:
             line(k, b)
+    print("   — by grade (A = biggest edge + signals agreeing) —")
+    for g in ("A", "B", "C"):
+        b = (t.get("by_grade") or {}).get(g) or {}
+        if b.get("n"):
+            line(f"grade {g}", b)
     print("\nVerdict")
     for s in rep["verdict"]:
         print("   • " + s)
@@ -290,8 +305,9 @@ def compare_strategies(db, since: float | None = None) -> list[dict]:
         if st["rules"].get("model") == "blend":
             out.append({"id": st["id"], "name": st["name"], "active": st["active"], "blend": True})
             continue
-        t = summarize(build_rows(db, since, st["rules"]))["trades"]["all"]
-        out.append({"id": st["id"], "name": st["name"], "active": st["active"], **t})
+        tr = summarize(build_rows(db, since, st["rules"]))["trades"]
+        out.append({"id": st["id"], "name": st["name"], "active": st["active"], **tr["all"],
+                    "by_grade": tr.get("by_grade")})
     return out
 
 

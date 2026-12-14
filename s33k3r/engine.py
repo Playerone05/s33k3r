@@ -308,13 +308,16 @@ class Engine:
                 notes = notes + ["not proven yet: watch only, don't trade on it"]
             fresh_s = sig in ("YES", "NO") and sig != self._last_sig.get(st["id"])
             self._last_sig[st["id"]] = sig
+            agree = self._agree(sig) if sig in ("YES", "NO") else 0
+            edge_called = (e_y if sig == "YES" else e_n) if sig in ("YES", "NO") else None
             self.strat_state[st["id"]] = {"signal": sig, "notes": notes, "p": p_s, "edge_yes": e_y, "edge_no": e_n,
+                                          "grade": rules_mod.grade(edge_called, agree) if sig in ("YES", "NO") else None,
                                           "model_used": "blend" if use_blend else "math"}
             self._log_scan(now, m["ticker"], secs_left, st, sig, notes, e_y, e_n)
             if fresh_s and st["active"]:
                 self.calls.add(m["ticker"], m["close_ts"], sig,
                                {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
-                                "edge_yes": e_y, "edge_no": e_n, "btc": btc}, strategy=st["id"])
+                                "edge_yes": e_y, "edge_no": e_n, "btc": btc, "agree": agree}, strategy=st["id"])
             if st is primary:
                 fresh, signal, self.notes = fresh_s, sig, notes
                 p, e_yes, e_no, use_main_blend = p_s, e_y, e_n, use_blend
@@ -460,6 +463,24 @@ class Engine:
         return {"1m": indicators.trend_of(ones), "3m": indicators.trend_of(threes),
                 "5m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(300) or [])[:-1]]),
                 "15m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(900) or [])[:-1]])}
+
+    def _agree(self, side: str) -> int:
+        """How many independent signals point the same way as the call: trend (3m/5m), MACD, order-book lean.
+        Feeds the call's grade — more agreement bumps it up a tier."""
+        want = "up" if side == "YES" else "down"
+        n = 0
+        tr = self._trends()
+        n += sum(1 for k in ("3m", "5m") if tr.get(k) == want)
+        mh = self._macd_hist()
+        if mh is not None and ((mh > 0) == (side == "YES")):
+            n += 1
+        b = self.book
+        if b and b.get("yes") and b.get("no"):
+            dy = sum(r[1] for r in b["yes"]); dn = sum(r[1] for r in b["no"])
+            share = dy / max(dy + dn, 1)
+            if (share > 0.58 and side == "YES") or (share < 0.42 and side == "NO"):
+                n += 1
+        return n
 
     def _macd_hist(self) -> float | None:
         closes = [c["c"] for c in (self.tf_candles.get(60) or [])]

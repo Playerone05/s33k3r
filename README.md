@@ -200,6 +200,25 @@ python -m s33k3r.blend --coin eth --strategy early_blend
 
 The last line prints how Early blend's rules did on ETH's unseen rounds.
 
+## Strategies and the call grade
+
+The roster was trimmed to what's worth keeping, plus new ideas to test:
+
+- **Kept:** Strong Momentum (break-even in the backtest) and Early blend (the one positive lead). Math edge and
+  Blend stay as the underlying model.
+- **Retired** (tested, all lose after fees; code kept, off the roster): buy the leader, late favorite, fade,
+  streak, Joovier, ICC.
+- **New, switched off until you backtest them:** S/R break, S/R bounce (support/resistance pivots, length 3),
+  Breakout (last-15-min high/low), Mean reversion (fades a move stretched from its average).
+
+**Every call now gets an A/B/C grade.** The grade is the call's *edge after fees* (what the bot expects to make
+per contract), bumped up when other signals agree (trend, MACD, order-book lean). A = clearly +EV, C = marginal.
+The report card breaks results down **by grade**, so you can answer the question sites like Trenches can't: do the
+A-grade calls actually clear break-even? Run `python -m s33k3r.report` and look at the "by grade" rows.
+
+Note: trade-flow imbalance (buyer- vs seller-initiated) needs tick-by-tick trade data we don't have in history,
+so it can only be a live signal going forward, not a backtest.
+
 ## The dashboard
 
 http://localhost:8000 has four pages (top menu):

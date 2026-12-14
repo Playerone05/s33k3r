@@ -34,7 +34,7 @@ DEFAULTS = {
     "setup_fresh_secs": 120,                  # joovier / icc: a chart setup counts for this long after it forms
 }
 
-ENTRIES = ("edge", "leader", "fade", "streak", "joovier", "icc")
+ENTRIES = ("edge", "leader", "fade", "streak", "joovier", "icc", "sr_break", "sr_bounce", "breakout", "revert")
 
 LIMITS = {
     "min_edge": (0.0, 0.5), "min_secs_left": (0, 900), "max_secs_left": (0, 900),
@@ -220,8 +220,8 @@ def _pick_side(entry: str, r: dict, c: dict) -> tuple[str | None, str]:
         if len(set(past)) != 1:
             return None, f"last {n} windows didn't all go the same way"
         return past[0], f"last {n} went {past[0]}"
-    if entry in ("joovier", "icc"):
-        from .setups import NAMES
+    from .setups import NAMES, SETUPS
+    if entry in SETUPS:
         ev = (c.get("setups") or {}).get(entry)
         if not ev:
             return None, f"no {NAMES[entry]} setup yet"
@@ -230,3 +230,18 @@ def _pick_side(entry: str, r: dict, c: dict) -> tuple[str | None, str]:
             return None, f"last {NAMES[entry]} setup was {age / 60:.0f} min ago"
         return ev[1], ev[2]
     return None, f"unknown entry '{entry}'"
+
+
+GRADE_CUTS = (("A", 0.06), ("B", 0.04), ("C", 0.02))
+
+
+def grade(edge: float | None, agree: int = 0) -> str | None:
+    """A/B/C grade for a call, from its edge after fees (the bot's expected cents per contract),
+    nudged up by how many other signals agree with the side. Honest: the grade tracks expected profit."""
+    if edge is None:
+        return None
+    score = edge + 0.012 * max(0, agree)
+    for name, cut in GRADE_CUTS:
+        if score >= cut:
+            return name
+    return "D"

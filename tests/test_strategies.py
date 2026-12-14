@@ -71,9 +71,9 @@ def test_strategies_defaults_create_update_delete(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "s.db")
     (tmp_path / "rules.json").write_text(json.dumps({"min_edge": 0.05}))      # user's old single rules
     items = S.load()
-    assert [s["id"] for s in items] == ["math", "strong_momentum", "blend", "early_blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc"]
+    assert [s["id"] for s in items] == ["math", "strong_momentum", "blend", "early_blend", "sr_break", "sr_bounce", "breakout", "mean_reversion"]
     assert S.get(items, "math")["rules"]["min_edge"] == 0.05                     # carried over
-    assert [s["active"] for s in items] == [True, True, False, True, False, False, False, False, False, False]
+    assert [s["active"] for s in items] == [True, True, False, True, False, False, False, False]
     items = S.create("Moderate Momentum", "strong_momentum", {"min_move": 0.0008})
     new = S.get(items, "moderate_momentum")
     assert not new["active"] and new["rules"]["min_move"] == 0.0008 and new["rules"]["confirm_minutes"] == 3
@@ -123,8 +123,8 @@ def test_report_strategies_and_when(tmp_path, monkeypatch):
     strict = report.summarize(report.build_rows(db, rules=R.clean({"min_move": 0.04}, dict(R.DEFAULTS))))
     assert strict["trades"]["all"]["n"] == 0                                  # a 4% move never happens here
     comp = report.compare_strategies(db)
-    assert [c["id"] for c in comp] == ["math", "strong_momentum", "blend", "early_blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc"] and comp[2]["blend"]
-    assert all(c["n"] > 0 for c in comp if c["id"] in ("leader", "fade"))        # new entries trade on history
+    assert [c["id"] for c in comp] == ["math", "strong_momentum", "blend", "early_blend", "sr_break", "sr_bounce", "breakout", "mean_reversion"] and comp[2]["blend"]
+    assert comp[0]["by_grade"] is not None                                       # report carries grade breakdowns
     report.print_when(rep)
     report.print_strategies(comp)
 
@@ -137,7 +137,8 @@ def test_early_blend_preset_and_switched_on_for_existing_setups(tmp_path, monkey
     assert (r["min_secs_left"], r["max_secs_left"], r["min_edge"]) == (720, 840, 0.05)
     old = [{"id": "math", "name": "Math edge", "preset": "math", "active": True, "rules": {}}]
     (tmp_path / "strategies.json").write_text(json.dumps({"strategies": old, "presets_seen":
-        ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc"]}))
+        ["math", "strong_momentum", "blend", "leader", "late_favorite", "fade", "streak", "joovier", "icc",
+         "sr_break", "sr_bounce", "breakout", "mean_reversion"]}))
     items = S.load()
     assert S.get(items, "early_blend")["active"] is True                # new lead starts switched on
     assert [s["id"] for s in items] == ["math", "early_blend"]           # nothing else came back

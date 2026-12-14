@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS calls (
     side TEXT, price REAL, fee REAL,
     secs_left REAL, edge REAL, p REAL, btc REAL,
     result TEXT DEFAULT '', pnl REAL, settled_ts REAL,
-    strategy TEXT DEFAULT 'math'
+    strategy TEXT DEFAULT 'math', grade TEXT
 );
 CREATE INDEX IF NOT EXISTS calls_ticker ON calls(ticker);
 """
@@ -36,6 +36,9 @@ class CallLog:
         self.db = db
         self.fee_rate = fee_rate
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}
+        if "grade" not in cols:
+            self.db.execute("ALTER TABLE calls ADD COLUMN grade TEXT")
         self.db.commit()
 
     def made(self, ticker: str, strategy: str) -> bool:
@@ -49,12 +52,13 @@ class CallLog:
         price = tick.get("yes_ask") if side == "YES" else tick.get("no_ask")
         if price is None:
             return None
+        from . import rules as rules_mod
         p = tick.get("p_fair")
+        edge = tick.get("edge_yes") if side == "YES" else tick.get("edge_no")
         c = {"ticker": ticker, "opened_ts": time.time(), "close_ts": close_ts, "side": side, "price": price,
              "fee": fee_per_contract(price, self.fee_rate), "secs_left": tick.get("secs_left"),
-             "edge": tick.get("edge_yes") if side == "YES" else tick.get("edge_no"),
-             "p": (p if side == "YES" else 1 - p) if p is not None else None, "btc": tick.get("btc"),
-             "strategy": strategy}
+             "edge": edge, "p": (p if side == "YES" else 1 - p) if p is not None else None, "btc": tick.get("btc"),
+             "strategy": strategy, "grade": rules_mod.grade(edge, tick.get("agree", 0))}
         cols = list(c)
         cur = self.db.execute(f"INSERT INTO calls ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                               [c[k] for k in cols])
@@ -90,15 +94,18 @@ class CallLog:
         w = " AND ".join(where)
         done = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result!='' AND {w} ORDER BY opened_ts", args)]
         open_ = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result='' AND {w} ORDER BY opened_ts DESC", args)]
-        n = len(done)
-        right = sum(1 for c in done if c["pnl"] > 0)
-        total = sum(c["pnl"] for c in done)
-        return {"calls": n, "right": right, "right_rate": right / n if n else None,
-                "avg_price": sum(c["price"] for c in done) / n if n else None,
-                "per_contract": total / n if n else None, "total_per_contract": round(total, 4),
+        def block(rs):
+            m = len(rs)
+            tot = sum(c["pnl"] for c in rs)
+            return {"calls": m, "right": sum(1 for c in rs if c["pnl"] > 0),
+                    "right_rate": (sum(1 for c in rs if c["pnl"] > 0) / m) if m else None,
+                    "avg_price": (sum(c["price"] for c in rs) / m) if m else None,
+                    "per_contract": (tot / m) if m else None, "total_per_contract": round(tot, 4)}
+        by_grade = {g: block([c for c in done if c["grade"] == g]) for g in ("A", "B", "C")}
+        return {**block(done), "by_grade": by_grade,
                 "open": open_, "recent": list(reversed(done[-12:]))}
 
     def markers(self, since_ts: float) -> list[dict]:
         return [dict(r) for r in self.db.execute(
-            "SELECT ticker, opened_ts, close_ts, side, price, result, pnl, strategy FROM calls WHERE opened_ts >= ?",
+            "SELECT ticker, opened_ts, close_ts, side, price, result, pnl, strategy, grade FROM calls WHERE opened_ts >= ?",
             [since_ts])]

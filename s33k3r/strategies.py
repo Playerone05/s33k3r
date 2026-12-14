@@ -80,8 +80,35 @@ PRESETS = {
         "rules": {"entry": "icc", "setup_fresh_secs": 300, "min_secs_left": 120, "max_secs_left": 840,
                   "min_price": 0.25, "max_price": 0.80, "max_spread": 0.05},
     },
+    # New candle-based ideas to backtest (added after studying Trenches). Start switched off; the report
+    # card grades them on your year of data and you flip on whatever clears zero.
+    "sr_break": {
+        "name": "S/R break",
+        "desc": "Price closes through support/resistance (pivots), trading the break",
+        "rules": {"entry": "sr_break", "setup_fresh_secs": 180, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.20, "max_price": 0.85, "max_spread": 0.05},
+    },
+    "sr_bounce": {
+        "name": "S/R bounce",
+        "desc": "Price reaches support/resistance and turns away, trading the bounce",
+        "rules": {"entry": "sr_bounce", "setup_fresh_secs": 180, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.20, "max_price": 0.85, "max_spread": 0.05},
+    },
+    "breakout": {
+        "name": "Breakout",
+        "desc": "Price breaks the last 15 minutes' high or low",
+        "rules": {"entry": "breakout", "setup_fresh_secs": 180, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.20, "max_price": 0.85, "max_spread": 0.05},
+    },
+    "mean_reversion": {
+        "name": "Mean reversion",
+        "desc": "Fades a move stretched far from its recent average",
+        "rules": {"entry": "revert", "setup_fresh_secs": 180, "min_secs_left": 120, "max_secs_left": 840,
+                  "min_price": 0.20, "max_price": 0.85, "max_spread": 0.05},
+    },
 }
 DEFAULT_ACTIVE = {"math": True, "strong_momentum": True, "early_blend": True}       # everything else starts switched off
+RETIRED = {"leader", "late_favorite", "fade", "streak", "joovier", "icc"}           # tested, all lose; kept in code, off the roster
 
 
 def _path():
@@ -95,6 +122,8 @@ def preset_rules(preset: str) -> dict:
 def _defaults() -> list[dict]:
     out = []
     for sid, p in PRESETS.items():
+        if sid in RETIRED:
+            continue
         rules = preset_rules(sid)
         if sid == "math":  # keep rules the user already tuned on the single-rules dashboard
             try:
@@ -115,19 +144,23 @@ def load() -> list[dict]:
     # presets added after this file was saved show up once, switched off (a deleted one stays deleted)
     seen = set(raw.get("presets_seen") or ["math", "strong_momentum", "blend"])
     have = {s.get("id") for s in data if isinstance(s, dict)}
-    added = [sid for sid in PRESETS if sid not in seen and sid not in have]
+    added = [sid for sid in PRESETS if sid not in seen and sid not in have and sid not in RETIRED]
     for sid in added:
         p = PRESETS[sid]
         data.append({"id": sid, "name": p["name"], "desc": p["desc"], "preset": sid, "active": bool(p.get("start_on")),
                      "rules": preset_rules(sid)})
     out = []
+    dropped = False
     for s in data:
         if not isinstance(s, dict) or not s.get("id"):
+            continue
+        if s.get("id") in RETIRED and not s.get("active"):   # retire the losers, but keep one the user turned on
+            dropped = True
             continue
         out.append({"id": str(s["id"]), "name": str(s.get("name") or s["id"]), "desc": str(s.get("desc") or ""),
                     "preset": s.get("preset") or "math", "active": bool(s.get("active")),
                     "rules": rules_mod.clean(s.get("rules") or {}, dict(rules_mod.DEFAULTS))})
-    if out and (added or set(PRESETS) - seen):
+    if out and (added or dropped or set(PRESETS) - seen):
         save(out)
     return out or _defaults()
 

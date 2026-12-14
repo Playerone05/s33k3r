@@ -70,11 +70,13 @@ def test_new_presets_appear_once_for_existing_users(tmp_path, monkeypatch):
     items = S.load()
     ids = [s["id"] for s in items]
     assert ids[:2] == ["math", "strong_momentum"] and "blend" not in ids   # user had deleted blend: stays gone
-    for sid in ("leader", "late_favorite", "fade", "streak", "joovier", "icc"):  # early_blend starts on (own test)
+    assert not any(x in ids for x in ("leader", "fade", "streak", "joovier", "icc"))   # losers retired, off the roster
+    for sid in ("sr_break", "sr_bounce", "breakout", "mean_reversion"):   # new candle ideas show up, switched off
         s = S.get(items, sid)
         assert s and not s["active"]
-    S.delete("fade")
-    assert S.get(S.load(), "fade") is None                             # deleting a new one sticks too
+    assert S.get(items, "early_blend")["active"]                        # the one positive lead starts on
+    S.delete("breakout")
+    assert S.get(S.load(), "breakout") is None                         # deleting a new one sticks too
 
 
 def test_parse_index_payload_shapes():

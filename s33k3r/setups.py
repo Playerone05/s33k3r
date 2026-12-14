@@ -20,7 +20,8 @@ from bisect import bisect_right
 
 from .indicators import ema
 
-NAMES = {"joovier": "Joovier superscalp", "icc": "ICC"}
+NAMES = {"joovier": "Joovier superscalp", "icc": "ICC", "sr_break": "S/R break",
+         "sr_bounce": "S/R bounce", "breakout": "Breakout", "revert": "Mean reversion"}
 
 
 def heikin_ashi(bars: list[dict]) -> list[tuple[float, float, float, float]]:
@@ -128,7 +129,98 @@ def icc(bars: list[dict], tf: int = 300, max_bars: int = 12, use_htf: bool = Tru
     return out
 
 
-SETUPS = {"joovier": joovier, "icc": icc}
+def _pivots(bars, left=3, right=3):
+    """Confirmed pivot highs and lows (TradingView style, pivot length 3). Each is (index, price),
+    confirmed only `right` bars later, so it is usable at bars[i + right]."""
+    his, los = [], []
+    for i in range(left, len(bars) - right):
+        h, l = bars[i]["h"], bars[i]["l"]
+        if h >= max(bars[j]["h"] for j in range(i - left, i + right + 1)):
+            his.append((i, h))
+        if l <= min(bars[j]["l"] for j in range(i - left, i + right + 1)):
+            los.append((i, l))
+    return his, los
+
+
+def sr_break(bars, left=3, right=3, buf=0.0003):
+    """Price closes beyond the latest confirmed support/resistance pivot: trade the break through it."""
+    his, los = _pivots(bars, left, right)
+    hi_at = {i + right: p for i, p in his}       # pivot becomes known `right` bars after it forms
+    lo_at = {i + right: p for i, p in los}
+    res = lob = None
+    out = []
+    for i, b in enumerate(bars):
+        if i in hi_at:
+            res = hi_at[i]
+        if i in lo_at:
+            lob = lo_at[i]
+        t = b["t"] + 60
+        if res and b["c"] > res * (1 + buf):
+            out.append((t, "YES", f"broke above resistance {res:,.0f}"))
+            res = None
+        elif lob and b["c"] < lob * (1 - buf):
+            out.append((t, "NO", f"broke below support {lob:,.0f}"))
+            lob = None
+    return out
+
+
+def sr_bounce(bars, left=3, right=3, tol=0.0008):
+    """Price reaches a support/resistance pivot and turns away from it: trade the bounce back."""
+    his, los = _pivots(bars, left, right)
+    hi_at = {i + right: p for i, p in his}
+    lo_at = {i + right: p for i, p in los}
+    res = lob = None
+    out = []
+    for i, b in enumerate(bars):
+        if i in hi_at:
+            res = hi_at[i]
+        if i in lo_at:
+            lob = lo_at[i]
+        t = b["t"] + 60
+        green, red = b["c"] > b["o"], b["c"] < b["o"]
+        if lob and green and b["l"] <= lob * (1 + tol) and b["c"] > lob:
+            out.append((t, "YES", f"bounced off support {lob:,.0f}"))
+        elif res and red and b["h"] >= res * (1 - tol) and b["c"] < res:
+            out.append((t, "NO", f"turned down at resistance {res:,.0f}"))
+    return out
+
+
+def breakout(bars, lookback=15, buf=0.0004):
+    """Close breaks the high or low of the last `lookback` minutes: go with the break."""
+    out = []
+    for i in range(lookback, len(bars)):
+        window = bars[i - lookback:i]
+        hi, lo = max(x["h"] for x in window), min(x["l"] for x in window)
+        c, t = bars[i]["c"], bars[i]["t"] + 60
+        if c > hi * (1 + buf):
+            out.append((t, "YES", f"broke the {lookback}-min high"))
+        elif c < lo * (1 - buf):
+            out.append((t, "NO", f"broke the {lookback}-min low"))
+    return out
+
+
+def revert(bars, window=20, k=1.8):
+    """Price stretched far from its recent average: fade it, betting it pulls back by settlement."""
+    out = []
+    for i in range(window, len(bars)):
+        closes = [x["c"] for x in bars[i - window:i]]
+        mean = sum(closes) / window
+        var = sum((x - mean) ** 2 for x in closes) / window
+        sd = var ** 0.5
+        if sd <= 0:
+            continue
+        c, t = bars[i]["c"], bars[i]["t"] + 60
+        z = (c - mean) / sd
+        if z >= k:
+            out.append((t, "NO", f"{z:.1f} std above its {window}-min average, fading"))
+        elif z <= -k:
+            out.append((t, "YES", f"{z:.1f} std below its {window}-min average, fading"))
+    return out
+
+
+SETUPS = {"joovier": joovier, "icc": icc, "sr_break": sr_break, "sr_bounce": sr_bounce,
+          "breakout": breakout, "revert": revert}
+
 
 
 def events(name: str, bars: list[dict]) -> list[tuple]:
