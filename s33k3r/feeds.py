@@ -94,6 +94,24 @@ def parse_book(j: dict, depth: int = 10) -> dict:
     return {"yes": side("yes"), "no": side("no")}
 
 
+def parse_trade(t: dict) -> dict | None:
+    """One Kalshi trade → {ts, yes_price, count, side, id}.
+
+    `side` is the taker's outcome: 'yes' = taker bought YES (sold NO),
+    'no' = taker bought NO (sold YES). That's the buyer/seller flow.
+    """
+    ts = parse_ts(t.get("created_time"))
+    yp = _num(t.get("yes_price_dollars"))
+    if yp is None and t.get("yes_price") is not None:
+        yp = _num(t.get("yes_price")) / 100
+    n = _num(t.get("count_fp") if t.get("count_fp") is not None else t.get("count"))
+    side = (t.get("taker_outcome_side") or t.get("taker_side") or "").lower()
+    if ts is None or yp is None or not n or side not in ("yes", "no"):
+        return None
+    tid = t.get("trade_id") or t.get("id") or f"{ts}:{yp}:{n}:{side}"
+    return {"ts": ts, "yes_price": yp, "count": n, "side": side, "id": str(tid)}
+
+
 # --------------------------------------------------------------------------- real
 def parse_index(j) -> list[tuple[float, float]]:
     """CF Benchmarks values from Kalshi's passthrough: {"data": {"payload": [{"time": ms, "value": "…"}]}}.
@@ -157,6 +175,19 @@ class LiveFeeds:
             raise PermissionError("order book needs a Kalshi API key (add it to .env)")
         r.raise_for_status()
         return parse_book(r.json(), depth)
+
+    async def trades(self, ticker: str, since_ts: float = 0.0, limit: int = 1000) -> list[dict]:
+        """Recent public trades for a window, newest first, only those after `since_ts`.
+        Public endpoint: works with or without an API key, so flow is recorded before the key is set."""
+        url = f"{config.KALSHI_API}/markets/trades"
+        r = await self.http.get(url, params={"ticker": ticker, "limit": limit})
+        r.raise_for_status()
+        out = []
+        for t in r.json().get("trades") or []:
+            d = parse_trade(t)
+            if d and d["ts"] > since_ts:
+                out.append(d)
+        return out
 
     async def cf_index(self, auth, index_id: str) -> list[tuple[float, float]]:
         """The settlement index (last hour of values) through Kalshi's CF Benchmarks passthrough. Read-only."""
@@ -267,6 +298,21 @@ class SimFeeds:
         lad = lambda best: [[round(best - 0.01 * i, 2), float(random.randint(20, 900))]  # noqa: E731
                             for i in range(depth) if best - 0.01 * i > 0]
         return {"yes": lad(yb), "no": lad(nb)}
+
+    async def trades(self, ticker: str, since_ts: float = 0.0, limit: int = 1000) -> list[dict]:
+        """A few fake trades each poll, leaning with the sim mid, so the flow recorder has data."""
+        m = (await self.open_markets())[0]
+        yp = m["yes_ask"] - 0.01
+        now = time.time()
+        out = []
+        for i in range(random.randint(0, 5)):
+            ts = now - random.uniform(0, 3)
+            if ts <= since_ts:
+                continue
+            side = "yes" if random.random() < yp else "no"       # busier on the likelier side
+            out.append({"ts": ts, "yes_price": round(yp, 2), "count": float(random.randint(1, 40)),
+                        "side": side, "id": f"{ticker}:{ts:.3f}:{i}"})
+        return out
 
     def _ticker(self, close_ts: float) -> str:
         d = datetime.fromtimestamp(close_ts, timezone.utc)

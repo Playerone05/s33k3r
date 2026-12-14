@@ -31,6 +31,14 @@ CREATE TABLE IF NOT EXISTS orderbook (
 );
 CREATE INDEX IF NOT EXISTS orderbook_ticker ON orderbook(ticker, ts);
 
+-- buyer/seller trade flow, cumulative over each window (live-only; history has no tick-by-tick book)
+CREATE TABLE IF NOT EXISTS flow (
+    ts REAL NOT NULL, ticker TEXT, secs_left REAL,
+    yes_vol REAL, no_vol REAL,        -- contracts the taker bought YES / bought NO, so far this window
+    trades INTEGER, last_price REAL
+);
+CREATE INDEX IF NOT EXISTS flow_ticker ON flow(ticker, ts);
+
 -- the CF Benchmarks index Kalshi settles on (BRTI for BTC), about one value per second, while the bot runs
 CREATE TABLE IF NOT EXISTS index_values (
     ts REAL PRIMARY KEY, value REAL NOT NULL
@@ -94,6 +102,15 @@ class Store:
                         [ts, ticker, secs_left, json.dumps(book["yes"]), json.dumps(book["no"]),
                          sum(q for _, q in book["yes"]), sum(q for _, q in book["no"])])
         self.db.commit()
+
+    def add_flow(self, ts: float, ticker: str, secs_left: float,
+                 yes_vol: float, no_vol: float, trades: int, last_price: float | None) -> None:
+        self.db.execute("INSERT INTO flow VALUES (?,?,?,?,?,?,?)",
+                        [ts, ticker, secs_left, yes_vol, no_vol, trades, last_price])
+        self.db.commit()
+
+    def flow_rows(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM flow").fetchone()[0]
 
     def add_index(self, points) -> int:
         """Save settlement-index values (ts, value); already-saved times are skipped."""

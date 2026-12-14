@@ -82,6 +82,7 @@ PORT = _i("S33K3R_PORT", 8000)
 
 PRICE_POLL_SECS = _f("PRICE_POLL_SECS", 2.0)    # exchange prices
 BOOK_POLL_SECS = _f("BOOK_POLL_SECS", 5.0)      # Kalshi order book recorder
+FLOW_POLL_SECS = _f("FLOW_POLL_SECS", 5.0)      # Kalshi trade-flow recorder (public trades tape)
 PORTFOLIO_POLL_SECS = _f("PORTFOLIO_POLL_SECS", 30.0)
 KALSHI_POLL_SECS = _f("KALSHI_POLL_SECS", 2.0)  # Kalshi quotes
 STALE_SECS = _f("STALE_SECS", 10.0)             # older than this = no signal

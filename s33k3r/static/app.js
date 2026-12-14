@@ -127,7 +127,14 @@ function renderLive(){
     const dy = b.yes.reduce((a, r) => a + r[1], 0), dn = b.no.reduce((a, r) => a + r[1], 0), share = dy / Math.max(dy + dn, 1);
     setText("dBook", share > 0.6 ? "More YES buyers" : share < 0.4 ? "More NO buyers" : "Balanced");
   } else setText("dBook", "–");
+  const fl = S.flow;
+  if (fl && fl.yes_share != null){
+    const lean = fl.yes_share > 0.58 ? "UP" : fl.yes_share < 0.42 ? "DOWN" : "even";
+    const cl = fl.yes_share > 0.58 ? "up" : fl.yes_share < 0.42 ? "down" : "";
+    setText("dFlow", `${(fl.yes_share * 100).toFixed(0)}% UP · ${fl.trades} trades → ${lean}`, cl);
+  } else setText("dFlow", fl ? `${fl.trades || 0} trades` : "–");
   setText("dSrc", t.price_source === "cf index" ? (S.index.id || "Index") + ", what Kalshi settles on" : "Median of " + Object.keys(t.btc_sources || {}).length + " exchanges");
+  setText("dRec", `${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book`);
   // strategies right now
   const all = S.strategies || [];
   setText("sCount", `${all.filter(x => x.active).length} on, ${all.filter(x => !x.active).length} off`);

@@ -43,6 +43,13 @@ class Engine:
         self.calls = CallLog(self.store.db, config.FEE_RATE)
         self.book: dict | None = None
         self.book_ts = 0.0
+        self.flow: dict | None = None            # live buyer/seller trade flow for the current window
+        self.flow_ts = 0.0
+        self._flow_ticker = ""                   # per-window accumulators (reset when the window changes)
+        self._flow_seen: set[str] = set()
+        self._flow_yes = self._flow_no = 0.0
+        self._flow_n = 0
+        self._flow_last: float | None = None
         self.portfolio: dict | None = None
         if config.SIM:  # sample account so the layout can be checked without a real key
             from .portfolio import summarize
@@ -78,7 +85,7 @@ class Engine:
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop,
-                 self._book_loop, self._portfolio_loop, self._index_loop)
+                 self._book_loop, self._flow_loop, self._portfolio_loop, self._index_loop)
         self._tasks = [asyncio.create_task(self._guard(f), name=f.__name__.strip("_").replace("_loop", ""))
                        for f in loops]
 
@@ -405,6 +412,43 @@ class Engine:
                 self.errors.pop("book_loop", None)
             await asyncio.sleep(config.BOOK_POLL_SECS)
 
+    async def _flow_loop(self) -> None:
+        """Record buyer/seller trade flow — who's hitting the ask — cumulatively for every window.
+        This is the one signal we can't backtest (history has no tick-by-tick trades), so we build it live."""
+        while True:
+            m = self.market
+            if m:
+                if m["ticker"] != self._flow_ticker:       # new window → start a fresh tally
+                    self._flow_ticker = m["ticker"]
+                    self._flow_seen = set()
+                    self._flow_yes = self._flow_no = 0.0
+                    self._flow_n = 0
+                    self._flow_last = None
+                got = 0
+                for d in await self.feeds.trades(m["ticker"]):
+                    if d["id"] in self._flow_seen:
+                        continue
+                    self._flow_seen.add(d["id"])
+                    if d["side"] == "yes":
+                        self._flow_yes += d["count"]
+                    else:
+                        self._flow_no += d["count"]
+                    self._flow_n += 1
+                    self._flow_last = d["yes_price"]
+                    got += 1
+                now = time.time()
+                tot = self._flow_yes + self._flow_no
+                self.flow = {"ticker": m["ticker"], "yes_vol": self._flow_yes, "no_vol": self._flow_no,
+                             "trades": self._flow_n, "last_price": self._flow_last,
+                             "yes_share": (self._flow_yes / tot) if tot else None,
+                             "secs_left": m["close_ts"] - now}
+                self.flow_ts = now
+                if got:                                     # only save a snapshot when something changed
+                    self.store.add_flow(now, m["ticker"], m["close_ts"] - now,
+                                        self._flow_yes, self._flow_no, self._flow_n, self._flow_last)
+                self.errors.pop("flow_loop", None)
+            await asyncio.sleep(config.FLOW_POLL_SECS)
+
     async def _portfolio_loop(self) -> None:
         """Your real Kalshi account (read-only), if an API key is set up."""
         if not self.auth:
@@ -442,6 +486,8 @@ class Engine:
             "errors": self.errors,
             "book": self.book if (self.book and time.time() - self.book_ts < 30) else None,
             "book_rows": self.store.book_rows(),
+            "flow": self.flow if (self.flow and time.time() - self.flow_ts < 30) else None,
+            "flow_rows": self.store.flow_rows(),
             "portfolio": self.portfolio or {"connected": False, "error": self.auth_error,
                                             "configured": bool(self.auth)},
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},

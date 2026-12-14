@@ -14,7 +14,7 @@ import asyncio
 import time
 
 from . import config
-from .feeds import _num, parse_ts
+from .feeds import parse_trade as _parse_trade
 from .history import Client, connect, fetch_cutoff, progress
 
 SCHEMA = """
@@ -28,15 +28,10 @@ CREATE TABLE IF NOT EXISTS hist_tape_done (ticker TEXT PRIMARY KEY, n INTEGER);
 
 
 def parse_trade(t: dict) -> tuple | None:
-    ts = parse_ts(t.get("created_time"))
-    yp = _num(t.get("yes_price_dollars"))
-    if yp is None and t.get("yes_price") is not None:
-        yp = _num(t.get("yes_price")) / 100
-    n = _num(t.get("count_fp") if t.get("count_fp") is not None else t.get("count"))
-    side = (t.get("taker_outcome_side") or t.get("taker_side") or "").lower()
-    if ts is None or yp is None or not n or side not in ("yes", "no"):
-        return None
-    return ts, yp, n, side
+    """(ticker-free) trade tuple for the stored tape: (ts, yes_price, count, side).
+    Shares the parser with the live feed so both read trades the same way."""
+    d = _parse_trade(t)
+    return (d["ts"], d["yes_price"], d["count"], d["side"]) if d else None
 
 
 async def fetch_trades(c: Client, ticker: str, archived: bool) -> list[tuple]:
