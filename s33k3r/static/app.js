@@ -111,7 +111,11 @@ function renderLive(){
   setText("dnLbl", "Buy DOWN at " + cents(t.no_ask)); setText("dnEdge", sc(t.edge_no), t.edge_no == null ? "" : t.edge_no >= 0 ? "up" : "down");
   // what the bot sees
   const ahead = o == null ? null : Math.max(o, 1 - o);
-  setText("dFlip", ahead == null ? "–" : pct(1 - ahead) + (1 - ahead > 0.4 ? ", high" : 1 - ahead > 0.2 ? ", medium" : ", low"));
+  const flip = ahead == null ? null : 1 - ahead;
+  setText("dFlip", flip == null ? "–" : pct(flip) + (flip > 0.4 ? ", high" : flip > 0.2 ? ", medium" : ", low"));
+  const cf = $("callFlip");
+  if (flip == null) { cf.hidden = true; }
+  else { cf.hidden = false; setText("callFlipN", pct(flip), "mono " + (flip > 0.4 ? "down" : flip > 0.2 ? "" : "up")); }
   const tr = S.trends || {};
   $("dTrend").innerHTML = ["1m", "3m", "5m", "15m"].map(k2 => {
     const v = tr[k2]; return `<span class="${v === "up" ? "up" : v === "down" ? "down" : ""}">${k2} ${v === "up" ? "▲" : v === "down" ? "▼" : v === "flat" ? "flat" : "–"}</span>`;
