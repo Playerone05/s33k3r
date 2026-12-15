@@ -6,6 +6,29 @@ const get = async url => { const r = await fetch(url); if (!r.ok) throw new Erro
 const TZ = -new Date().getTimezoneOffset() * 60;                     // chart shows local time
 const NAMES = {btc: "Bitcoin", eth: "Ethereum", sol: "Solana", xrp: "XRP", doge: "Dogecoin", bnb: "BNB", hype: "Hyperliquid"};
 
+// ---------------------------------------------------------------- grade-A alerts
+let alertsOn = localStorage.getItem("s33k3r_alerts") === "1";
+let lastTakeTicker = null;
+function beep(){
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination); o.type = "sine"; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.3, a.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.5); o.start(); o.stop(a.currentTime + 0.55);
+  } catch (e) { /* audio unavailable */ }
+}
+function notify(title, body){
+  if (window.Notification && Notification.permission === "granted"){ try { new Notification(title, {body}); } catch (e) {} }
+}
+function paintAlertBtn(){ const b = $("alertBtn"); if (!b) return;
+  b.textContent = alertsOn ? "Alerts on" : "Alerts off"; b.setAttribute("aria-pressed", String(alertsOn)); b.classList.toggle("on", alertsOn); }
+document.addEventListener("click", e => {
+  if (e.target && e.target.id === "alertBtn"){
+    alertsOn = !alertsOn; localStorage.setItem("s33k3r_alerts", alertsOn ? "1" : "0");
+    if (alertsOn){ if (window.Notification && Notification.permission === "default") Notification.requestPermission(); beep(); }
+    paintAlertBtn();
+  }
+});
+
 // ---------------------------------------------------------------- formatting
 let PDP = 2;                                                         // decimals for this coin's price
 const priceDp = p => p >= 1000 ? 2 : p >= 10 ? 3 : 5;
@@ -118,6 +141,16 @@ function renderLive(){
   const cg = $("callGrade");
   if (grade){ cg.hidden = false; cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
   else { cg.hidden = true; }
+  // maker entry tip — post a limit at the bid instead of paying the ask
+  const mt = $("makerTip");
+  if (H && H.maker_price != null && (H.signal === "YES" || H.signal === "NO")){
+    mt.hidden = false;
+    mt.innerHTML = `<b>Better entry:</b> post a limit buy at <b>${cents(H.maker_price)}</b> (maker) for ~${sc(H.maker_edge)} edge — vs ${sc(H.edge)} paying ${cents(H.taker_price)} now. Saves the spread, but your limit may not fill.`;
+  } else mt.hidden = true;
+  // alert once per new grade-A ticker
+  if (take && S.market){ const tk = S.market.ticker;
+    if (tk !== lastTakeTicker){ lastTakeTicker = tk;
+      if (alertsOn){ beep(); notify("s33k3r — grade-A call", (H.signal === "YES" ? "Buy UP" : "Buy DOWN") + " · limit ~" + cents(H.maker_price != null ? H.maker_price : H.taker_price)); } } }
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
   setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
@@ -550,6 +583,7 @@ function initTradingView(){
 // ================================================================= start
 route();
 initTradingView();
+paintAlertBtn();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
 setInterval(pollState, 1000);

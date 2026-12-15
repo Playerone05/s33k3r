@@ -367,9 +367,23 @@ class Engine:
         ss = self.strat_state.get(self.HEADLINE) or {}
         sig = ss.get("signal")
         eg = ss.get("egrade")
-        edge = (ss.get("edge_yes") if sig == "YES" else ss.get("edge_no")) if sig in ("YES", "NO") else None
+        tedge = (ss.get("edge_yes") if sig == "YES" else ss.get("edge_no")) if sig in ("YES", "NO") else None
+        # maker entry: post a limit at (or a tick above) the best bid instead of paying the ask —
+        # you skip the spread, so the edge is bigger. Trade-off: your limit might not fill.
+        m = self.market
+        maker_px = maker_edge = taker_px = None
+        if m and sig in ("YES", "NO") and ss.get("p") is not None:
+            p_side = ss["p"] if sig == "YES" else 1 - ss["p"]
+            taker_px = m["yes_ask"] if sig == "YES" else m["no_ask"]
+            bid = m["yes_bid"] if sig == "YES" else m["no_bid"]
+            if bid is not None and taker_px is not None and bid < taker_px:
+                maker_px = round(bid + 0.01, 2)                 # improve the best bid by a tick…
+                if maker_px >= taker_px:
+                    maker_px = round(bid, 2)                     # …unless the spread is one tick: just join the bid
+                maker_edge = edge(p_side, maker_px, config.FEE_CONTRACTS, config.FEE_RATE)
         return {"strategy": self.HEADLINE, "name": st["name"], "signal": sig, "grade": eg,
-                "take": sig in ("YES", "NO") and eg == "A", "edge": edge,
+                "take": sig in ("YES", "NO") and eg == "A", "edge": tedge,
+                "maker_price": maker_px, "maker_edge": maker_edge, "taker_price": taker_px,
                 "model_used": ss.get("model_used"), "notes": ss.get("notes") or []}
 
     def _primary(self) -> dict:

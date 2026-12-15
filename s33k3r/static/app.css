@@ -70,6 +70,12 @@ main{position:relative;z-index:1;max-width:1420px;margin:0 auto;padding:22px 26p
 .takepill{background:linear-gradient(90deg,var(--accent),var(--accent-deep));color:#fff;
   font:700 11px/1 var(--mono);letter-spacing:.09em;padding:6px 9px;border-radius:7px;white-space:nowrap;
   box-shadow:0 0 16px var(--accent-glow)}
+.makertip{font-size:13px;line-height:1.5;color:var(--text2);background:var(--glass2);
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.makertip b{color:var(--text);font-weight:600}
+.alertbtn{font:600 12px var(--sans);color:var(--text2);background:var(--glass2);
+  border:1px solid var(--line);border-radius:999px;padding:5px 13px;cursor:pointer}
+.alertbtn.on{color:#fff;background:linear-gradient(90deg,var(--accent),var(--accent-deep));border-color:transparent}
 h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.2px}
 h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
 .title-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 12px;margin-bottom:14px}
