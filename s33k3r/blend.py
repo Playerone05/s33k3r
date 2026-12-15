@@ -88,6 +88,8 @@ def feature_rows(db, since: float | None = None) -> list[dict]:
             rows.append({"ticker": w["ticker"], "close_ts": w["close_ts"], "left": left,
                          "outcome": 1 if w["result"] == "yes" else 0, "p": p, "mid": mid,
                          "yes_bid": yb, "yes_ask": ya,
+                         "strike": strike, "spot": closes[-1], "sigma": sigma,
+                         "move3": (closes[-1] - closes[-4]) / closes[-4] if len(closes) >= 4 and closes[-4] else 0.0,
                          "x": features(p, mid, yb, ya, closes, sigma),
                          "ind": {"trend": "up" if indicators.ema(closes, 9)[-1] > indicators.ema(closes, 21)[-1] else "down",
                                  "rsi": indicators.rsi(closes)}})
