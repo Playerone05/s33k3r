@@ -15,8 +15,9 @@ UNITS="$HOME/.config/systemd/user"
 COINS="btc"
 
 if [[ "${1:-}" == "--remove" ]]; then
-  systemctl --user disable --now s33k3r.service s33k3r-retrain.timer 2>/dev/null || true
-  rm -f "$UNITS/s33k3r.service" "$UNITS/s33k3r-retrain.service" "$UNITS/s33k3r-retrain.timer"
+  systemctl --user disable --now s33k3r.service s33k3r-retrain.timer s33k3r-update.timer 2>/dev/null || true
+  rm -f "$UNITS/s33k3r.service" "$UNITS/s33k3r-retrain.service" "$UNITS/s33k3r-retrain.timer" \
+        "$UNITS/s33k3r-update.service" "$UNITS/s33k3r-update.timer"
   systemctl --user daemon-reload
   echo "Removed. Your data in $ROOT/data is untouched."
   exit 0
@@ -74,9 +75,37 @@ RandomizedDelaySec=10min
 WantedBy=timers.target
 EOF
 
+cat > "$UNITS/s33k3r-update.service" <<EOF
+[Unit]
+Description=s33k3r auto-update (git pull + restart if changed)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ROOT
+ExecStart=$ROOT/deploy/update.sh
+Nice=10
+EOF
+
+cat > "$UNITS/s33k3r-update.timer" <<EOF
+[Unit]
+Description=Check for s33k3r updates regularly
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 systemctl --user daemon-reload
 systemctl --user enable --now s33k3r.service
 systemctl --user enable --now s33k3r-retrain.timer
+systemctl --user enable --now s33k3r-update.timer
 
 # Keep the services running when you're logged out (asks for your password once if needed).
 if ! loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q "yes"; then
@@ -85,13 +114,13 @@ if ! loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q "yes"; then
 fi
 
 echo
-echo "Done. s33k3r now starts with the computer and restarts if it crashes."
+echo "Done. s33k3r now starts with the computer, restarts if it crashes, and auto-updates hourly."
 echo "  Dashboard:      http://localhost:8000"
 echo "  Status:         systemctl --user status s33k3r"
 echo "  Live log:       journalctl --user -u s33k3r -f"
 echo "  Next retrain:   systemctl --user list-timers s33k3r-retrain.timer"
 echo "  Retrain now:    systemctl --user start s33k3r-retrain.service"
-echo "  After git pull: systemctl --user restart s33k3r"
+echo "  Update now:     systemctl --user start s33k3r-update.service"
 echo "  Remove:         ./deploy/install.sh --remove"
 echo
 echo "Tip: stop any copy you started by hand (Ctrl+C) so two bots don't fight over port 8000."

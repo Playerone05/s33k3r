@@ -29,6 +29,37 @@ No network or markets closed? Try the fake-data mode to see the dashboard work:
 S33K3R_SIM=1 S33K3R_DB=data/sim.db python -m s33k3r
 ```
 
+## Share it with friends
+
+The repo is public, so a friend can run their own copy in a couple of minutes. Each person uses
+their **own** Kalshi key and sees their **own** account — nobody shares keys or logins, and the
+signals are the same for everyone because they come from public market data.
+
+```bash
+git clone https://github.com/Playerone05/s33k3r.git ~/s33k3r
+cd ~/s33k3r
+./deploy/setup.sh
+```
+
+That installs everything, drops a Kalshi key template in `.env`, and turns on the 24/7 service
+**plus hourly auto-update** — so whenever new changes are pushed to GitHub, their bot pulls them
+and restarts on its own, usually within the hour. No manual `git pull` needed.
+
+- Update right now instead of waiting: `systemctl --user start s33k3r-update.service`
+- Auto-update only replaces code, and it uses `--ff-only`, so a friend's local edits are never clobbered (it just skips the update if they've changed files).
+
+**Working signals out of the box (optional):** the live Early-blend signal needs a trained model
+(`data/blend.json`). That one file is safe to share — it's model weights from public market data,
+no account info — so if you commit yours, friends get signals immediately instead of each
+downloading a year of history:
+
+```bash
+# on your machine, once:
+git add -f data/blend.json && git commit -m "Share trained blend model" && git push
+```
+
+Friends who skip that can build their own: `python -m s33k3r.history --all` then `python -m s33k3r.blend`.
+
 ## What the dashboard shows
 
 | Part | Meaning |

@@ -1,7 +1,8 @@
 .env
 *.pem
 *.key
-data/
+data/*
+!data/blend.json
 *.db
 .venv/
 __pycache__/
