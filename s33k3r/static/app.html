@@ -60,12 +60,12 @@
       </div>
     </div>
 
-    <div class="card hero side-col" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
+    <div class="card hero side-col" id="callCard" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;gap:13px">
         <div class="grade" id="callGrade" title="Call grade" hidden></div>
         <div style="flex:1;min-width:0">
-          <div class="eyebrow">The bot's call</div>
-          <div style="display:flex;align-items:center;gap:9px;margin-top:3px"><span class="dot" id="callDot" style="width:11px;height:11px"></span><h1 id="callTitle">Loading…</h1></div>
+          <div class="eyebrow" id="callEyebrow">The bot's call</div>
+          <div style="display:flex;align-items:center;gap:9px;margin-top:3px"><span class="dot" id="callDot" style="width:11px;height:11px"></span><h1 id="callTitle">Loading…</h1><span id="takePill" class="takepill" hidden>TAKE THIS</span></div>
         </div>
         <div id="callFlip" title="Chance the side that's ahead gets flipped before the window closes" style="text-align:right;line-height:1.05" hidden>
           <div class="mono" id="callFlipN" style="font-size:23px;font-weight:600">–</div>
@@ -84,6 +84,15 @@
         <div class="box down"><span class="small dim" id="dnLbl">Buy DOWN</span><b class="down" id="dnEdge">–</b></div>
       </div>
       <div class="note">Edge is what the bot thinks a contract is worth minus its price and Kalshi's fee. The bot never places orders: you trade on Kalshi.</div>
+      <div id="watchBox" hidden style="border-top:1px solid var(--line);padding-top:12px">
+        <div class="eyebrow">Grade-A watch · live vs backtest (+5¢)</div>
+        <div style="display:flex;gap:10px;margin-top:8px">
+          <div class="box"><span class="small dim">calls</span><b id="wCalls">–</b></div>
+          <div class="box"><span class="small dim">win rate</span><b id="wWin">–</b></div>
+          <div class="box"><span class="small dim">per contract</span><b class="mono" id="wPc">–</b></div>
+        </div>
+        <div class="small dim" id="wNote" style="margin-top:8px">Watch only — proving the edge live before any real money.</div>
+      </div>
     </div>
   </div>
 

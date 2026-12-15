@@ -24,6 +24,16 @@ CREATE INDEX IF NOT EXISTS calls_ticker ON calls(ticker);
 """
 
 
+def _block(rs: list[dict]) -> dict:
+    """Scoreboard for a set of settled calls: count, win rate, avg price, cents per contract."""
+    m = len(rs)
+    tot = sum(c["pnl"] for c in rs)
+    wins = sum(1 for c in rs if c["pnl"] > 0)
+    return {"calls": m, "right": wins, "right_rate": (wins / m) if m else None,
+            "avg_price": (sum(c["price"] for c in rs) / m) if m else None,
+            "per_contract": (tot / m) if m else None, "total_per_contract": round(tot, 4)}
+
+
 def fee_per_contract(price: float, rate: float = 0.07, contracts: int = 10) -> float:
     """Kalshi's taker fee per contract (on a typical 10-contract order, rounded up to the cent)."""
     if price <= 0 or price >= 1:
@@ -94,16 +104,21 @@ class CallLog:
         w = " AND ".join(where)
         done = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result!='' AND {w} ORDER BY opened_ts", args)]
         open_ = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result='' AND {w} ORDER BY opened_ts DESC", args)]
-        def block(rs):
-            m = len(rs)
-            tot = sum(c["pnl"] for c in rs)
-            return {"calls": m, "right": sum(1 for c in rs if c["pnl"] > 0),
-                    "right_rate": (sum(1 for c in rs if c["pnl"] > 0) / m) if m else None,
-                    "avg_price": (sum(c["price"] for c in rs) / m) if m else None,
-                    "per_contract": (tot / m) if m else None, "total_per_contract": round(tot, 4)}
-        by_grade = {g: block([c for c in done if c["grade"] == g]) for g in ("A", "B", "C")}
-        return {**block(done), "by_grade": by_grade,
+        by_grade = {g: _block([c for c in done if c["grade"] == g]) for g in ("A", "B", "C")}
+        return {**_block(done), "by_grade": by_grade,
                 "open": open_, "recent": list(reversed(done[-12:]))}
+
+    def grade_a_by_edge(self, strategy: str, since: float | None = None) -> dict:
+        """The settled grade-A calls for one strategy, graded on edge alone (agree=0) to match the
+        blend backtest exactly — so the live watch compares apples to apples with the +5¢ it promised."""
+        from . import rules as rules_mod
+        where, args = ["result!=''", "strategy=?"], [strategy]
+        if since:
+            where.append("opened_ts>=?"); args.append(since)
+        rows = [dict(r) for r in self.db.execute(
+            f"SELECT * FROM calls WHERE {' AND '.join(where)} ORDER BY opened_ts", args)]
+        a = [c for c in rows if c["edge"] is not None and rules_mod.grade(c["edge"]) == "A"]
+        return _block(a)
 
     def markers(self, since_ts: float) -> list[dict]:
         return [dict(r) for r in self.db.execute(

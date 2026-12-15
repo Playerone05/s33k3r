@@ -88,21 +88,35 @@ function renderLive(){
       ? `UP wins if the last-minute average ends above the target. It's above by ${usd(Math.abs(dist))} right now.`
       : `DOWN wins if the last-minute average ends below the target. It's below by ${usd(Math.abs(dist))} right now.`);
   }
-  // the call
-  const {s, watch, none} = bestCall();
-  const sig = s && s.signal;
-  let title, dot = "", why = (s && (s.notes || [])[0]) || "";
-  if (!s) { title = "No strategy is switched on"; why = "Switch one on in Strategies."; }
-  else if (sig === "STALE") { title = "Prices are stale"; dot = "bad"; why = "The bot can't see fresh prices right now, so it won't make a call."; }
-  else if (none) { title = sig === "WAIT" ? "Waiting for its moment" : "Stay out this round";
-                   if (!why) why = reasonFor(s, t); }
-  else { title = (watch ? "Watch only: " : "") + (sig === "YES" ? "UP looks good" : "DOWN looks good"); dot = watch ? "warn" : sig === "YES" ? "ok" : "bad";
-         why = `${s.name}: ` + ((s.notes || []).filter(n => !n.startsWith("not proven"))[0] || `edge ${sc(sig === "YES" ? s.edge_yes : s.edge_no)} after fees.`) +
-               (watch ? " Not proven yet, don't trade on it." : ""); }
+  // the call — the Early-blend "headline" drives it: grade-A early calls are the ones to act on
+  const H = S.headline;
+  let title, dot = "", why = "", grade = null, take = false;
+  if (H){
+    const sig = H.signal; grade = H.grade; take = !!H.take;
+    if (sig === "YES" || sig === "NO"){
+      if (take){ title = sig === "YES" ? "Buy UP" : "Buy DOWN"; dot = sig === "YES" ? "ok" : "bad";
+        why = `Grade-A early call — the setup that cleared about +5¢ a contract in the backtest. Edge ${sc(H.edge)} after fees. Watch only for now.`; }
+      else { title = sig === "YES" ? "UP leaning" : "DOWN leaning"; dot = "warn";
+        why = `Not a grade-A setup${grade ? " (grade " + grade + ")" : ""}. Only grade-A early calls are worth acting on — this one's just being watched.`; }
+    } else if (sig === "STALE"){ title = "Prices are stale"; dot = "bad"; why = "No fresh prices right now, so no call."; }
+    else { title = "Waiting for a grade-A setup"; dot = "";
+      why = (H.notes || [])[0] || "Early blend only acts in the first few minutes of each 15-minute round."; }
+    setText("callEyebrow", "Early blend · the proven setup");
+  } else {
+    const {s, watch, none} = bestCall(); const sig = s && s.signal; grade = s && s.grade;
+    setText("callEyebrow", "The bot's call");
+    if (!s) { title = "No strategy is switched on"; why = "Switch one on in Strategies."; }
+    else if (sig === "STALE") { title = "Prices are stale"; dot = "bad"; why = "The bot can't see fresh prices right now, so it won't make a call."; }
+    else if (none) { title = sig === "WAIT" ? "Waiting for its moment" : "Stay out this round"; why = (s.notes || [])[0] || reasonFor(s, t); }
+    else { title = (watch ? "Watch only: " : "") + (sig === "YES" ? "UP looks good" : "DOWN looks good"); dot = watch ? "warn" : sig === "YES" ? "ok" : "bad";
+      why = `${s.name}: ` + ((s.notes || []).filter(n => !n.startsWith("not proven"))[0] || `edge ${sc(sig === "YES" ? s.edge_yes : s.edge_no)} after fees.`) +
+            (watch ? " Not proven yet, don't trade on it." : ""); }
+  }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
+  $("takePill").hidden = !take; $("callCard").classList.toggle("take", take);
   const cg = $("callGrade");
-  if ((sig === "YES" || sig === "NO") && s && s.grade){ cg.hidden = false; cg.textContent = s.grade; cg.className = "grade " + s.grade.toLowerCase(); }
+  if (grade){ cg.hidden = false; cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
   else { cg.hidden = true; }
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
@@ -191,6 +205,20 @@ async function pollCalls(){
     const b = bg[g] || {}; if (!b.calls) return "";
     return `<span><span class="grade sm ${g.toLowerCase()}" style="width:22px;height:22px;font-size:12px">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
   }).join("") || '<span class="dim3 small">No settled calls yet today.</span>';
+  // grade-A watch: live vs the backtest's +5¢
+  const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {}, tgt = wa.target_per_contract || 0.05;
+  const wb = $("watchBox");
+  if (wb){
+    wb.hidden = false;
+    setText("wCalls", w.calls || 0);
+    setText("wWin", w.right_rate == null ? "–" : pct(w.right_rate));
+    setText("wPc", w.per_contract == null ? "–" : sc(w.per_contract), "mono " + (w.per_contract == null ? "" : cls(w.per_contract)));
+    let note;
+    if (!w.calls) note = "No grade-A early calls settled yet — the bot logs them around the clock as they happen.";
+    else { const cmp = w.per_contract >= tgt ? "matching or beating the backtest" : w.per_contract > 0 ? "positive but under the backtest" : "below zero";
+      note = `${w.calls} settled, live ${sc(w.per_contract)}/contract vs ${sc(tgt)} in the backtest — ${cmp}.${wt.calls ? " " + wt.calls + " today." : ""} Watch only until it clears zero live.`; }
+    setText("wNote", note);
+  }
 }
 
 // ---------------------------------------------------------------- chart

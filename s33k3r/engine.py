@@ -319,6 +319,7 @@ class Engine:
             edge_called = (e_y if sig == "YES" else e_n) if sig in ("YES", "NO") else None
             self.strat_state[st["id"]] = {"signal": sig, "notes": notes, "p": p_s, "edge_yes": e_y, "edge_no": e_n,
                                           "grade": rules_mod.grade(edge_called, agree) if sig in ("YES", "NO") else None,
+                                          "egrade": rules_mod.grade(edge_called) if sig in ("YES", "NO") else None,
                                           "model_used": "blend" if use_blend else "math"}
             self._log_scan(now, m["ticker"], secs_left, st, sig, notes, e_y, e_n)
             if fresh_s and st["active"]:
@@ -355,8 +356,25 @@ class Engine:
             self.store.bump_signals(m["ticker"])
 
     # ----------------------------------------------------------------- strategies
+    HEADLINE = "early_blend"                             # the proven edge drives the main signal
+
+    def _headline(self) -> dict | None:
+        """The one call worth acting on: the Early-blend strategy's signal, flagged `take` only when
+        it's grade A on edge alone (the setup the year of data showed clears zero). Everything else is watching."""
+        st = next((s for s in self.strategies if s["id"] == self.HEADLINE and s["active"]), None)
+        if not st:
+            return None
+        ss = self.strat_state.get(self.HEADLINE) or {}
+        sig = ss.get("signal")
+        eg = ss.get("egrade")
+        edge = (ss.get("edge_yes") if sig == "YES" else ss.get("edge_no")) if sig in ("YES", "NO") else None
+        return {"strategy": self.HEADLINE, "name": st["name"], "signal": sig, "grade": eg,
+                "take": sig in ("YES", "NO") and eg == "A", "edge": edge,
+                "model_used": ss.get("model_used"), "notes": ss.get("notes") or []}
+
     def _primary(self) -> dict:
-        return next((s for s in self.strategies if s["active"]), self.strategies[0])
+        act = [s for s in self.strategies if s["active"]]
+        return next((s for s in act if s["id"] == self.HEADLINE), act[0] if act else self.strategies[0])
 
     def _confirm(self, btc: float | None, now: float, minutes: int) -> float | None:
         """Log change over the last `minutes` (live samples, else 1-minute candles)."""
@@ -493,6 +511,7 @@ class Engine:
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},
             "notes": self.notes if m else [],
             "primary": self._primary()["id"],
+            "headline": self._headline() if m else None,
             "strategies": [{"id": st["id"], "name": st["name"], "active": st["active"],
                             **{k: v for k, v in (self.strat_state.get(st["id"]) or {}).items()}}
                            for st in self.strategies] if m else [],
@@ -583,6 +602,11 @@ class Engine:
         out["strategies"] = [{"id": st["id"], "name": st["name"], "active": st["active"],
                               **{k: v for k, v in self.calls.summary(st["id"]).items() if k not in ("open", "recent")}}
                              for st in self.strategies]
+        hid = self.HEADLINE
+        hname = next((st["name"] for st in self.strategies if st["id"] == hid), hid)
+        out["watch"] = {"strategy": hid, "name": hname, "target_per_contract": 0.05,   # backtest: grade A ≈ +5¢
+                        "all": self.calls.grade_a_by_edge(hid),
+                        "today": self.calls.grade_a_by_edge(hid, since=day)}
         return out
 
     def history(self) -> dict:

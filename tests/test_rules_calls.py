@@ -84,3 +84,17 @@ def test_merge_live_higher_timeframe():
     cs = [{"t": 0, "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 1}]
     m = ind.merge_live(cs, [(120, 3.0), (200, 1.0)], period=300)
     assert m[-1]["h"] == 3.0 and m[-1]["c"] == 1.0 and len(m) == 1
+
+
+def test_grade_a_by_edge_ignores_agreement_bonus():
+    """The watch scoreboard must grade by edge alone, matching the blend backtest —
+    a call that is only grade A because other signals agreed must not count."""
+    db = sqlite3.connect(":memory:"); db.row_factory = sqlite3.Row
+    cl = CallLog(db)
+    tick = {"yes_ask": 0.50, "no_ask": 0.50, "p_fair": 0.6, "no_ask_size": 0, "secs_left": 800, "btc": 90000}
+    cl.add("T1", 1000, "YES", {**tick, "edge_yes": 0.07, "edge_no": -0.1, "agree": 0}, strategy="early_blend")  # A by edge
+    cl.add("T2", 1000, "YES", {**tick, "edge_yes": 0.05, "edge_no": -0.1, "agree": 4}, strategy="early_blend")  # B by edge, A only via agree
+    cl.settle("T1", "yes"); cl.settle("T2", "no")
+    a = cl.grade_a_by_edge("early_blend")
+    assert a["calls"] == 1 and a["right"] == 1                 # only the genuine edge-A call counts
+    assert cl.summary("early_blend")["by_grade"]["A"]["calls"] == 2   # stored grade (with agree) counts both

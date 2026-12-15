@@ -61,6 +61,15 @@ main{position:relative;z-index:1;max-width:1420px;margin:0 auto;padding:22px 26p
 .card.hero{border-color:rgba(165,150,255,.24);
   background:linear-gradient(158deg,rgba(150,135,255,.12),rgba(130,110,255,.03));
   box-shadow:0 34px 80px -28px rgba(80,55,200,.5),inset 0 1px 0 rgba(255,255,255,.09),inset 0 0 60px rgba(140,115,255,.05)}
+.card.hero.take{border-color:var(--accent);
+  box-shadow:0 0 0 1px var(--accent),0 34px 80px -24px var(--accent-glow),inset 0 0 70px rgba(140,115,255,.12);
+  animation:takeGlow 2.6s ease-in-out infinite}
+@keyframes takeGlow{0%,100%{box-shadow:0 0 0 1px var(--accent),0 34px 80px -24px var(--accent-glow),inset 0 0 70px rgba(140,115,255,.1)}
+  50%{box-shadow:0 0 0 1px var(--accent),0 34px 92px -20px var(--accent-glow),inset 0 0 90px rgba(140,115,255,.2)}}
+@media (prefers-reduced-motion:reduce){.card.hero.take{animation:none}}
+.takepill{background:linear-gradient(90deg,var(--accent),var(--accent-deep));color:#fff;
+  font:700 11px/1 var(--mono);letter-spacing:.09em;padding:6px 9px;border-radius:7px;white-space:nowrap;
+  box-shadow:0 0 16px var(--accent-glow)}
 h1{margin:0;font-size:23px;font-weight:600;letter-spacing:-.2px}
 h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
 .title-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 12px;margin-bottom:14px}
