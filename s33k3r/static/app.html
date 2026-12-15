@@ -88,7 +88,7 @@
   </div>
 
   <div class="row">
-    <div class="card main-col">
+    <div class="card" style="flex:1 1 460px;min-width:0">
       <div class="title-row" style="align-items:center">
         <h2 id="chartTitle">Price</h2><span class="lbl" id="chartNote"></span><span class="grow"></span>
         <div class="seg" role="group" aria-label="Timeframe">
@@ -103,6 +103,13 @@
         <span><span class="up">▲</span> / <span class="down">▼</span> how a round ended</span>
         <span>✓ / ✗ was the bot's call right</span>
       </div>
+    </div>
+    <div class="card" style="flex:1 1 460px;min-width:0">
+      <div class="title-row" style="align-items:center">
+        <h2>Live market</h2><span class="lbl">TradingView · Coinbase BTC/USD</span>
+      </div>
+      <div id="tvchart" style="height:360px"></div>
+      <div class="legend"><span class="dim small">Exchange price for context — the bot settles on the BRTI index, shown on the chart at left.</span></div>
     </div>
     <div class="card side-col">
       <h2 style="margin-bottom:6px">What the bot sees</h2>
@@ -247,6 +254,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 </main>
 
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<script src="https://s3.tradingview.com/tv.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -487,8 +487,22 @@ async function loadBacktests(){
   $("blBody").innerHTML = h;
 }
 
+// ================================================================= TradingView (live market, exchange price)
+let tvWidget = null;
+function initTradingView(){
+  if (tvWidget || !window.TradingView || !document.getElementById("tvchart")) return;
+  try {
+    tvWidget = new TradingView.widget({
+      container_id: "tvchart", autosize: true, symbol: "COINBASE:BTCUSD", interval: "1",
+      timezone: "America/Chicago", theme: "dark", style: "1", locale: "en",
+      hide_side_toolbar: false, allow_symbol_change: true, backgroundColor: "rgba(0,0,0,0)"
+    });
+  } catch (e) { /* offline or blocked — leave the pane empty, the bot chart still works */ }
+}
+
 // ================================================================= start
 route();
+initTradingView();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
 setInterval(pollState, 1000);
