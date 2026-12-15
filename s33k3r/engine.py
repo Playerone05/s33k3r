@@ -561,7 +561,19 @@ class Engine:
         out["odds"] = self.store.minute_odds(since) if tf == 60 else []
         out["results"] = self.store.results_since(since)
         out["calls"] = self.calls.markers(since)
+        out["price"] = self._dense_price(since)
         return out
+
+    def _dense_price(self, since: float) -> list[dict]:
+        """A smooth, high-resolution price line (one point per second) for the near view:
+        the CF Benchmarks index Kalshi settles on when we have it (smoothest and most accurate),
+        otherwise the exchange median. Candles stay for the long views."""
+        idx = [(int(t), v) for t, v in self.index if t >= since]
+        pts = idx if len(idx) >= 30 else [(int(t), p) for t, p in self.samples if t >= since]
+        by_sec: dict[int, float] = {}
+        for t, v in pts:
+            by_sec[t] = v                       # one point per second, last value wins
+        return [{"time": t, "value": round(v, 2)} for t, v in sorted(by_sec.items())]
 
     def calls_state(self) -> dict:
         """How the bot's calls did: all strategies together, today and all time, plus each strategy."""

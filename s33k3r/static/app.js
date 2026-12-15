@@ -194,7 +194,7 @@ async function pollCalls(){
 }
 
 // ---------------------------------------------------------------- chart
-let chart = null, candleS = null, targetS = null, tf = "15m", lastRound = null;
+let chart = null, candleS = null, areaS = null, targetS = null, tf = "15m", lastRound = null;
 function makeChart(){
   chart = LightweightCharts.createChart($("chart"), {
     autoSize: true,
@@ -205,6 +205,8 @@ function makeChart(){
     crosshair: {mode: 0, vertLine: {color: "rgba(165,150,255,.35)", labelBackgroundColor: "#211C3B"}, horzLine: {color: "rgba(165,150,255,.35)", labelBackgroundColor: "#211C3B"}},
   });
   candleS = chart.addCandlestickSeries({upColor: "#42E29B", downColor: "#FB7185", borderVisible: false, wickUpColor: "#42E29B", wickDownColor: "#FB7185"});
+  areaS = chart.addAreaSeries({lineColor: "#9B87FF", topColor: "rgba(155,135,255,.30)", bottomColor: "rgba(155,135,255,.015)",
+    lineWidth: 2, lineType: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerRadius: 3});
   targetS = chart.addLineSeries({color: "#9B87FF", lineWidth: 2, lineStyle: 2, lineType: 1, priceLineVisible: false, lastValueVisible: true,
     title: "Target", crosshairMarkerVisible: false});
 }
@@ -217,7 +219,8 @@ async function pollChart(){
   if (!chart) makeChart();
   const want = tf, per = tf === "4H" ? 300 : 60;
   const prec = PDP === 2 ? 0 : PDP;
-  candleS.applyOptions({priceFormat: {type: "price", precision: prec, minMove: Math.pow(10, -prec)}});
+  const pf = {type: "price", precision: prec, minMove: Math.pow(10, -prec)};
+  candleS.applyOptions({priceFormat: pf}); areaS.applyOptions({priceFormat: pf});
   targetS.applyOptions({priceFormat: {type: "price", precision: PDP, minMove: Math.pow(10, -PDP)}});
   let d; try { d = await get("/api/chart?tf=" + per); } catch (e) { return; }
   if (want !== tf || !d.bars || !d.bars.length) return;
@@ -226,8 +229,24 @@ async function pollChart(){
   const bars = d.bars.filter(b => b.time >= from - per);
   const data = bars.map(b => ({...b, time: b.time + TZ}));
   const lastT = bars.length ? bars[bars.length - 1].time : 0;
-  for (let t2 = lastT + per; close && t2 < close; t2 += per) data.push({time: t2 + TZ});   // room for the rest of the round
-  candleS.setData(data);
+  const barSet = new Set(bars.map(b => b.time));
+  // smooth price line (dense per-second data) for the near views; candles for 4H or before data builds up
+  const useArea = tf !== "4H" && Array.isArray(d.price) && d.price.length > 2;
+  let atimes = [], rawLast = lastT;
+  if (useArea){
+    const uniq = []; let last = -1;
+    for (const p of d.price){ if (p.time >= from - 5 && p.time > last){ uniq.push({time: p.time + TZ, value: p.value}); last = p.time; } }
+    areaS.setData(uniq); candleS.setData([]); candleS.setMarkers([]);
+    atimes = uniq.map(p => p.time);                 // shifted times, for snapping markers onto the line
+    rawLast = uniq.length ? uniq[uniq.length - 1].time - TZ : 0;
+  } else {
+    for (let t2 = lastT + per; close && t2 < close; t2 += per) data.push({time: t2 + TZ});   // room for the rest of the round
+    candleS.setData(data); areaS.setData([]); areaS.setMarkers([]);
+  }
+  const markerS = useArea ? areaS : candleS;
+  const snap = ts => { if (!useArea || !atimes.length) return ts; let best = atimes[0], bd = Infinity;
+    for (const a of atimes){ const dd = Math.abs(a - ts); if (dd < bd){ bd = dd; best = a; } } return best; };
+  const inView = t2 => useArea ? (t2 >= from - 60 && t2 <= rawLast) : barSet.has(t2);
   // each round's own target, as steps
   const rounds = (d.results || []).filter(r => r.strike && r.close_ts > from).map(r => ({open: r.open_ts || r.close_ts - 900, close: r.close_ts, strike: r.strike, result: r.result}));
   if (open && d.strike) rounds.push({open, close, strike: d.strike, result: null});
@@ -240,22 +259,22 @@ async function pollChart(){
   // markers: how each round ended, and whether the bot's call was right
   const callsBy = {};
   for (const c of d.calls || []) (callsBy[c.close_ts] = callsBy[c.close_ts] || []).push(c);
-  const barSet = new Set(bars.map(b => b.time)), marks = [];
+  const marks = [];
   for (const r of rounds.filter(r2 => r2.result)){
     const t2 = Math.floor((r.close - 1) / per) * per;
-    if (!barSet.has(t2)) continue;
+    if (!inView(t2)) continue;
     const cs = callsBy[r.close] || [], up = r.result === "yes";
     const right = cs.length ? (cs.some(c => (c.side === "YES") === up) ? " ✓" : " ✗") : "";
-    marks.push({time: t2 + TZ, position: up ? "aboveBar" : "belowBar", color: up ? "#42E29B" : "#FB7185",
+    marks.push({time: snap(t2 + TZ), position: up ? "aboveBar" : "belowBar", color: up ? "#42E29B" : "#FB7185",
                 shape: up ? "arrowUp" : "arrowDown", text: tf === "4H" ? right.trim() : (up ? "Up" : "Down") + right});
   }
   for (const c of (d.calls || []).filter(c2 => c2.close_ts === close)){
     const t2 = Math.floor(c.opened_ts / per) * per;
-    if (barSet.has(t2)) marks.push({time: t2 + TZ, position: c.side === "YES" ? "belowBar" : "aboveBar", color: "#F6C560", shape: "circle", text: "call " + (c.side === "YES" ? "UP" : "DOWN")});
+    if (inView(t2)) marks.push({time: snap(t2 + TZ), position: c.side === "YES" ? "belowBar" : "aboveBar", color: "#F6C560", shape: "circle", text: "call " + (c.side === "YES" ? "UP" : "DOWN")});
   }
   marks.sort((a, b2) => a.time - b2.time);
-  candleS.setMarkers(marks);
-  setText("chartNote", tf === "15m" ? "This round, 1-minute candles" : tf === "1H" ? "Last 4 rounds, each with its own target" : "Last 16 rounds, 5-minute candles");
+  markerS.setMarkers(marks);
+  setText("chartNote", tf === "15m" ? "This round, live price" : tf === "1H" ? "Last 4 rounds, each with its own target" : "Last 16 rounds, 5-minute candles");
   const key = tf + ":" + close;
   if (key !== lastRound && close){ chart.timeScale().setVisibleRange({from: from + TZ, to: close + TZ}); lastRound = key; }
 }
