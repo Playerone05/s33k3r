@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# s33k — short commands for the bot, so you don't have to memorize the long ones.
+#
+# Install once:   ~/s33k3r/deploy/s33k install
+# Then anywhere:  s33k start | stop | restart | status | logs | dash | update
+#                 s33k report | blend | grade | maker | tape | history   (backtests & data)
+ROOT="${S33K3R_ROOT:-$HOME/s33k3r}"
+PY="$ROOT/.venv/bin/python"
+
+usage() {
+  cat <<EOF
+s33k — bot shortcuts
+
+Run the bot:
+  s33k start        start it in the background  (dashboard: http://localhost:8000)
+  s33k stop         stop it
+  s33k restart      restart it (after code changes)
+  s33k status       is it running?
+  s33k logs         watch the live log (Ctrl-C to quit)
+  s33k dash         open the dashboard in your browser
+  s33k update       pull the latest code + restart
+
+Backtests & data (run on your history):
+  s33k report       strategy report card
+  s33k blend        retrain / validate the model
+  s33k grade [..]   candidate-grade backtest     (e.g. s33k grade --left 300)
+  s33k maker        maker-order backtest
+  s33k tape [..]    download the trade tape      (e.g. s33k tape --days 30)
+  s33k history [..] download price history       (e.g. s33k history --all)
+
+  s33k install      add the 's33k' command to your shell (one time)
+EOF
+}
+
+run() { cd "$ROOT" && "$PY" -m "s33k3r.$1" "${@:2}"; }
+
+case "${1:-help}" in
+  install)
+    if sudo ln -sf "$ROOT/deploy/s33k" /usr/local/bin/s33k 2>/dev/null; then
+      echo "Done — you can now type 's33k' from anywhere."
+    else
+      line="alias s33k='$ROOT/deploy/s33k'"
+      grep -qxF "$line" "$HOME/.bashrc" 2>/dev/null || echo "$line" >> "$HOME/.bashrc"
+      echo "Added an 's33k' alias to ~/.bashrc. Run:  source ~/.bashrc"
+    fi ;;
+  start)   systemctl --user start   s33k3r && echo "started → http://localhost:8000" ;;
+  stop)    systemctl --user stop    s33k3r && echo "stopped" ;;
+  restart) systemctl --user restart s33k3r && echo "restarted → http://localhost:8000" ;;
+  status)  systemctl --user status  s33k3r --no-pager ;;
+  logs)    journalctl --user -u s33k3r -f ;;
+  dash)    xdg-open http://localhost:8000 >/dev/null 2>&1 || echo "open http://localhost:8000" ;;
+  update)  cd "$ROOT" && git pull && ./deploy/install.sh ;;
+  report)  run report  "${@:2}" ;;
+  blend)   run blend   "${@:2}" ;;
+  grade)   run grading "${@:2}" ;;
+  maker)   run maker   "${@:2}" ;;
+  tape)    run tape    "${@:2}" ;;
+  history) run history "${@:2}" ;;
+  help|-h|--help|"") usage ;;
+  *) echo "unknown command: $1"; echo; usage; exit 1 ;;
+esac
