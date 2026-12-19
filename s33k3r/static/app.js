@@ -34,9 +34,20 @@ let PDP = 2;                                                         // decimals
 const priceDp = p => p >= 1000 ? 2 : p >= 10 ? 3 : 5;
 const usd = v => v == null ? "–" : "$" + v.toLocaleString("en-US", {minimumFractionDigits: PDP, maximumFractionDigits: PDP});
 const dollars = v => v == null ? "–" : "$" + v.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const money = v => v == null ? "–" : (v >= 0 ? "▲ $" : "▼ $") + Math.abs(v).toFixed(2);
 const cents = v => v == null ? "–" : Math.round(v * 100) + "¢";
+// Number rules (one format everywhere):
+//   per-contract results & edges  sc()    → +4.9¢ / −2.8¢   (always signed, 1 decimal)
+//   totals                         money() → +$1.03 / −48¢   (signed; dollars once it's $1 or more)
+//   prices                         cents() → 52¢             (never signed)
+//   odds                           pct()   → 54%
+//   plain signed numbers           sgn()   → +8.16 / −0.12   (sign, no arrow — arrows mean direction only)
+//   times                          clock() for rounds, ago() for logs and data age
 const sc = (v, d = 1) => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(d) + "¢";
+const money = v => v == null ? "–" : Math.abs(v) >= 1 ? (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toFixed(2) : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(0) + "¢";
+const sgn = (v, d = 2) => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const ago = ts => { if (ts == null) return "–"; const s = Math.max(0, Date.now() / 1000 - ts);
+  return s < 60 ? Math.round(s) + "s ago" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.round(s / 3600) + "h ago" : Math.round(s / 86400) + "d ago"; };
+const age = s => s == null ? "–" : s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
 const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
 const cls = v => v == null ? "" : v >= 0 ? "up" : "down";
 const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
@@ -102,9 +113,10 @@ function renderSetup(){
 }
 
 // ================================================================= LIVE
-let S = null, clockBase = null, calls = null;
+let S = null, clockBase = null, calls = null, lastOk = 0;
 async function pollState(){
-  try { S = await get("/api/state"); } catch (e) { setDot("stBot", "bad"); return; }
+  try { S = await get("/api/state"); } catch (e) { setDot("stBot", "bad"); checkStale(); return; }
+  lastOk = Date.now() / 1000;
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
   renderHeader(); renderLive(); renderSetup();
@@ -117,7 +129,22 @@ function renderHeader(){
   setDot("stBot", S.price_age == null ? "bad" : S.price_age < 10 ? "ok" : "warn");
   const ix = S.index || {};
   setDot("stIndex", ix.status === "live" ? "ok" : ix.status === "off" ? "" : "warn");
-  setText("stIndexTxt", (ix.id || "Index") + (ix.status === "live" ? "" : ": " + (ix.status || "off")));
+  setText("stIndexTxt", (ix.id || "Index") + (ix.status === "live" ? "" : ix.status === "off" ? " off" : " · no key"));
+  setText("stKalshiAge", age(S.kalshi_age), "age " + (S.kalshi_age == null || S.kalshi_age >= 30 ? "bad" : S.kalshi_age >= 15 ? "warn" : ""));
+  setText("stPriceAge", age(S.price_age), "age " + (S.price_age == null || S.price_age >= 15 ? "bad" : S.price_age >= 10 ? "warn" : ""));
+  checkStale();
+}
+// A trading screen must never quietly show old numbers: dim everything and say why.
+function checkStale(){
+  const now = Date.now() / 1000, gone = lastOk && now - lastOk > 10;
+  let msg = "";
+  if (!lastOk && S === null) msg = "";
+  else if (gone) msg = `Can't reach the bot — last update ${age(now - lastOk)} ago. Is it running? (s33k status)`;
+  else if (S && S.price_age != null && S.price_age > 15) msg = `Prices are stale — last exchange price ${age(S.price_age)} ago. Numbers below may be out of date.`;
+  else if (S && S.kalshi_age != null && S.kalshi_age > 30) msg = `Kalshi quotes are stale — last quote ${age(S.kalshi_age)} ago. Odds and edges may be out of date.`;
+  document.body.classList.toggle("stale", !!msg);
+  const el = $("staleBar"); if (!el) return;
+  el.hidden = !msg; if (msg && el.textContent !== msg) el.textContent = msg;
 }
 
 function bestCall(){
@@ -188,9 +215,22 @@ function renderLive(){
   const cg = $("callGrade");
   if (grade){ cg.hidden = false; cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
   else { cg.hidden = true; }
+  // grade-A moment: the call card turns into an action panel
+  const tbx = $("takeBox");
+  if (tbx){
+    tbx.hidden = !take;
+    if (take){
+      const up = H.signal === "YES";
+      $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${up ? "UP" : "DOWN"} side</span><span class="dim small">1 contract · watch only until proven</span>`;
+      setText("tbMax", cents(H.max_price));
+      setText("tbLimit", cents(H.maker_price)); setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge));
+      setText("tbAsk", cents(H.taker_price)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
+      setText("callWhy", "Grade-A early call — the setup that cleared about +5¢ a contract in the backtest.");
+    }
+  }
   // maker entry tip — post a limit at the bid instead of paying the ask
   const mt = $("makerTip");
-  if (H && H.maker_price != null && (H.signal === "YES" || H.signal === "NO")){
+  if (!take && H && H.maker_price != null && (H.signal === "YES" || H.signal === "NO")){
     mt.hidden = false;
     mt.innerHTML = `<b>Better entry:</b> post a limit buy at <b>${cents(H.maker_price)}</b> (maker) for ~${sc(H.maker_edge)} edge — vs ${sc(H.edge)} paying ${cents(H.taker_price)} now. Saves the spread, but your limit may not fill.`;
   } else mt.hidden = true;
@@ -219,9 +259,9 @@ function renderLive(){
   const ind = t.ind || {};
   setText("dRsi", ind.rsi == null ? "–" : ind.rsi.toFixed(1) + (ind.rsi >= 70 ? ", high" : ind.rsi <= 30 ? ", low" : ", neutral"));
   const mh = S.macd_hist;
-  setText("dMacd", mh == null ? "–" : (mh >= 0 ? "▲ +" : "▼ −") + Math.abs(mh).toFixed(2), "mono " + cls(mh));
+  setText("dMacd", sgn(mh), "mono " + cls(mh));
   const vv = ind.vs_vwap != null && t.btc ? ind.vs_vwap / t.btc : null;
-  setText("dVwap", vv == null ? "–" : (vv >= 0 ? "▲ " : "▼ ") + Math.abs(vv * 100).toFixed(3) + "% " + (vv >= 0 ? "above" : "below"), "mono " + cls(vv));
+  setText("dVwap", vv == null ? "–" : sgn(vv * 100, 3) + "%", "mono " + cls(vv));
   const b = S.book;
   if (b && b.yes && b.no){
     const dy = b.yes.reduce((a, r) => a + r[1], 0), dn = b.no.reduce((a, r) => a + r[1], 0), share = dy / Math.max(dy + dn, 1);
@@ -273,6 +313,12 @@ function tickClock(){
   const now = clockBase.now + (Date.now() / 1000 - clockBase.at);
   const left = Math.max(0, clockBase.close - now), span = Math.max(60, clockBase.close - clockBase.open);
   setText("ringTime", Math.floor(left / 60) + ":" + String(Math.floor(left % 60)).padStart(2, "0"));
+  const H = S && S.headline;
+  if (H && H.take && H.window_end_ts){
+    const wl = Math.max(0, H.window_end_ts - now);
+    setText("tbWin", wl > 0 ? Math.floor(wl / 60) + ":" + String(Math.floor(wl % 60)).padStart(2, "0") : "closed", "mono " + (wl < 30 ? "warn" : ""));
+    const wb = $("tbWinBar"); if (wb) { wb.style.width = Math.min(100, 100 * wl / 120) + "%"; wb.classList.toggle("late", wl < 30); }
+  }
   const tb = $("timeBar");
   if (tb){ tb.style.width = (100 * left / span).toFixed(2) + "%"; tb.classList.toggle("late", left < 60); }
   $("ringSvg").setAttribute("aria-label", `${Math.floor(left / 60)} minutes ${Math.floor(left % 60)} seconds left in this round`);
@@ -281,7 +327,7 @@ function tickClock(){
 async function pollCalls(){
   try { calls = await get("/api/calls"); } catch (e) { return; }
   const d = calls.today || {};
-  setText("cdResult", d.calls ? (d.total_per_contract >= 0 ? "+" : "−") + Math.abs(d.total_per_contract * 100).toFixed(0) + "¢" : "None yet", d.calls ? "mono " + cls(d.total_per_contract) : "empty-val");
+  setText("cdResult", d.calls ? money(d.total_per_contract) : "None yet", d.calls ? "mono " + cls(d.total_per_contract) : "empty-val");
 
   setText("cdRight", d.calls ? `${d.right} of ${d.calls}` : "–");
   setText("cdPrice", d.avg_price == null ? "–" : cents(d.avg_price));
@@ -574,7 +620,7 @@ async function loadStrategies(){
     sc2.scans = (sc2.scans || []).filter(x => onIds.has(x.strategy)).slice(0, 15);
     sc2.blocks_today = (sc2.blocks_today || []).filter(x => onIds.has(x.strategy));
     const names = Object.fromEntries(st.strategies.map(s => [s.id, s.name]));
-    $("scanRows").innerHTML = (sc2.scans || []).map(x => `<tr><td class="mono dim">${clockS(x.ts)}</td><th scope="row" style="font-weight:600">${esc(names[x.strategy] || x.strategy)}</th>
+    $("scanRows").innerHTML = (sc2.scans || []).map(x => `<tr><td class="mono dim" title="${clockS(x.ts)}">${ago(x.ts)}</td><th scope="row" style="font-weight:600">${esc(names[x.strategy] || x.strategy)}</th>
       <td class="${x.signal === "YES" ? "up" : x.signal === "NO" ? "down" : "dim"}" style="font-weight:600">${x.signal === "YES" ? "▲ UP" : x.signal === "NO" ? "▼ DOWN" : x.signal === "WAIT" ? "Waiting" : x.signal === "STALE" ? "Stale" : "No trade"}</td>
       <td>${esc(human(x.reason || ""))}</td></tr>`).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
     const top = (sc2.blocks_today || [])[0];
@@ -668,8 +714,20 @@ async function loadDecisions(){
   try { DL = await get("/api/decisions?n=40"); } catch (e) { return; }
   renderDecisions();
 }
+function renderRounds(){
+  const el = $("roundStrip"); if (!el || !DL) return;
+  const done = (DL.rows || []).filter(r => r.result).slice(0, 8).reverse();
+  el.innerHTML = '<span class="rlbl">Last 8</span>' + (done.map(r => {
+    const up = r.result === "yes", took = r.decision === "take" || r.decision === "watch";
+    const won = took && r.pnl != null ? r.pnl > 0 : null;
+    const tip = `${clock(r.open_ts)} · ${up ? "UP" : "DOWN"} won` + (took ? ` · bot ${r.side === "YES" ? "UP" : "DOWN"} ${sc(r.pnl)}` : " · stayed out");
+    return `<span class="rchip ${up ? "up" : "down"}${took ? " took" : ""}" title="${esc(tip)}">${up ? "▲" : "▼"}${took ? `<i class="${won ? "w" : "l"}">${won ? "✓" : "✗"}</i>` : ""}</span>`;
+  }).join("") || '<span class="dim3 small">Rounds show here as they settle.</span>')
+    + '<span class="grow"></span><span class="rlegend"><span class="rchip took mini"></span> bot called it</span>';
+}
 function renderDecisions(){
   if (!DL) return;
+  renderRounds();
   const c = DL.counts || {}, rows = (DL.rows || []).filter(r => dlFilter === "all" ? true : dlFilter === "calls" ? (r.decision === "take" || r.decision === "watch") : r.decision === "skip");
   const taken = (DL.rows || []).filter(r => r.decision === "take" && r.pnl != null), tp = taken.reduce((a, r) => a + r.pnl, 0);
   $("dlSum").innerHTML = `<span><b>${c.rounds || 0}</b> rounds</span><span><b class="acc">${c.take || 0}</b> taken</span><span><b>${c.watch || 0}</b> watched</span><span><b>${c.skip || 0}</b> skipped</span>`

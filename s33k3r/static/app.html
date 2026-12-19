@@ -26,13 +26,14 @@
   <div class="grow"></div>
   <span class="coin" id="coin">Bitcoin</span>
   <div class="status">
-    <span><i class="dot" id="stKalshi"></i>Kalshi</span>
-    <span><i class="dot" id="stIndex"></i><span id="stIndexTxt">BRTI index</span></span>
-    <span><i class="dot" id="stBot"></i>Prices</span>
+    <span title="Age of the latest Kalshi quote"><i class="dot" id="stKalshi"></i>Kalshi <b class="age" id="stKalshiAge">–</b></span>
+    <span title="BRTI settlement index"><i class="dot" id="stIndex"></i><span id="stIndexTxt">BRTI</span></span>
+    <span title="Age of the latest exchange price"><i class="dot" id="stBot"></i>Prices <b class="age" id="stPriceAge">–</b></span>
   </div>
 </header>
 
 <main>
+<div id="staleBar" class="stalebar" role="alert" hidden></div>
 <div id="setupBar" class="setup" role="status" hidden></div>
 <!-- ============================================================ LIVE -->
 <section class="page" data-page="live" aria-label="Live">
@@ -87,6 +88,7 @@
           <button type="button" data-tf="4H" aria-pressed="false">4H</button>
         </div>
       </div>
+      <div class="rounds" id="roundStrip" aria-label="Last 8 rounds"></div>
       <div class="chartwrap" id="botPane"><div id="chart"></div><div class="chart-empty" id="chartEmpty"><span>Waiting for prices…</span></div></div>
       <div id="tvchart" hidden></div>
       <div class="legend" id="botLegend">
@@ -133,6 +135,16 @@
         <span id="takePill" class="takepill" hidden>TAKE THIS</span>
       </div>
       <p class="why" id="callWhy"></p>
+      <div id="takeBox" class="takebox" hidden>
+        <div class="tb-side" id="tbSide">–</div>
+        <div class="tb-grid">
+          <div><span>Pay up to</span><b class="mono" id="tbMax">–</b><em>still grade A</em></div>
+          <div><span>Limit at</span><b class="mono" id="tbLimit">–</b><em id="tbLimitEdge">maker</em></div>
+          <div><span>Ask now</span><b class="mono" id="tbAsk">–</b><em id="tbAskEdge">taker</em></div>
+        </div>
+        <div class="tb-window"><span>Entry window closes in</span><b class="mono" id="tbWin">–:––</b></div>
+        <div class="tbar"><i id="tbWinBar"></i></div>
+      </div>
       <div id="makerTip" class="makertip" hidden></div>
       <div class="kv" id="callFlip" title="Chance the side that's ahead gets flipped before the window closes" hidden>
         <span class="dim">Flip risk</span><span class="mono" id="callFlipN">–</span></div>

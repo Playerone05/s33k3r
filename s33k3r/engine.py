@@ -383,9 +383,22 @@ class Engine:
                 if maker_px >= taker_px:
                     maker_px = round(bid, 2)                     # …unless the spread is one tick: just join the bid
                 maker_edge = edge(p_side, maker_px, config.FEE_CONTRACTS, config.FEE_RATE)
+        # the most you can pay and still be grade A (edge after fees at or above the A cut)
+        max_px = None
+        if m and sig in ("YES", "NO") and ss.get("p") is not None:
+            p_side = ss["p"] if sig == "YES" else 1 - ss["p"]
+            a_cut = dict(rules_mod.GRADE_CUTS)["A"]
+            for c in range(99, 0, -1):
+                if edge(p_side, c / 100, config.FEE_CONTRACTS, config.FEE_RATE) >= a_cut:
+                    max_px = c / 100
+                    break
+        # the strategy's entry window: when it stops looking for an entry this round
+        r = st.get("rules") or {}
+        win_end = (m["close_ts"] - r.get("min_secs_left", 0)) if m and m.get("close_ts") else None
         return {"strategy": self.HEADLINE, "name": st["name"], "signal": sig, "grade": eg,
                 "take": sig in ("YES", "NO") and eg == "A", "edge": tedge,
                 "maker_price": maker_px, "maker_edge": maker_edge, "taker_price": taker_px,
+                "max_price": max_px, "window_end_ts": win_end,
                 "model_used": ss.get("model_used"), "notes": ss.get("notes") or []}
 
     def _primary(self) -> dict:
