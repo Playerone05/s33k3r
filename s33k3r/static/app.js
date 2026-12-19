@@ -57,13 +57,58 @@ function route(){
 }
 window.addEventListener("hashchange", route);
 
+// ---------------------------------------------------------------- plain English
+// Engine notes are written for debugging. This turns them into short sentences for the dashboard,
+// and pulls setup problems out into one banner instead of repeating them in every panel.
+const SIDE = {YES: "UP", NO: "DOWN"};
+function human(n){
+  if (!n) return "";
+  let s = String(n);
+  if (/no trained blend yet/.test(s)) return "Model not trained yet — see the setup note at the top.";
+  if (/^not proven yet/.test(s)) return "Watch only until it's proven live.";
+  s = s.replace(/^(YES|NO) ([+−-]?[\d.]+¢) skipped: /, (_, side, e) => `${SIDE[side]} has ${e} edge but `);
+  s = s.replace(/price (\d+)¢ outside (\d+)–(\d+)¢/, "the price ($1¢) is outside its $2–$3¢ range")
+       .replace(/spread (\d+)¢ too wide/, "the spread ($1¢) is too wide")
+       .replace(/start price is our estimate, needs ([+\d]+)¢/, "the start price is only an estimate (needs $1¢ edge)")
+       .replace(/^outside its time window.*$/, "Not in its time window this round.")
+       .replace(/^no side has enough edge$/, "Neither side has enough edge after fees.")
+       .replace(/^missing or old data$/, "Prices are missing or stale.")
+       .replace(/^moved ([+−-][\d.]+%), needs ≥ ([\d.]+%)$/, "Price moved $1; needs at least $2.");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function setupIssues(){
+  const out = [];
+  if ((S.strategies || []).some(x => (x.notes || []).some(n => /no trained blend yet/.test(n))))
+    out.push({id: "blend", title: "Train the model", text: "Early blend needs a trained model before it can make calls.", cmd: "s33k blend"});
+  const ix = (S.index || {}).status || "";
+  if (/needs your Kalshi key/.test(ix))
+    out.push({id: "key", title: "Connect your Kalshi key", text: "Prices then come from the BRTI index Kalshi settles on.", link: "#portfolio"});
+  return out;
+}
+function renderSetup(){
+  const el = $("setupBar"); if (!el) return;
+  let hid = {}; try { hid = JSON.parse(sessionStorage.getItem("s33k3r_setup_hide") || "{}"); } catch (e) {}
+  const items = setupIssues().filter(x => !hid[x.id]);
+  el.hidden = !items.length;
+  if (!items.length) return;
+  const sig = items.map(x => x.id).join(",");
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.innerHTML = `<span class="setup-tag">Setup</span>` + items.map(x => `<span class="setup-item"><b>${esc(x.title)}</b> <span class="dim">${esc(x.text)}</span>
+      ${x.cmd ? `<code>${esc(x.cmd)}</code>` : ""}${x.link ? `<a href="${x.link}">How →</a>` : ""}</span>`).join("")
+    + `<span class="grow"></span><button type="button" class="setup-x" aria-label="Hide for now">✕</button>`;
+  el.querySelector(".setup-x").onclick = () => { items.forEach(x => hid[x.id] = 1);
+    try { sessionStorage.setItem("s33k3r_setup_hide", JSON.stringify(hid)); } catch (e) {} el.hidden = true; };
+}
+
 // ================================================================= LIVE
 let S = null, clockBase = null, calls = null;
 async function pollState(){
   try { S = await get("/api/state"); } catch (e) { setDot("stBot", "bad"); return; }
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
-  renderHeader(); renderLive();
+  renderHeader(); renderLive(); renderSetup();
+  if (document.body.classList.contains("loading")){ document.body.classList.remove("loading"); hideSplash(); }
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
 function renderHeader(){
@@ -97,6 +142,7 @@ function renderLive(){
   setText("tgRound", `${coin} 15-minute round, ${clock(m.open_ts)} to ${clock(m.close_ts)}`);
   setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "(from the BRTI index)" : "(our estimate until Kalshi posts it)");
   setText("tgTarget", usd(t.strike));
+  if ($("chartEmpty") && t.btc != null) $("chartEmpty").hidden = true;
   setText("tgNow", usd(t.btc));
   const dist = t.btc != null ? t.btc - t.strike : null;
   setText("tgDist", dist == null ? "–" : (dist >= 0 ? "▲ " : "▼ ") + usd(Math.abs(dist)).replace("$", "$") + (dist >= 0 ? " above" : " below"),
@@ -124,14 +170,14 @@ function renderLive(){
         why = `Not a grade-A setup${grade ? " (grade " + grade + ")" : ""}. Only grade-A early calls are worth acting on — this one's just being watched.`; }
     } else if (sig === "STALE"){ title = "Prices are stale"; dot = "bad"; why = "No fresh prices right now, so no call."; }
     else { title = "Waiting for a grade-A setup"; dot = "";
-      why = (H.notes || [])[0] || "Early blend only acts in the first few minutes of each 15-minute round."; }
+      why = human((H.notes || [])[0]) || "Early blend only acts in the first few minutes of each 15-minute round."; }
     setText("callEyebrow", "Early blend · the proven setup");
   } else {
     const {s, watch, none} = bestCall(); const sig = s && s.signal; grade = s && s.grade;
     setText("callEyebrow", "The bot's call");
     if (!s) { title = "No strategy is switched on"; why = "Switch one on in Strategies."; }
     else if (sig === "STALE") { title = "Prices are stale"; dot = "bad"; why = "The bot can't see fresh prices right now, so it won't make a call."; }
-    else if (none) { title = sig === "WAIT" ? "Waiting for its moment" : "Stay out this round"; why = (s.notes || [])[0] || reasonFor(s, t); }
+    else if (none) { title = sig === "WAIT" ? "Waiting for its moment" : "Stay out this round"; why = human((s.notes || [])[0]) || reasonFor(s, t); }
     else { title = (watch ? "Watch only: " : "") + (sig === "YES" ? "UP looks good" : "DOWN looks good"); dot = watch ? "warn" : sig === "YES" ? "ok" : "bad";
       why = `${s.name}: ` + ((s.notes || []).filter(n => !n.startsWith("not proven"))[0] || `edge ${sc(sig === "YES" ? s.edge_yes : s.edge_no)} after fees.`) +
             (watch ? " Not proven yet, don't trade on it." : ""); }
@@ -188,8 +234,8 @@ function renderLive(){
     const cl = fl.yes_share > 0.58 ? "up" : fl.yes_share < 0.42 ? "down" : "";
     setText("dFlow", `${(fl.yes_share * 100).toFixed(0)}% UP · ${fl.trades} trades → ${lean}`, cl);
   } else setText("dFlow", fl ? `${fl.trades || 0} trades` : "–");
-  setText("dSrc", t.price_source === "cf index" ? "Source: " + (S.index.id || "index") + " (settles)" : "Source: median of " + Object.keys(t.btc_sources || {}).length + " exchanges");
-  setText("dRec", `rec ${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book`);
+  setText("dSrc", t.price_source === "cf index" ? (S.index.id || "Index") + " · settles" : Object.keys(t.btc_sources || {}).length + "-exchange median");
+  setText("dRec", `${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book saved`);
   // strategies right now
   const all = S.strategies || [];
   setText("sCount", `${all.filter(x => x.active).length} on, ${all.filter(x => !x.active).length} off`);
@@ -200,8 +246,8 @@ function renderLive(){
     const firing = x.signal === "YES" || x.signal === "NO";
     const state = firing ? (x.signal === "YES" ? ["up", "▲ UP"] : ["down", "▼ DOWN"])
                 : x.signal === "WAIT" ? ["idle", "Waiting"] : x.signal === "STALE" ? ["warn", "Stale"] : ["idle", "No trade"];
-    const note = (x.notes || []).filter(n => !n.startsWith("not proven"))[0]
-      || (firing ? `edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` : reasonFor(x, {}).replace(x.name + ": ", ""));
+    const note = human((x.notes || []).filter(n => !n.startsWith("not proven"))[0])
+      || (firing ? `Edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` : human(reasonFor(x, {}).replace(x.name + ": ", "")));
     const gr = firing && x.grade ? `<span class="grade xs ${x.grade.toLowerCase()}">${x.grade}</span>` : "";
     const r = rec[x.id] || {};
     const head = x.id === "early_blend" ? '<span class="tag acc" title="drives the main signal">headline</span>' : w ? '<span class="tag watch">watch only</span>' : "";
@@ -215,7 +261,7 @@ function renderLive(){
 
 function reasonFor(s, t){
   // fill in when a strategy says "no trade" without a note: compare the best edge with what it needs
-  if (s.signal === "WAIT") return `${s.name}: outside its time window in this round.`;
+  if (s.signal === "WAIT") return `${s.name}: not in its time window this round.`;
   const best = Math.max(s.edge_yes ?? -9, s.edge_no ?? -9), need = s.id === S.primary ? (S.settings || {}).min_edge : null;
   if (best > -9 && need != null) return `${s.name}: best edge ${sc(best)} after fees, needs ${Math.round(need * 100)}¢.`;
   if (best > -9) return `${s.name}: best edge ${sc(best)} after fees, not enough for its rules.`;
@@ -235,16 +281,16 @@ function tickClock(){
 async function pollCalls(){
   try { calls = await get("/api/calls"); } catch (e) { return; }
   const d = calls.today || {};
-  setText("cdResult", d.calls ? (d.total_per_contract >= 0 ? "▲ " : "▼ ") + Math.abs(d.total_per_contract * 100).toFixed(0) + "¢" : "No calls", "mono " + (d.calls ? cls(d.total_per_contract) : ""));
+  setText("cdResult", d.calls ? (d.total_per_contract >= 0 ? "+" : "−") + Math.abs(d.total_per_contract * 100).toFixed(0) + "¢" : "None yet", d.calls ? "mono " + cls(d.total_per_contract) : "empty-val");
 
   setText("cdRight", d.calls ? `${d.right} of ${d.calls}` : "–");
   setText("cdPrice", d.avg_price == null ? "–" : cents(d.avg_price));
-  setText("cdAll", calls.calls ? `${calls.right} of ${calls.calls}, ${sc(calls.per_contract)} each` : "–");
+  setText("cdAll", calls.calls ? `${calls.right}/${calls.calls} · ${sc(calls.per_contract)}` : "None yet", calls.calls ? "mono sm" : "empty-val");
   const bg = calls.by_grade || {};
   $("cdGrades").innerHTML = ["A", "B", "C"].map(g => {
     const b = bg[g] || {}; if (!b.calls) return "";
     return `<span><span class="grade xs ${g.toLowerCase()}">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
-  }).join("") || '<span class="dim3 small">No settled calls yet today.</span>';
+  }).join("") || '<span class="dim3 small">Grades show here once today\'s calls settle.</span>';
   // grade-A watch: live vs the backtest's +5¢
   const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {}, tgt = wa.target_per_contract || 0.05;
   const wb = $("watchBox");
@@ -530,7 +576,7 @@ async function loadStrategies(){
     const names = Object.fromEntries(st.strategies.map(s => [s.id, s.name]));
     $("scanRows").innerHTML = (sc2.scans || []).map(x => `<tr><td class="mono dim">${clockS(x.ts)}</td><th scope="row" style="font-weight:600">${esc(names[x.strategy] || x.strategy)}</th>
       <td class="${x.signal === "YES" ? "up" : x.signal === "NO" ? "down" : "dim"}" style="font-weight:600">${x.signal === "YES" ? "▲ UP" : x.signal === "NO" ? "▼ DOWN" : x.signal === "WAIT" ? "Waiting" : x.signal === "STALE" ? "Stale" : "No trade"}</td>
-      <td>${esc(x.reason || "")}</td></tr>`).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
+      <td>${esc(human(x.reason || ""))}</td></tr>`).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
     const top = (sc2.blocks_today || [])[0];
     setText("blockTop", top ? `Most common today: ${top.reason} (${names[top.strategy] || top.strategy}, ${Math.round(top.share * 100)}%)` : "");
   } catch (e) {}
@@ -592,9 +638,27 @@ function initTradingView(){
   } catch (e) { /* offline or blocked — leave the pane empty, the bot chart still works */ }
 }
 
+// chart source tabs: the bot's BRTI chart or the exchange (TradingView), one panel
+document.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click", () => {
+  const tv = b.dataset.src === "tv";
+  document.querySelectorAll("[data-src]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  $("botPane").hidden = tv; $("botLegend").hidden = tv; $("tfSeg").style.visibility = tv ? "hidden" : "";
+  $("tvchart").hidden = !tv; $("tvLegend").hidden = !tv;
+  if (tv) initTradingView(); else if (chart) setTimeout(() => chart.timeScale().fitContent(), 0);
+}));
+function hideSplash(){
+  const sp = $("splash"); if (!sp || sp.classList.contains("out")) return;
+  sp.classList.add("out"); setTimeout(() => sp.remove(), 450);
+}
+(function splashOnce(){                    // the full logo, once per browser session, never blocking for long
+  const sp = $("splash"); if (!sp) return;
+  let seen = false; try { seen = sessionStorage.getItem("s33k3r_splash") === "1"; sessionStorage.setItem("s33k3r_splash", "1"); } catch (e) {}
+  if (seen) { sp.remove(); return; }
+  sp.classList.add("on"); setTimeout(hideSplash, 2200);
+})();
+
 // ================================================================= start
 route();
-initTradingView();
 paintAlertBtn();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
@@ -620,7 +684,7 @@ function renderDecisions(){
     const oth = (r.others || []).length ? `<span class="dim3" title="${esc(r.others.map(o => o.strategy + " " + o.side).join(", "))}"> · +${r.others.length} other</span>` : "";
     return `<tr class="dl-${d[0]}"><td class="mono">${clock(r.open_ts)}<span class="dim3"> · ${usd(r.strike)}</span></td>
       <td><span class="dec ${d[0]}">${d[1]}</span></td><td>${side}</td><td class="num">${ge}</td>
-      <td class="why dim">${esc(r.reason || "")}${oth}</td><td>${res}</td><td class="num">${pl}</td></tr>`;
+      <td class="why dim">${esc(human(r.reason || ""))}${oth}</td><td>${res}</td><td class="num">${pl}</td></tr>`;
   }).join("") || '<tr><td colspan="7" class="dim">Nothing here yet. Every round gets a row once the bot has watched it.</td></tr>';
 }
 document.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", () => {

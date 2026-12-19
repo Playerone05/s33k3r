@@ -5,17 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>s33k3r</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/brand/mark-64.png">
+<link rel="apple-touch-icon" href="/static/brand/mark-256.png">
+<meta name="theme-color" content="#07060E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<div class="glow a" aria-hidden="true"></div><div class="glow b" aria-hidden="true"></div>
+<body class="loading">
+<div id="splash" aria-hidden="true"><img src="/static/brand/logo-full-640.jpg" alt=""></div>
 
 <header>
-  <div class="brand">
-    <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11" stroke="#7CD3CF" stroke-width="1.6" opacity=".55"/><circle cx="13" cy="13" r="5.5" stroke="#7CD3CF" stroke-width="1.6"/><path d="M13 2v4M13 20v4M2 13h4M20 13h4" stroke="#7CD3CF" stroke-width="1.6" stroke-linecap="round"/></svg>
-    s33k3r
-  </div>
+  <a class="brand" href="#live" aria-label="s33k3r home"><img class="logo" src="/static/brand/mark-round-128.png" alt="" width="28" height="28"><span>s33k3r</span></a>
   <nav aria-label="Main">
     <a href="#live" data-nav="live">Live</a>
     <a href="#portfolio" data-nav="portfolio">Portfolio</a>
@@ -33,6 +33,7 @@
 </header>
 
 <main>
+<div id="setupBar" class="setup" role="status" hidden></div>
 <!-- ============================================================ LIVE -->
 <section class="page" data-page="live" aria-label="Live">
   <!-- primary: the market strip — the one thing to read first -->
@@ -73,28 +74,28 @@
 
   <div class="live-grid">
   <div class="col">
-    <div class="charts">
-      <div class="card">
-        <div class="title-row">
-          <h2 id="chartTitle">Price</h2><span class="lbl" id="chartNote"></span><span class="grow"></span>
-          <div class="seg" role="group" aria-label="Timeframe">
-            <button type="button" data-tf="15m" aria-pressed="true">15m</button>
-            <button type="button" data-tf="1H" aria-pressed="false">1H</button>
-            <button type="button" data-tf="4H" aria-pressed="false">4H</button>
-          </div>
+    <div class="card chartcard">
+      <div class="title-row">
+        <div class="seg tabs" role="group" aria-label="Chart source">
+          <button type="button" data-src="bot" aria-pressed="true"><span id="chartTitle">Price</span></button>
+          <button type="button" data-src="tv" aria-pressed="false">Exchange</button>
         </div>
-        <div id="chart"></div>
-        <div class="legend">
-          <span><i style="border-top:2px dashed var(--accent)"></i>Target per round</span>
-          <span><span class="up">▲</span>/<span class="down">▼</span> round result</span>
-          <span>✓/✗ bot's call</span>
+        <span class="lbl" id="chartNote"></span><span class="grow"></span>
+        <div class="seg" role="group" aria-label="Timeframe" id="tfSeg">
+          <button type="button" data-tf="15m" aria-pressed="true">15m</button>
+          <button type="button" data-tf="1H" aria-pressed="false">1H</button>
+          <button type="button" data-tf="4H" aria-pressed="false">4H</button>
         </div>
       </div>
-      <div class="card">
-        <div class="title-row"><h2>Live market</h2><span class="lbl">TradingView · Coinbase</span></div>
-        <div id="tvchart"></div>
-        <div class="legend"><span>Exchange price for context. The bot settles on the BRTI index (left).</span></div>
+      <div class="chartwrap" id="botPane"><div id="chart"></div><div class="chart-empty" id="chartEmpty"><span>Waiting for prices…</span></div></div>
+      <div id="tvchart" hidden></div>
+      <div class="legend" id="botLegend">
+        <span><i style="border-top:2px dashed var(--accent)"></i>Target per round</span>
+        <span><span class="up">▲</span>/<span class="down">▼</span> round result</span>
+        <span>✓/✗ bot's call</span>
+        <span class="grow"></span><span class="dim3">BRTI index — what Kalshi settles on</span>
       </div>
+      <div class="legend" id="tvLegend" hidden><span class="dim3">Coinbase BTC/USD from TradingView, for context only. The bot settles on the BRTI index.</span></div>
     </div>
 
     <div class="card">
