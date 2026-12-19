@@ -34,8 +34,9 @@
 <main>
 <!-- ============================================================ LIVE -->
 <section class="page" data-page="live" aria-label="Live">
-  <div class="row">
-    <div class="card hero main-col target" aria-label="Target">
+  <div class="live-grid">
+  <div class="col">
+    <div class="card hero target" aria-label="Target">
       <div style="flex:1 1 340px;min-width:0;display:flex;flex-direction:column;gap:12px">
         <div class="lbl" id="tgRound">Waiting for the current round…</div>
         <div><div class="lbl">Target to beat <span id="tgEst" class="dim3"></span></div><div class="big" id="tgTarget">–</div></div>
@@ -60,7 +61,52 @@
       </div>
     </div>
 
-    <div class="card hero side-col" id="callCard" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
+    <div class="charts">
+    <div class="card">
+      <div class="title-row" style="align-items:center">
+        <h2 id="chartTitle">Price</h2><span class="lbl" id="chartNote"></span><span class="grow"></span>
+        <div class="seg" role="group" aria-label="Timeframe">
+          <button type="button" data-tf="15m" aria-pressed="true">15m</button>
+          <button type="button" data-tf="1H" aria-pressed="false">1H</button>
+          <button type="button" data-tf="4H" aria-pressed="false">4H</button>
+        </div>
+      </div>
+      <div id="chart"></div>
+      <div class="legend">
+        <span><i style="border-top:2px dashed var(--accent)"></i>Target for each round</span>
+        <span><span class="up">▲</span> / <span class="down">▼</span> how a round ended</span>
+        <span>✓ / ✗ was the bot's call right</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="title-row" style="align-items:center">
+        <h2>Live market</h2><span class="lbl">TradingView · Coinbase BTC/USD</span>
+      </div>
+      <div id="tvchart" style="height:360px"></div>
+      <div class="legend"><span class="dim small">Exchange price for context — the bot settles on the BRTI index, shown on the chart at left.</span></div>
+    </div>
+    </div>
+    <div class="bottom">
+    <div class="card">
+      <div class="title-row"><h2>Strategies right now</h2><span class="lbl" id="sCount"></span><span class="grow"></span><a href="#strategies" class="small">Manage strategies</a></div>
+      <div class="sgrid" id="sGrid"></div>
+      <div class="note" id="sOff" style="margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <div class="title-row"><h2>The bot's calls today</h2><span class="lbl">if you bought 1 contract on each</span></div>
+      <div class="stats">
+        <div class="stat"><span class="small dim">Result after fees</span><b id="cdResult">–</b></div>
+        <div class="stat"><span class="small dim">Calls right</span><b id="cdRight">–</b></div>
+        <div class="stat"><span class="small dim">Average price</span><b id="cdPrice" style="font-size:18px">–</b></div>
+        <div class="stat"><span class="small dim">All time</span><b id="cdAll" style="font-size:18px">–</b></div>
+      </div>
+      <div class="chips" id="cdGrades" style="margin-top:12px"></div>
+      <div class="note" style="margin-top:10px">Grade = the bot's edge after fees (A is best). Being right isn't enough: at 58¢ a right call earns ~42¢ and a wrong one costs 58¢.</div>
+    </div>
+    </div>
+  </div>
+  <div class="col side">
+    <div class="card hero" id="callCard" aria-label="The bot's call" style="display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;gap:13px">
         <div class="grade" id="callGrade" title="Call grade" hidden></div>
         <div style="flex:1;min-width:0">
@@ -99,33 +145,7 @@
         <div class="small dim" id="wNote" style="margin-top:8px">Watch only — proving the edge live before any real money.</div>
       </div>
     </div>
-  </div>
-
-  <div class="row">
-    <div class="card" style="flex:1 1 460px;min-width:0">
-      <div class="title-row" style="align-items:center">
-        <h2 id="chartTitle">Price</h2><span class="lbl" id="chartNote"></span><span class="grow"></span>
-        <div class="seg" role="group" aria-label="Timeframe">
-          <button type="button" data-tf="15m" aria-pressed="true">15m</button>
-          <button type="button" data-tf="1H" aria-pressed="false">1H</button>
-          <button type="button" data-tf="4H" aria-pressed="false">4H</button>
-        </div>
-      </div>
-      <div id="chart"></div>
-      <div class="legend">
-        <span><i style="border-top:2px dashed var(--accent)"></i>Target for each round</span>
-        <span><span class="up">▲</span> / <span class="down">▼</span> how a round ended</span>
-        <span>✓ / ✗ was the bot's call right</span>
-      </div>
-    </div>
-    <div class="card" style="flex:1 1 460px;min-width:0">
-      <div class="title-row" style="align-items:center">
-        <h2>Live market</h2><span class="lbl">TradingView · Coinbase BTC/USD</span>
-      </div>
-      <div id="tvchart" style="height:360px"></div>
-      <div class="legend"><span class="dim small">Exchange price for context — the bot settles on the BRTI index, shown on the chart at left.</span></div>
-    </div>
-    <div class="card side-col">
+    <div class="card">
       <h2 style="margin-bottom:6px">What the bot sees</h2>
       <div class="kv"><span class="dim">Chance it flips</span><span class="mono" id="dFlip">–</span></div>
       <div class="kv"><span class="dim">Trend</span><span class="chips" id="dTrend"></span></div>
@@ -138,31 +158,13 @@
       <div class="kv" style="margin-top:6px;border-top:1px solid var(--line);padding-top:8px"><span class="dim small">Recorded so far</span><span class="dim small mono" id="dRec">–</span></div>
     </div>
   </div>
-
-  <div class="row">
-    <div class="card main-col">
-      <div class="title-row"><h2>Strategies right now</h2><span class="lbl" id="sCount"></span><span class="grow"></span><a href="#strategies" class="small">Manage strategies</a></div>
-      <div class="sgrid" id="sGrid"></div>
-      <div class="note" id="sOff" style="margin-top:10px"></div>
-    </div>
-    <div class="card side-col">
-      <div class="title-row"><h2>The bot's calls today</h2><span class="lbl">if you bought 1 contract on each</span></div>
-      <div class="stats">
-        <div class="stat"><span class="small dim">Result after fees</span><b id="cdResult">–</b></div>
-        <div class="stat"><span class="small dim">Calls right</span><b id="cdRight">–</b></div>
-        <div class="stat"><span class="small dim">Average price</span><b id="cdPrice" style="font-size:18px">–</b></div>
-        <div class="stat"><span class="small dim">All time</span><b id="cdAll" style="font-size:18px">–</b></div>
-      </div>
-      <div class="chips" id="cdGrades" style="margin-top:12px"></div>
-      <div class="note" style="margin-top:10px">Grade = the bot's edge after fees (A is best). Being right isn't enough: at 58¢ a right call earns ~42¢ and a wrong one costs 58¢.</div>
-    </div>
   </div>
 </section>
 
 <!-- ============================================================ PORTFOLIO -->
 <section class="page" data-page="portfolio" aria-label="Portfolio">
   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
-    <h1 style="font-size:28px">Portfolio</h1><span class="dim">Your Kalshi account, read-only</span><span class="grow"></span>
+    <h1 class="ptitle">Portfolio</h1><span class="dim">Your Kalshi account, read-only</span><span class="grow"></span>
     <div style="display:flex;align-items:center;gap:6px">
       <button type="button" class="btn" id="mPrev" aria-label="Previous month" style="width:40px;padding:0">‹</button>
       <div style="min-width:170px;text-align:center;font-size:18px;font-weight:600" id="mName">–</div>
@@ -184,7 +186,8 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     <div class="card"><span class="lbl">Worst day</span><b class="down" id="pfWorst">–</b><span class="note" id="pfWorstD"></span></div>
     <div class="card"><span class="lbl">Rounds traded</span><b id="pfTrades">–</b><span class="note" id="pfFees"></span></div>
   </div>
-  <div class="row" style="align-items:flex-start">
+  <div class="split">
+    <div class="stack">
     <div class="card main-col" style="padding:16px">
       <div class="tbl"><div class="cal" id="cal"></div></div>
       <div class="legend" style="padding:0 4px">
@@ -193,21 +196,22 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
         <span><i style="width:12px;height:12px;border-radius:4px;box-shadow:inset 0 0 0 2px var(--accent)"></i>Today</span>
       </div>
     </div>
+    <div class="card main-col">
+      <div class="title-row"><h2>Running total</h2><span class="lbl">profit added up day by day this month</span></div>
+      <svg viewBox="0 0 1000 140" width="100%" height="140" preserveAspectRatio="none" role="img" aria-label="Running profit this month" id="runSvg"></svg>
+    </div>
+    </div>
+    <div class="stack">
     <div class="card side-col" id="dayCard">
       <div class="lbl" id="dayTitle">Pick a day</div>
       <div class="mono" style="font-size:30px;font-weight:600" id="dayPnl">–</div>
       <div class="dim small" id="daySub"></div>
       <div id="dayList" style="margin-top:8px"></div>
     </div>
-  </div>
-  <div class="row">
-    <div class="card main-col">
-      <div class="title-row"><h2>Running total</h2><span class="lbl">profit added up day by day this month</span></div>
-      <svg viewBox="0 0 1000 140" width="100%" height="140" preserveAspectRatio="none" role="img" aria-label="Running profit this month" id="runSvg"></svg>
-    </div>
     <div class="card side-col">
       <h2 style="margin-bottom:8px">Open positions</h2>
       <div id="posList" class="small"></div>
+    </div>
     </div>
   </div>
 </section>
@@ -215,11 +219,11 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <!-- ============================================================ STRATEGIES -->
 <section class="page" data-page="strategies" aria-label="Strategies">
   <div>
-    <h1 style="font-size:28px">Strategies</h1>
+    <h1 class="ptitle">Strategies</h1>
     <p class="dim" style="margin:6px 0 0;line-height:1.5;max-width:75ch">Each switched-on strategy makes calls on the same live data, and the bot keeps score of each one. Backtest numbers come from your last report card. You place the trades on Kalshi yourself.</p>
   </div>
   <h2>Switched on</h2>
-  <div class="row" id="stOn"></div>
+  <div class="sgrid wide" id="stOn"></div>
   <h2>Switched off</h2>
   <div class="card" id="stOff" style="padding:6px 22px"></div>
   <div class="card">
@@ -234,7 +238,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <!-- ============================================================ BACKTESTS -->
 <section class="page" data-page="backtests" aria-label="Backtests">
   <div>
-    <h1 style="font-size:28px">Backtests</h1>
+    <h1 class="ptitle">Backtests</h1>
     <p class="dim" style="margin:6px 0 0;line-height:1.5" id="btHead">Loading your report card…</p>
   </div>
   <div class="card"><h2 style="margin-bottom:8px">The verdict</h2><div id="btVerdict" class="dim" style="line-height:1.6"></div></div>
@@ -243,7 +247,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     <div class="sgrid" id="btGrades" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))"></div>
     <div class="note" style="margin-top:10px">A real grade means A-grade calls make more per contract than B and C. If A isn't clearly above zero, the edge isn't there yet.</div>
   </div>
-  <div class="row">
+  <div class="split">
     <div class="card main-col">
       <div class="title-row"><h2>Every strategy on the same rounds</h2><span class="lbl">per contract, after fees, first call per round</span></div>
       <div class="tbl"><table>
