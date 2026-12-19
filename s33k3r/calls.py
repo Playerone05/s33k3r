@@ -49,6 +49,10 @@ class CallLog:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}
         if "grade" not in cols:
             self.db.execute("ALTER TABLE calls ADD COLUMN grade TEXT")
+        if "rules_sig" not in cols:      # fingerprint of the strategy's rules when the call was made
+            self.db.execute("ALTER TABLE calls ADD COLUMN rules_sig TEXT")
+        if "ask_size" not in cols:       # contracts sitting at that ask (could you really have bought?)
+            self.db.execute("ALTER TABLE calls ADD COLUMN ask_size REAL")
         self.db.commit()
 
     def made(self, ticker: str, strategy: str) -> bool:
@@ -68,7 +72,9 @@ class CallLog:
         c = {"ticker": ticker, "opened_ts": time.time(), "close_ts": close_ts, "side": side, "price": price,
              "fee": fee_per_contract(price, self.fee_rate), "secs_left": tick.get("secs_left"),
              "edge": edge, "p": (p if side == "YES" else 1 - p) if p is not None else None, "btc": tick.get("btc"),
-             "strategy": strategy, "grade": rules_mod.grade(edge, tick.get("agree", 0))}
+             "strategy": strategy, "grade": rules_mod.grade(edge, tick.get("agree", 0)),
+             "rules_sig": tick.get("rules_sig"),
+             "ask_size": tick.get("yes_ask_size") if side == "YES" else tick.get("no_ask_size")}
         cols = list(c)
         cur = self.db.execute(f"INSERT INTO calls ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                               [c[k] for k in cols])

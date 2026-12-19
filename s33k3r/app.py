@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
@@ -107,6 +107,17 @@ def scans(limit: int = 100, strategy: str | None = None):
 @app.get("/api/calls")
 def calls():
     return engine.calls_state()
+
+
+@app.get("/api/proof")
+def proof_data():
+    return engine.proof_state()
+
+
+@app.get("/api/proof.csv")
+def proof_csv():
+    return PlainTextResponse(engine.proof_csv(), media_type="text/csv",
+                             headers={"Content-Disposition": 'attachment; filename="s33k3r-grade-a-proof.csv"'})
 
 
 @app.get("/report")

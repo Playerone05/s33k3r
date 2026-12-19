@@ -44,7 +44,7 @@ const clockS = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric"
 const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent = t; if (c !== undefined) e.className = c; };
 
 // ---------------------------------------------------------------- pages
-const PAGES = ["live", "portfolio", "strategies", "backtests"];
+const PAGES = ["live", "portfolio", "strategies", "proof", "backtests"];
 function route(){
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "live";
   document.querySelectorAll(".page").forEach(s => s.classList.toggle("on", s.dataset.page === p));
@@ -52,6 +52,7 @@ function route(){
   if (p === "portfolio") loadMonth();
   if (p === "strategies") loadStrategies();
   if (p === "backtests") loadBacktests();
+  if (p === "proof") loadProof();
   if (p === "live" && chart) setTimeout(() => chart.timeScale().fitContent(), 0);
 }
 window.addEventListener("hashchange", route);
@@ -586,9 +587,67 @@ initTradingView();
 paintAlertBtn();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
+// ================================================================= PROOF
+async function loadProof(){
+  let d; try { d = await get("/api/proof"); } catch (e) { setText("prText", "Couldn't load the proof record."); return; }
+  const v = d.verdict || {};
+  setText("prStage", v.label || "–", "stage " + (v.stage || ""));
+  setText("prText", v.text || "");
+  setText("prN", d.n ? String(d.n) : "0");
+  setText("prWin", d.n ? `${d.wins} · ${Math.round(100 * d.wins / d.n)}%` : "–");
+  setText("prAvg", sc(d.avg), "mono " + cls(d.avg));
+  setText("prRange", d.lo == null ? "need 2+ calls" : `${sc(d.lo)} to ${sc(d.hi)}`, "mono");
+  const goal = Math.max(d.needed || 355, d.n || 0), L = d.lines || {};
+  $("prBar").style.width = Math.min(100, 100 * (d.n || 0) / goal) + "%";
+  $("prTick").style.left = Math.min(100, 100 * (L.check_n || 100) / goal) + "%";
+  setText("prProg", `${d.n || 0} of ~${goal} calls to prove it`);
+  setText("prNeed", (d.n || 0) < (L.check_n || 100) ? `first checkpoint at ${L.check_n || 100}` : "past the checkpoint");
+  // running average chart
+  const svg = $("prChart"), W = 1000, H = 220, pts = d.series || [];
+  const vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));      // first few calls are pure noise: don't let them set the scale
+  const ext = vis.flatMap(p => [p.avg, p.lo, p.hi]).filter(v => v != null);
+  const lo = Math.max(-0.35, Math.min(-0.06, ...ext) - 0.02), hi = Math.min(0.35, Math.max(0.1, ...ext) + 0.02);
+  const y = v => H - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * H;
+  const hl = (v, col, dash) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1.5" ${dash ? 'stroke-dasharray="6 6"' : ""} vector-effect="non-scaling-stroke"/>`;
+  let body = hl(0, "#6C6A92") + hl(L.backtest || 0.05, "#42E29B", 1) + hl(L.stop_upper || 0.02, "#F6C560", 1);
+  if (pts.length > 1){
+    const x = i => i / (pts.length - 1) * W;
+    const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`).join("");
+    const bi = pts.map((p, i) => [i, p]).filter(([, p]) => p.lo != null);
+    if (bi.length > 1){
+      const up = bi.map(([i, p], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(p.hi).toFixed(1)}`).join("");
+      const dn = bi.slice().reverse().map(([i, p]) => `L${x(i).toFixed(1)},${y(p.lo).toFixed(1)}`).join("");
+      body += `<path d="${up}${dn}Z" fill="rgba(155,135,255,.13)"/>`;
+    }
+    body += `<path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
+  } else {
+    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="15" font-family="JetBrains Mono, monospace">The line starts once grade-A calls settle</text>`;
+  }
+  svg.innerHTML = body;
+  // latest calls
+  $("prRows").innerHTML = (d.recent || []).map(r => `<tr>
+    <td class="mono">${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td>
+    <td>${esc((r.coin || "").toUpperCase())}</td><td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td>
+    <td class="num">${Math.round(r.price * 100)}¢</td><td class="num">${r.secs_left == null ? "–" : Math.round(r.secs_left / 60) + "m"}</td>
+    <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
+    || '<tr><td colspan="7" class="dim">No settled grade-A calls yet. They show up here as rounds close.</td></tr>';
+  // coins
+  $("prCoins").innerHTML = (d.coins || []).map(c => `<div class="kv"><span><b style="font-weight:600">${esc(c.name)}</b>
+      <span class="tag ${c.counts ? "yes" : "off"}" style="margin-left:6px">${c.counts ? "counts" : "shown only"}</span>
+      ${c.running ? "" : '<span class="tag watch" style="margin-left:4px">not running</span>'}</span>
+      <span class="mono">${c.n} · <span class="${cls(c.avg)}">${sc(c.avg)}</span></span></div>
+      ${!c.counts && c.backtest ? `<div class="note" style="margin:-2px 0 4px">${esc(c.backtest.why)}</div>` : ""}
+      ${c.older_rules ? `<div class="note" style="margin:-2px 0 4px">${c.older_rules} calls from older rules not counted</div>` : ""}`).join("");
+  const f = d.fills || {};
+  setText("prFillK", f.known ? `${f.known} of ${d.n}` : "–");
+  setText("prFillA", f.avg_size == null ? "–" : Math.round(f.avg_size) + " contracts");
+  setText("prFillT", f.known ? `${f.thin} (${Math.round(100 * f.thin / f.known)}%)` : "–", "mono " + (f.known && f.thin / f.known > 0.25 ? "down" : ""));
+}
+
 setInterval(pollState, 1000);
 setInterval(tickClock, 250);
 setInterval(pollChart, 5000);
 setInterval(pollCalls, 5000);
 setInterval(() => { if (location.hash === "#strategies") loadStrategies(); }, 15000);
 setInterval(() => { if (location.hash === "#portfolio") loadMonth(); }, 60000);
+setInterval(() => { if (location.hash === "#proof") loadProof(); }, 30000);

@@ -16,7 +16,7 @@ after="$(git rev-parse HEAD)"
 
 if [[ "$before" != "$after" ]]; then
   [[ -x .venv/bin/pip ]] && .venv/bin/pip install -q -r requirements.txt || true   # in case deps changed
-  systemctl --user restart s33k3r.service 2>/dev/null || true
+  systemctl --user restart s33k3r.service 's33k3r-coin-*' 2>/dev/null || true
   echo "s33k3r updated ${before:0:7} -> ${after:0:7} and restarted."
 else
   echo "s33k3r already up to date."

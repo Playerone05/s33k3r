@@ -19,6 +19,8 @@ Run the bot:
   s33k logs         watch the live log (Ctrl-C to quit)
   s33k dash         open the dashboard in your browser
   s33k update       pull the latest code + restart
+  s33k watch [coins] also watch these coins for the Proof tracker  (default btc,eth,sol)
+  s33k proof        where the live grade-A proof stands right now
 
 Backtests & data (run on your history):
   s33k report       strategy report card
@@ -43,13 +45,15 @@ case "${1:-help}" in
       grep -qxF "$line" "$HOME/.bashrc" 2>/dev/null || echo "$line" >> "$HOME/.bashrc"
       echo "Added an 's33k' alias to ~/.bashrc. Run:  source ~/.bashrc"
     fi ;;
-  start)   systemctl --user start   s33k3r && echo "started → http://localhost:8000" ;;
-  stop)    systemctl --user stop    s33k3r && echo "stopped" ;;
-  restart) systemctl --user restart s33k3r && echo "restarted → http://localhost:8000" ;;
+  start)   systemctl --user start   s33k3r 's33k3r-coin-*' && echo "started → http://localhost:8000" ;;
+  stop)    systemctl --user stop    s33k3r 's33k3r-coin-*' && echo "stopped" ;;
+  restart) systemctl --user restart s33k3r 's33k3r-coin-*' && echo "restarted → http://localhost:8000" ;;
   status)  systemctl --user status  s33k3r --no-pager ;;
   logs)    journalctl --user -u s33k3r -f ;;
   dash)    xdg-open http://localhost:8000 >/dev/null 2>&1 || echo "open http://localhost:8000" ;;
-  update)  cd "$ROOT" && git pull && ./deploy/install.sh ;;
+  update)  cd "$ROOT" && git pull && ./deploy/install.sh --coins "$(cat data/.watch_coins 2>/dev/null || echo btc)" ;;
+  watch)   cd "$ROOT" && ./deploy/install.sh --coins "${2:-btc,eth,sol}" ;;
+  proof)   cd "$ROOT" && "$PY" -m s33k3r.proof ;;
   report)  run report  "${@:2}" ;;
   blend)   run blend   "${@:2}" ;;
   grade)   run grading "${@:2}" ;;

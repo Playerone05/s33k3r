@@ -20,6 +20,7 @@
     <a href="#live" data-nav="live">Live</a>
     <a href="#portfolio" data-nav="portfolio">Portfolio</a>
     <a href="#strategies" data-nav="strategies">Strategies</a>
+    <a href="#proof" data-nav="proof">Proof</a>
     <a href="#backtests" data-nav="backtests">Backtests</a>
   </nav>
   <div class="grow"></div>
@@ -143,6 +144,7 @@
           <div class="box"><span class="small dim">per contract</span><b class="mono" id="wPc">–</b></div>
         </div>
         <div class="small dim" id="wNote" style="margin-top:8px">Watch only — proving the edge live before any real money.</div>
+        <a href="#proof" class="small" style="display:inline-block;margin-top:4px">Open the Proof tracker →</a>
       </div>
     </div>
     <div class="card">
@@ -232,6 +234,76 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
       <thead><tr><th style="width:12%">Time</th><th style="width:20%">Strategy</th><th style="width:14%">Decision</th><th>Reason</th></tr></thead>
       <tbody id="scanRows"></tbody>
     </table></div>
+  </div>
+</section>
+
+<!-- ============================================================ PROOF -->
+<section class="page" data-page="proof" aria-label="Proof">
+  <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px">
+    <h1 class="ptitle">Proof</h1><span class="dim">Is the Early-blend grade-A edge real live? Every settled grade-A call, counted honestly.</span>
+    <span class="grow"></span><a class="btn" href="/api/proof.csv" download style="display:inline-flex;align-items:center">Download CSV</a>
+  </div>
+  <div class="split">
+    <div class="stack">
+      <div class="card hero" id="prHero">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px">
+          <span class="stage" id="prStage">–</span>
+          <div style="flex:1 1 300px;min-width:0"><div class="eyebrow">Where it stands</div><div id="prText" style="margin-top:2px">Loading…</div></div>
+        </div>
+        <div class="prgrid">
+          <div class="box"><span class="small dim">Grade-A calls</span><b id="prN">–</b></div>
+          <div class="box"><span class="small dim">Won</span><b id="prWin">–</b></div>
+          <div class="box"><span class="small dim">Per contract</span><b id="prAvg">–</b></div>
+          <div class="box"><span class="small dim">95% range</span><b id="prRange" style="font-size:14px">–</b></div>
+        </div>
+        <div class="progress" aria-hidden="true"><i id="prBar"></i><span class="tick" id="prTick"></span></div>
+        <div class="small dim" style="display:flex;justify-content:space-between;gap:8px;margin-top:4px">
+          <span id="prProg">–</span><span id="prNeed">–</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="title-row"><h2>Average per contract as calls add up</h2><span class="lbl">proven when the whole shaded band clears zero</span></div>
+        <svg id="prChart" viewBox="0 0 1000 220" width="100%" height="220" preserveAspectRatio="none" role="img" aria-label="Running average per contract"></svg>
+        <div class="legend">
+          <span><i style="border-top:2px solid var(--accent)"></i>Live running average</span>
+          <span><i style="height:8px;background:rgba(155,135,255,.25);border-radius:2px"></i>95% range (shrinks as calls add up)</span>
+          <span><i style="border-top:2px dashed var(--up)"></i>Backtest +5¢</span>
+          <span><i style="border-top:2px dashed var(--amber)"></i>+2¢ line</span>
+          <span><i style="border-top:1px solid var(--text3)"></i>Zero</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="title-row"><h2>Latest grade-A calls</h2><span class="lbl">only calls under the current rules count</span></div>
+        <div class="tbl"><table>
+          <thead><tr><th>Called</th><th>Coin</th><th>Side</th><th class="num">Price</th><th class="num">Left</th><th class="num">At ask</th><th class="num">Result</th></tr></thead>
+          <tbody id="prRows"></tbody>
+        </table></div>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h2 style="margin-bottom:6px">The lines</h2>
+        <div class="note" style="margin-bottom:6px">Set Dec 19, before any results. They don't move.</div>
+        <div class="kv"><span class="dim">Backtest promised</span><span class="mono up">+5¢</span></div>
+        <div class="kv"><span class="dim">First checkpoint</span><span class="mono">100 calls</span></div>
+        <div class="kv"><span class="dim">Stop</span><span class="mono down">avg &lt; 0¢ or top &lt; +2¢</span></div>
+        <div class="kv"><span class="dim">Go small (1 contract)</span><span class="mono">avg ≥ +2¢</span></div>
+        <div class="kv"><span class="dim">Proven</span><span class="mono up">whole range &gt; 0</span></div>
+        <div class="kv"><span class="dim">Early stop (30+)</span><span class="mono down">whole range &lt; 0</span></div>
+      </div>
+      <div class="card">
+        <h2 style="margin-bottom:6px">Coins</h2>
+        <div id="prCoins"></div>
+        <div class="note" style="margin-top:6px">BTC is where the +5¢ was proven. Another coin only counts once its own backtest shows grade A above zero: <span class="mono">s33k blend --coin eth --strategy early_blend</span>. Add coins with <span class="mono">s33k watch btc,eth,sol</span>.</div>
+      </div>
+      <div class="card">
+        <h2 style="margin-bottom:6px">Could you really have bought?</h2>
+        <div class="kv"><span class="dim">Calls with book size</span><span class="mono" id="prFillK">–</span></div>
+        <div class="kv"><span class="dim">Avg contracts at the ask</span><span class="mono" id="prFillA">–</span></div>
+        <div class="kv"><span class="dim">Thin (&lt;10 at the ask)</span><span class="mono" id="prFillT">–</span></div>
+        <div class="note" style="margin-top:6px">If the ask is often thin, the live price you'd really pay is worse than the record shows.</div>
+      </div>
+    </div>
   </div>
 </section>
 

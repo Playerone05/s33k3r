@@ -10,7 +10,7 @@ from collections import deque
 
 from . import config
 from .feeds import make_feeds
-from . import blend, indicators, rules as rules_mod, strategies as strat_mod
+from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .kalshi_auth import KalshiAuth
 from .calls import CallLog
@@ -325,7 +325,9 @@ class Engine:
             if fresh_s and st["active"]:
                 self.calls.add(m["ticker"], m["close_ts"], sig,
                                {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
-                                "edge_yes": e_y, "edge_no": e_n, "btc": btc, "agree": agree}, strategy=st["id"])
+                                "edge_yes": e_y, "edge_no": e_n, "btc": btc, "agree": agree,
+                                "yes_ask_size": m.get("yes_ask_size"), "no_ask_size": m.get("no_ask_size"),
+                                "rules_sig": proof.rules_sig(st["rules"])}, strategy=st["id"])
             if st is primary:
                 fresh, signal, self.notes = fresh_s, sig, notes
                 p, e_yes, e_no, use_main_blend = p_s, e_y, e_n, use_blend
@@ -622,6 +624,18 @@ class Engine:
                         "all": self.calls.grade_a_by_edge(hid),
                         "today": self.calls.grade_a_by_edge(hid, since=day)}
         return out
+
+    def _proof_args(self) -> dict:
+        st = next((s for s in self.strategies if s["id"] == self.HEADLINE), None)
+        return {"strategy": self.HEADLINE, "coins": config.WATCH_COINS, "own_coin": config.COIN,
+                "own_db": self.calls.db, "own_sig": proof.rules_sig(st["rules"]) if st else None}
+
+    def proof_state(self) -> dict:
+        """Live proof of the grade-A edge, combined across the watched coins (see proof.py)."""
+        return proof.build(**self._proof_args())
+
+    def proof_csv(self) -> str:
+        return proof.to_csv(**self._proof_args())
 
     def history(self) -> dict:
         return {"windows": self.store.recent_windows(12), "score": self.store.scoreboard()}
