@@ -625,6 +625,47 @@ class Engine:
                         "today": self.calls.grade_a_by_edge(hid, since=day)}
         return out
 
+    def decisions(self, n: int = 24) -> dict:
+        """Decision log: one row per round — what the headline strategy decided, why, and how it turned out.
+        A trading journal the bot keeps for itself, so you can audit every call AND every skip."""
+        hid = self.HEADLINE
+        st = next((s for s in self.strategies if s["id"] == hid), None) or {}
+        r = st.get("rules") or {}
+        lo_s, hi_s = r.get("min_secs_left", 0), r.get("max_secs_left", 900)
+        db = self.store.db
+        rows, counts = [], {"rounds": 0, "take": 0, "watch": 0, "skip": 0}
+        for w in self.store.recent_windows(n):
+            tk = w["ticker"]
+            c = db.execute("SELECT * FROM calls WHERE ticker=? AND strategy=? LIMIT 1", [tk, hid]).fetchone()
+            others = [dict(x) for x in db.execute(
+                "SELECT strategy, side, result, pnl FROM calls WHERE ticker=? AND strategy!=?", [tk, hid])]
+            row = {"ticker": tk, "open_ts": w["open_ts"], "close_ts": w["close_ts"], "strike": w["strike"],
+                   "result": w["result"] or "", "others": others}
+            if c:
+                c = dict(c)
+                ga = c["edge"] is not None and rules_mod.grade(c["edge"]) == "A"
+                row.update({"decision": "take" if ga else "watch", "side": c["side"], "price": c["price"],
+                            "grade": rules_mod.grade(c["edge"]) if c["edge"] is not None else None, "edge": c["edge"],
+                            "secs_left": c["secs_left"], "pnl": c["pnl"] if c["result"] else None,
+                            "reason": "grade A: the proven setup" if ga else "not grade A: watched, not taken"})
+            else:
+                sc = db.execute("SELECT reason, signal FROM scans WHERE ticker=? AND strategy=? AND secs_left BETWEEN ? AND ? "
+                                "ORDER BY ts DESC LIMIT 1", [tk, hid, lo_s, hi_s]).fetchone()
+                live = w["close_ts"] and w["close_ts"] > time.time() and not w["result"]
+                if sc is None and live:
+                    sc = db.execute("SELECT reason, signal FROM scans WHERE ticker=? AND strategy=? ORDER BY ts DESC LIMIT 1",
+                                    [tk, hid]).fetchone()
+                pending = bool(live) and (w["close_ts"] - time.time()) >= lo_s     # its window isn't over yet
+                reason = (sc["reason"] if sc else "") or "no setup in its window"
+                if pending and (sc is None or sc["signal"] == "WAIT"):
+                    reason = f"its window opens at {int(hi_s // 60)} min left"
+                row.update({"decision": "pending" if pending else "skip", "reason": reason})
+            if row["decision"] != "pending":
+                counts["rounds"] += 1
+                counts[row["decision"]] += 1
+            rows.append(row)
+        return {"strategy": hid, "name": st.get("name", hid), "window": [lo_s, hi_s], "counts": counts, "rows": rows}
+
     def _proof_args(self) -> dict:
         st = next((s for s in self.strategies if s["id"] == self.HEADLINE), None)
         return {"strategy": self.HEADLINE, "coins": config.WATCH_COINS, "own_coin": config.COIN,

@@ -97,7 +97,7 @@ function renderLive(){
   setText("tgRound", `${coin} 15-minute round, ${clock(m.open_ts)} to ${clock(m.close_ts)}`);
   setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "(from the BRTI index)" : "(our estimate until Kalshi posts it)");
   setText("tgTarget", usd(t.strike));
-  setText("tgNow", "Now " + usd(t.btc));
+  setText("tgNow", usd(t.btc));
   const dist = t.btc != null ? t.btc - t.strike : null;
   setText("tgDist", dist == null ? "–" : (dist >= 0 ? "▲ " : "▼ ") + usd(Math.abs(dist)).replace("$", "$") + (dist >= 0 ? " above" : " below"),
     "pill mono " + (dist == null ? "flat" : dist >= 0 ? "up" : "down"));
@@ -155,15 +155,17 @@ function renderLive(){
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
   setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
-  setText("upLbl", "Buy UP at " + cents(t.yes_ask)); setText("upEdge", sc(t.edge_yes), t.edge_yes == null ? "" : t.edge_yes >= 0 ? "up" : "down");
-  setText("dnLbl", "Buy DOWN at " + cents(t.no_ask)); setText("dnEdge", sc(t.edge_no), t.edge_no == null ? "" : t.edge_no >= 0 ? "up" : "down");
+  $("upLbl").innerHTML = `<span class="up">▲ UP</span> <span class="dim3">at ${cents(t.yes_ask)}</span>`;
+  $("dnLbl").innerHTML = `<span class="down">▼ DOWN</span> <span class="dim3">at ${cents(t.no_ask)}</span>`;
+  setText("upEdge", sc(t.edge_yes), "mono " + (t.edge_yes == null ? "" : t.edge_yes >= 0 ? "up" : "down"));
+  setText("dnEdge", sc(t.edge_no), "mono " + (t.edge_no == null ? "" : t.edge_no >= 0 ? "up" : "down"));
   // what the bot sees
   const ahead = o == null ? null : Math.max(o, 1 - o);
   const flip = ahead == null ? null : 1 - ahead;
   setText("dFlip", flip == null ? "–" : pct(flip) + (flip > 0.4 ? ", high" : flip > 0.2 ? ", medium" : ", low"));
   const cf = $("callFlip");
   if (flip == null) { cf.hidden = true; }
-  else { cf.hidden = false; setText("callFlipN", pct(flip), "mono " + (flip > 0.4 ? "down" : flip > 0.2 ? "" : "up")); }
+  else { cf.hidden = false; setText("callFlipN", pct(flip) + (flip > 0.4 ? " · high" : flip > 0.2 ? " · medium" : " · low"), "mono " + (flip > 0.4 ? "warn" : "")); }
   const tr = S.trends || {};
   $("dTrend").innerHTML = ["1m", "3m", "5m", "15m"].map(k2 => {
     const v = tr[k2]; return `<span class="${v === "up" ? "up" : v === "down" ? "down" : ""}">${k2} ${v === "up" ? "▲" : v === "down" ? "▼" : v === "flat" ? "flat" : "–"}</span>`;
@@ -177,7 +179,8 @@ function renderLive(){
   const b = S.book;
   if (b && b.yes && b.no){
     const dy = b.yes.reduce((a, r) => a + r[1], 0), dn = b.no.reduce((a, r) => a + r[1], 0), share = dy / Math.max(dy + dn, 1);
-    setText("dBook", share > 0.6 ? "More YES buyers" : share < 0.4 ? "More NO buyers" : "Balanced");
+    setText("dBook", share > 0.6 ? `▲ UP-heavy · ${Math.round(share * 100)}%` : share < 0.4 ? `▼ DOWN-heavy · ${Math.round((1 - share) * 100)}%` : "Balanced",
+      share > 0.6 ? "mono up" : share < 0.4 ? "mono down" : "mono");
   } else setText("dBook", "–");
   const fl = S.flow;
   if (fl && fl.yes_share != null){
@@ -185,24 +188,28 @@ function renderLive(){
     const cl = fl.yes_share > 0.58 ? "up" : fl.yes_share < 0.42 ? "down" : "";
     setText("dFlow", `${(fl.yes_share * 100).toFixed(0)}% UP · ${fl.trades} trades → ${lean}`, cl);
   } else setText("dFlow", fl ? `${fl.trades || 0} trades` : "–");
-  setText("dSrc", t.price_source === "cf index" ? (S.index.id || "Index") + ", what Kalshi settles on" : "Median of " + Object.keys(t.btc_sources || {}).length + " exchanges");
-  setText("dRec", `${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book`);
+  setText("dSrc", t.price_source === "cf index" ? "Source: " + (S.index.id || "index") + " (settles)" : "Source: median of " + Object.keys(t.btc_sources || {}).length + " exchanges");
+  setText("dRec", `rec ${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book`);
   // strategies right now
   const all = S.strategies || [];
   setText("sCount", `${all.filter(x => x.active).length} on, ${all.filter(x => !x.active).length} off`);
   const offNames = all.filter(x => !x.active).map(x => x.name);
+  const rec = Object.fromEntries(((calls && calls.strategies) || []).map(x => [x.id, x]));
   $("sGrid").innerHTML = all.filter(x => x.active).map(x => {
-    const w = (x.notes || []).some(n => n.startsWith("not proven"));
-    const tag = !x.active ? ["off", "Off"] : x.signal === "YES" ? [w ? "watch" : "yes", "UP"] : x.signal === "NO" ? [w ? "watch" : "no", "DOWN"]
-              : x.signal === "WAIT" ? ["", "Waiting"] : x.signal === "STALE" ? ["", "Stale"] : ["", "No trade"];
+    const w = (x.notes || []).some(n => n.startsWith("not proven")) && x.id !== "early_blend";
     const firing = x.signal === "YES" || x.signal === "NO";
+    const state = firing ? (x.signal === "YES" ? ["up", "▲ UP"] : ["down", "▼ DOWN"])
+                : x.signal === "WAIT" ? ["idle", "Waiting"] : x.signal === "STALE" ? ["warn", "Stale"] : ["idle", "No trade"];
     const note = (x.notes || []).filter(n => !n.startsWith("not proven"))[0]
-      || (firing ? `edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` + (w ? ", watch only" : "") : reasonFor(x, {}).replace(x.name + ": ", ""));
-    const gr = firing && x.grade ? `<span class="grade sm ${x.grade.toLowerCase()}">${x.grade}</span>` : "";
-    return `<div class="schip${x.active ? "" : " off"}"><div class="top"><b style="font-size:13px">${esc(x.name)}</b>
-      <span style="display:flex;align-items:center;gap:7px">${gr}<span class="tag ${tag[0]}">${tag[1]}</span></span></div>
-      <div class="dim small" style="margin-top:5px;line-height:1.4">${esc(note)}</div></div>`;
-  }).join("") || '<div class="empty">Nothing is switched on, so the bot makes no calls.</div>';
+      || (firing ? `edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` : reasonFor(x, {}).replace(x.name + ": ", ""));
+    const gr = firing && x.grade ? `<span class="grade xs ${x.grade.toLowerCase()}">${x.grade}</span>` : "";
+    const r = rec[x.id] || {};
+    const head = x.id === "early_blend" ? '<span class="tag acc" title="drives the main signal">headline</span>' : w ? '<span class="tag watch">watch only</span>' : "";
+    return `<tr><th scope="row"><span class="sdot ${state[0]}"></span>${esc(x.name)} ${head}</th>
+      <td><span class="state ${state[0]}">${state[1]}</span> ${gr}</td>
+      <td class="dim why">${esc(note)}</td>
+      <td class="num">${r.calls ? `${r.right}/${r.calls} · <span class="${cls(r.per_contract)}">${sc(r.per_contract)}</span>` : '<span class="dim3">no calls yet</span>'}</td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="dim">Nothing is switched on, so the bot makes no calls.</td></tr>';
   setText("sOff", offNames.length ? "Switched off: " + offNames.join(", ") : "");
 }
 
@@ -220,9 +227,8 @@ function tickClock(){
   const now = clockBase.now + (Date.now() / 1000 - clockBase.at);
   const left = Math.max(0, clockBase.close - now), span = Math.max(60, clockBase.close - clockBase.open);
   setText("ringTime", Math.floor(left / 60) + ":" + String(Math.floor(left % 60)).padStart(2, "0"));
-  const C = 2 * Math.PI * 62;
-  $("ringArc").setAttribute("stroke-dasharray", (C * left / span).toFixed(1) + " " + C.toFixed(1));
-  $("ringArc").setAttribute("stroke", left < 60 ? "#F6C560" : "#9B87FF");
+  const tb = $("timeBar");
+  if (tb){ tb.style.width = (100 * left / span).toFixed(2) + "%"; tb.classList.toggle("late", left < 60); }
   $("ringSvg").setAttribute("aria-label", `${Math.floor(left / 60)} minutes ${Math.floor(left % 60)} seconds left in this round`);
 }
 
@@ -230,14 +236,14 @@ async function pollCalls(){
   try { calls = await get("/api/calls"); } catch (e) { return; }
   const d = calls.today || {};
   setText("cdResult", d.calls ? (d.total_per_contract >= 0 ? "▲ " : "▼ ") + Math.abs(d.total_per_contract * 100).toFixed(0) + "¢" : "No calls", "mono " + (d.calls ? cls(d.total_per_contract) : ""));
-  $("cdResult").style.cssText = "display:block;font:600 24px var(--mono);margin-top:2px";
+
   setText("cdRight", d.calls ? `${d.right} of ${d.calls}` : "–");
   setText("cdPrice", d.avg_price == null ? "–" : cents(d.avg_price));
   setText("cdAll", calls.calls ? `${calls.right} of ${calls.calls}, ${sc(calls.per_contract)} each` : "–");
   const bg = calls.by_grade || {};
   $("cdGrades").innerHTML = ["A", "B", "C"].map(g => {
     const b = bg[g] || {}; if (!b.calls) return "";
-    return `<span><span class="grade sm ${g.toLowerCase()}" style="width:22px;height:22px;font-size:12px">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
+    return `<span><span class="grade xs ${g.toLowerCase()}">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
   }).join("") || '<span class="dim3 small">No settled calls yet today.</span>';
   // grade-A watch: live vs the backtest's +5¢
   const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {}, tgt = wa.target_per_contract || 0.05;
@@ -481,29 +487,34 @@ async function loadStrategies(){
   const rec = Object.fromEntries(((calls && calls.strategies) || []).map(x => [x.id, x]));
   const live = Object.fromEntries(((S && S.strategies) || []).map(x => [x.id, x]));
   const on = st.strategies.filter(s => s.active), off = st.strategies.filter(s => !s.active);
+  const stateOf = L => L.signal === "YES" ? ["up", "▲ UP now"] : L.signal === "NO" ? ["down", "▼ DOWN now"]
+    : L.signal === "WAIT" ? ["idle", "Waiting"] : L.signal === "STALE" ? ["warn", "Stale"] : L.signal ? ["idle", "No trade"] : ["idle", "–"];
+  const VB = {up: "pass", down: "fail", acc: "maybe", dim: "none"};
+  const sw = (id, on) => `<button type="button" class="switch${on ? " on" : ""}" data-flip="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Switch off" : "Switch on"}"><i></i></button>`;
   $("stOn").innerHTML = on.map(s => {
-    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = live[s.id] || {};
+    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = live[s.id] || {}, stt = stateOf(L);
     const firing = L.signal === "YES" || L.signal === "NO";
-    const now = firing ? `<span class="tag ${L.signal === "YES" ? "yes" : "no"}">${L.signal === "YES" ? "UP now" : "DOWN now"}</span>` : "";
-    const gr = firing && L.grade ? `<span class="grade sm ${L.grade.toLowerCase()}">${L.grade}</span>` : "";
-    return `<div class="card scard" style="flex:1 1 440px;min-width:0">
-      <div class="head"><div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:18px;font-weight:600">${esc(s.name)}</span>${gr}${now}</div><div class="dim" style="margin-top:3px">${esc(s.desc || "")}</div></div>
-      <button type="button" class="btn on" data-flip="${esc(s.id)}" aria-pressed="true">On</button></div>
-      <div class="mini">
-        <div><span class="small dim">Live calls right</span><b>${r.calls ? `${r.right} of ${r.calls}` : "none yet"}</b></div>
-        <div><span class="small dim">Live, each call</span><b class="${cls(r.per_contract)}">${r.calls ? sc(r.per_contract) : "–"}</b></div>
-        <div><span class="small dim">Backtest</span><b class="${v[1]}" style="font-family:var(--sans)">${v[0]}</b></div>
+    const gr = firing && L.grade ? `<span class="grade xs ${L.grade.toLowerCase()}">${L.grade}</span>` : "";
+    const head = s.id === "early_blend" ? '<span class="tag acc">headline</span>' : "";
+    const chips = ruleChips(s.rules);
+    return `<div class="card scard">
+      <div class="shead"><span class="sdot ${stt[0]}"></span><span class="sname">${esc(s.name)}</span>${head}<span class="grow"></span>
+        <span class="state ${stt[0]}">${stt[1]}</span>${gr}${sw(s.id, true)}</div>
+      <div class="sdesc">${esc(s.desc || "")}</div>
+      <div class="smet">
+        <div><span>Live record</span><b>${r.calls ? `${r.right}<span class="dim3">/${r.calls}</span>` : '<span class="dim3">–</span>'}</b></div>
+        <div><span>Live / call</span><b class="${cls(r.per_contract)}">${r.calls ? sc(r.per_contract) : '<span class="dim3">–</span>'}</b></div>
+        <div><span>Backtest</span><b class="${b && b.n ? cls(b.avg_pnl) : ""}">${b && b.n ? sc(b.avg_pnl) : '<span class="dim3">–</span>'}</b>
+          <em>${b && b.n ? `${sc(b.ci_low)} to ${sc(b.ci_high)} · ${b.n.toLocaleString()} calls` : "not run yet"}</em></div>
+        <div><span>Verdict</span><b><span class="verdict ${VB[v[1]] || "none"}">${v[0]}</span></b></div>
       </div>
-      <div class="small dim">${b && b.n ? `Backtest (${b.src}): ${b.n.toLocaleString()} calls, ${sc(b.avg_pnl)} each after fees, range ${sc(b.ci_low)} to ${sc(b.ci_high)}` : "No backtest yet: run the report card."}</div>
-      <div class="rules">${ruleChips(s.rules).map(x => `<span>${esc(x)}</span>`).join("")}</div>
+      <details class="srules"><summary>Rules · ${chips.length}</summary><div class="rules">${chips.map(x => `<span>${esc(x)}</span>`).join("")}</div></details>
     </div>`;
   }).join("") || '<div class="card empty">Nothing is switched on, so the bot makes no calls.</div>';
-  $("stOff").innerHTML = off.map((s, i) => {
+  $("stOff").innerHTML = off.map(s => {
     const b = btFor(s.id), v = btVerdict(b);
-    return `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 0;${i < off.length - 1 ? "border-bottom:1px solid var(--line2)" : ""}">
-      <div style="flex:1 1 320px;min-width:0"><b style="font-weight:600">${esc(s.name)}</b><div class="dim small" style="margin-top:2px">${esc(s.desc || "")}</div></div>
-      <div class="small" style="flex:0 0 220px"><span class="${v[1]}" style="font-weight:600">${v[0]}</span>${b && b.n ? `<span class="dim">, ${sc(b.avg_pnl)} each</span>` : ""}</div>
-      <button type="button" class="btn" data-flip="${esc(s.id)}" aria-pressed="false">Off</button></div>`;
+    return `<div class="offrow"><span class="sdot idle"></span><div style="flex:1 1 300px;min-width:0"><b>${esc(s.name)}</b><div class="dim3 small">${esc(s.desc || "")}</div></div>
+      <span class="verdict ${VB[v[1]] || "none"}">${v[0]}</span><span class="mono small ${b && b.n ? cls(b.avg_pnl) : "dim3"}" style="min-width:64px;text-align:right">${b && b.n ? sc(b.avg_pnl) : "–"}</span>${sw(s.id, false)}</div>`;
   }).join("") || '<div class="empty">Everything is switched on.</div>';
   document.querySelectorAll("[data-flip]").forEach(btn => btn.addEventListener("click", async () => {
     const id = btn.dataset.flip, active = btn.getAttribute("aria-pressed") !== "true";
@@ -587,6 +598,37 @@ initTradingView();
 paintAlertBtn();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
+// ================================================================= DECISION LOG
+let DL = null, dlFilter = "all";
+async function loadDecisions(){
+  try { DL = await get("/api/decisions?n=40"); } catch (e) { return; }
+  renderDecisions();
+}
+function renderDecisions(){
+  if (!DL) return;
+  const c = DL.counts || {}, rows = (DL.rows || []).filter(r => dlFilter === "all" ? true : dlFilter === "calls" ? (r.decision === "take" || r.decision === "watch") : r.decision === "skip");
+  const taken = (DL.rows || []).filter(r => r.decision === "take" && r.pnl != null), tp = taken.reduce((a, r) => a + r.pnl, 0);
+  $("dlSum").innerHTML = `<span><b>${c.rounds || 0}</b> rounds</span><span><b class="acc">${c.take || 0}</b> taken</span><span><b>${c.watch || 0}</b> watched</span><span><b>${c.skip || 0}</b> skipped</span>`
+    + `<span class="grow"></span><span class="dim">taken calls here: ${taken.length ? `<b class="${cls(tp)}">${sc(tp / taken.length)}</b> /contract` : "none settled"}</span>`;
+  const DEC = {take: ["take", "Take"], watch: ["watch", "Watched"], skip: ["skip", "Skip"], pending: ["pending", "Live"]};
+  $("dlRows").innerHTML = rows.map(r => {
+    const d = DEC[r.decision] || ["skip", r.decision];
+    const side = r.side ? `<span class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</span> <span class="dim3">${cents(r.price)}</span>` : '<span class="dim3">—</span>';
+    const ge = r.grade ? `<span class="grade xs ${r.grade.toLowerCase()}">${r.grade}</span> <span class="${cls(r.edge)}">${sc(r.edge)}</span>` : '<span class="dim3">—</span>';
+    const res = r.result ? `<span class="${r.result === "yes" ? "up" : "down"}">${r.result === "yes" ? "▲ UP won" : "▼ DOWN won"}</span>` : '<span class="dim3">open</span>';
+    const pl = r.pnl != null ? `<span class="${cls(r.pnl)}">${sc(r.pnl)}</span>` : r.decision === "skip" && r.result ? '<span class="dim3">stayed out</span>' : '<span class="dim3">—</span>';
+    const oth = (r.others || []).length ? `<span class="dim3" title="${esc(r.others.map(o => o.strategy + " " + o.side).join(", "))}"> · +${r.others.length} other</span>` : "";
+    return `<tr class="dl-${d[0]}"><td class="mono">${clock(r.open_ts)}<span class="dim3"> · ${usd(r.strike)}</span></td>
+      <td><span class="dec ${d[0]}">${d[1]}</span></td><td>${side}</td><td class="num">${ge}</td>
+      <td class="why dim">${esc(r.reason || "")}${oth}</td><td>${res}</td><td class="num">${pl}</td></tr>`;
+  }).join("") || '<tr><td colspan="7" class="dim">Nothing here yet. Every round gets a row once the bot has watched it.</td></tr>';
+}
+document.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", () => {
+  dlFilter = b.dataset.dl;
+  document.querySelectorAll("[data-dl]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+  renderDecisions();
+}));
+
 // ================================================================= PROOF
 async function loadProof(){
   let d; try { d = await get("/api/proof"); } catch (e) { setText("prText", "Couldn't load the proof record."); return; }
@@ -645,6 +687,8 @@ async function loadProof(){
 }
 
 setInterval(pollState, 1000);
+setInterval(() => { if (!location.hash || location.hash === "#live") loadDecisions(); }, 15000);
+loadDecisions();
 setInterval(tickClock, 250);
 setInterval(pollChart, 5000);
 setInterval(pollCalls, 5000);

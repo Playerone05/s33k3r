@@ -109,6 +109,11 @@ def calls():
     return engine.calls_state()
 
 
+@app.get("/api/decisions")
+def decisions(n: int = 24):
+    return engine.decisions(max(1, min(n, 200)))
+
+
 @app.get("/api/proof")
 def proof_data():
     return engine.proof_state()
