@@ -56,10 +56,32 @@ const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent =
 
 // ---------------------------------------------------------------- pages
 const PAGES = ["live", "portfolio", "strategies", "proof", "backtests"];
+let pageNow = null;
+function moveNav(){                         // slide the highlight under the current page's name
+  const a = document.querySelector("nav a.on"), i = document.querySelector(".navind"); if (!a || !i) return;
+  i.style.transform = `translate(${a.offsetLeft}px,${a.offsetTop}px)`; i.style.width = a.offsetWidth + "px"; i.style.height = a.offsetHeight + "px";
+}
+window.addEventListener("resize", moveNav);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNav);
+// Owl sweep: a violet line uncovers the new page while the owl's eyes light up. Visual only: the page is
+// usable at once. Skipped on first load, for people who ask for less motion, and while a grade-A call is
+// live, when nothing should sit between you and the entry price.
+function sweep(){
+  const el = $("sweep"), m = document.querySelector("main");
+  if (!el || (S && S.headline && S.headline.take) || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const pg = document.querySelector(".page.on"), r = pg.getBoundingClientRect(), t = el.firstElementChild;
+  t.style.left = r.left + "px"; t.style.width = r.width + "px"; t.style.top = document.querySelector("header").offsetHeight + "px";
+  el.classList.remove("go"); m.classList.remove("wipe"); void el.offsetWidth;
+  el.classList.add("go"); m.classList.add("wipe");
+  clearTimeout(sweep.t); sweep.t = setTimeout(() => { el.classList.remove("go"); m.classList.remove("wipe"); }, 1050);
+}
 function route(){
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "live";
   document.querySelectorAll(".page").forEach(s => s.classList.toggle("on", s.dataset.page === p));
   document.querySelectorAll("nav a").forEach(a => { const on = a.dataset.nav === p; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  moveNav();
+  if (pageNow && pageNow !== p) { window.scrollTo(0, 0); sweep(); }
+  pageNow = p;
   if (p === "portfolio") loadMonth();
   if (p === "strategies") loadStrategies();
   if (p === "backtests") loadBacktests();

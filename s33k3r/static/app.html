@@ -17,11 +17,12 @@
 <header>
   <a class="brand" href="#live" aria-label="s33k3r home"><img class="logo" src="/static/brand/mark-round-128.png" alt="" width="28" height="28"><span>s33k3r</span></a>
   <nav aria-label="Main">
-    <a href="#live" data-nav="live">Live</a>
-    <a href="#portfolio" data-nav="portfolio">Portfolio</a>
-    <a href="#strategies" data-nav="strategies">Strategies</a>
-    <a href="#proof" data-nav="proof">Proof</a>
-    <a href="#backtests" data-nav="backtests">Backtests</a>
+    <i class="navind" aria-hidden="true"></i>
+    <a href="#live" data-nav="live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Live</span></a>
+    <a href="#portfolio" data-nav="portfolio" title="Portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M19 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path pathLength="1" d="M16 13.5h.01"/></svg><span>Portfolio</span></a>
+    <a href="#strategies" data-nav="strategies" title="Strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 7h2M12 7h8M4 17h8M18 17h2"/><circle pathLength="1" cx="9" cy="7" r="3"/><circle pathLength="1" cx="15" cy="17" r="3"/></svg><span>Strategies</span></a>
+    <a href="#proof" data-nav="proof" title="Proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path pathLength="1" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Proof</span></a>
+    <a href="#backtests" data-nav="backtests" title="Backtests"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 20h16"/><path pathLength="1" d="M6 16v-4"/><path pathLength="1" d="M12 16V5"/><path pathLength="1" d="M18 16V9"/></svg><span>Backtests</span></a>
   </nav>
   <div class="grow"></div>
   <span class="coin" id="coin">Bitcoin</span>
@@ -31,6 +32,7 @@
     <span title="Age of the latest exchange price"><i class="dot" id="stBot"></i>Prices <b class="age" id="stPriceAge">–</b></span>
   </div>
 </header>
+<div id="sweep" aria-hidden="true"><div class="sweep-track"><i></i></div><div class="sweep-owl"><img src="/static/brand/owl-face.webp" alt="" width="159" height="123"><b></b><b></b></div></div>
 
 <main>
 <div id="staleBar" class="stalebar" role="alert" hidden></div>
