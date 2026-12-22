@@ -1,0 +1,58 @@
+{
+  "permissions": {
+    "defaultMode": "default",
+    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Bash(s33k doctor)",
+      "Bash(./deploy/s33k doctor)",
+      "Bash(s33k status)",
+      "Bash(s33k proof)",
+      "Bash(./deploy/s33k test *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git fetch origin)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch -c team/*)",
+      "Bash(git push -u origin team/*)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr checks *)"
+    ],
+    "ask": [
+      "Bash(sudo *)",
+      "Bash(gh api *)",
+      "Bash(s33k update *)",
+      "Bash(s33k restart *)",
+      "Bash(s33k stop *)",
+      "Bash(s33k blend *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(~/.kalshi/**)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Bash(gh pr merge *)",
+      "Bash(git push origin main *)",
+      "Bash(git push --force *)",
+      "Bash(git clean *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor|Edit|Write|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py"],
+            "timeout": 20,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}

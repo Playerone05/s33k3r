@@ -1,0 +1,18 @@
+# Files where a change is a MAJOR change: Quincy decides, always.
+# Read by .claude/hooks/guard.py (asks first) and the GitHub check (flags the pull request).
+s33k3r/rules.py
+s33k3r/strategies.py
+s33k3r/model.py
+s33k3r/blend.py
+s33k3r/calls.py
+s33k3r/proof.py
+s33k3r/grading.py
+s33k3r/retrain.py
+s33k3r/kalshi_auth.py
+s33k3r/portfolio.py
+s33k3r/config.py
+data/blend.json
+requirements.txt
+deploy/*
+.claude/*
+.github/*
