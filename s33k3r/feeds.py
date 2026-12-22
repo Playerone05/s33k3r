@@ -325,7 +325,8 @@ class SimFeeds:
         from .model import fair_prob_yes  # local import to avoid a cycle
         strike = getattr(self, "_strike", {}).get(close_ts)
         if strike is None:
-            self._strike = {close_ts: self.px}
+            # keep the last few rounds, so they can settle after the next one starts
+            self._strike = dict([*getattr(self, "_strike", {}).items(), (close_ts, self.px)][-8:])
             strike = self.px
         p = fair_prob_yes(self.px, strike, self.sigma, close_ts - now)
         mid = min(max(p + random.gauss(0, 0.04), 0.02), 0.98)

@@ -141,7 +141,7 @@ async function pollState(){
   lastOk = Date.now() / 1000;
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
-  renderHeader(); renderLive(); renderSetup();
+  renderHeader(); renderLive(); renderSetup(); renderMoments();
   if (document.body.classList.contains("loading")){ document.body.classList.remove("loading"); hideSplash(); }
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
@@ -890,6 +890,24 @@ route();
 paintAlertBtn();
 pollState().then(() => { pollChart(); if (location.hash === "#portfolio") loadMonth(); });
 pollCalls();
+// ================================================================= MOMENTS
+let mmTop = null, mmAll = false, mmSig = "";
+const MM_ICON = {up: "▲", down: "▼", bot: "◆"};
+function renderMoments(){
+  const el = $("moments"), all = (S && S.moments) || []; if (!el || !all.length) return;
+  const rows = mmAll ? all : all.slice(0, 6), sig = rows.map(r => r.id).join() + mmAll;
+  if (sig !== mmSig){
+    mmSig = sig;
+    el.innerHTML = rows.map(r => `<li class="${mmTop != null && r.id > mmTop ? "new" : ""}${r.kind === "take" ? " take" : ""}">
+      <i class="${r.dir === "up" || r.dir === "down" ? r.dir : r.dir === "bot" ? "acc" : "dim3"}" aria-hidden="true">${MM_ICON[r.dir] || "•"}</i>
+      <span>${esc(r.text)}</span><time data-ts="${r.ts}" title="${clockS(r.ts)}"></time></li>`).join("");
+    mmTop = all[0].id;
+    $("mmMore").hidden = all.length <= 6; setText("mmMore", mmAll ? "Show less" : "Show more");
+  }
+  el.querySelectorAll("time").forEach(t => { const v = ago(+t.dataset.ts); if (t.textContent !== v) t.textContent = v; });
+}
+$("mmMore").onclick = () => { mmAll = !mmAll; renderMoments(); };
+
 // ================================================================= DECISION LOG
 let DL = null, dlFilter = "all";
 async function loadDecisions(){

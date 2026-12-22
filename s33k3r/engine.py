@@ -11,6 +11,7 @@ from collections import deque
 from . import config
 from .feeds import make_feeds
 from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
+from .moments import Moments
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .kalshi_auth import KalshiAuth
 from .calls import CallLog
@@ -41,6 +42,8 @@ class Engine:
         self._last_sig: dict[str, str] = {}
         self._last_log: dict[str, tuple] = {}
         self.calls = CallLog(self.store.db, config.FEE_RATE)
+        self.moments = Moments(self.store.db)
+        self._lv: tuple[float, list] = (0.0, [])           # (when, levels) for the moments feed
         self.book: dict | None = None
         self.book_ts = 0.0
         self.flow: dict | None = None            # live buyer/seller trade flow for the current window
@@ -208,6 +211,7 @@ class Engine:
                 if m and m.get("result") in ("yes", "no"):
                     self.store.set_window(ticker, result=m["result"])
                     self.calls.settle(ticker, m["result"])
+                    self._settled_moment(ticker, m["result"])
             await asyncio.sleep(30)
 
     # -------------------------------------------------------------------- pricing
@@ -356,6 +360,41 @@ class Engine:
         self.store.add_tick(self.last_tick)
         if fresh:
             self.store.bump_signals(m["ticker"])
+        try:                                             # a feed must never be able to stop the bot
+            self._watch_moments(now, m, None if stale else btc, mid)
+            self.errors.pop("moments", None)
+        except Exception as e:  # noqa: BLE001
+            self.errors["moments"] = f"{type(e).__name__}: {e}"[:200]
+
+    def _watch_moments(self, now: float, m: dict, price: float | None, mid: float | None) -> None:
+        if now - self._lv[0] > 15:
+            self._lv = (now, self._levels(60, price)[0])
+        h = self._headline() or {}
+        r = next((s["rules"] for s in self.strategies if s["id"] == self.HEADLINE and s["active"]), None)
+        self.moments.observe({
+            "now": now, "ticker": m["ticker"], "open_ts": m["open_ts"], "close_ts": m["close_ts"],
+            "price": price, "strike": self.strike, "sigma": self.sigma, "mid": mid, "levels": self._lv[1],
+            "flow": (self._flow_yes, self._flow_no, self._flow_n) if self._flow_ticker == m["ticker"] else None,
+            "window": (r.get("max_secs_left", 900), r.get("min_secs_left", 0)) if r else None,
+            "take": ("UP" if h["signal"] == "YES" else "DOWN", h.get("taker_price")) if h.get("take") else None})
+
+    def _settled_moment(self, ticker: str, result: str) -> None:
+        w = self.store.db.execute("SELECT close_ts FROM windows WHERE ticker=?", [ticker]).fetchone()
+        if result not in ("yes", "no") or not w or time.time() - (w["close_ts"] or 0) > 900:
+            return                                       # catching up on old rounds isn't news
+        c = self.store.db.execute("SELECT pnl FROM calls WHERE ticker=? AND strategy=? LIMIT 1",
+                                  [ticker, self.HEADLINE]).fetchone()
+        self.moments.settled(time.time(), ticker, result, c["pnl"] if c else None)
+
+    def _levels(self, tf: int, spot: float | None, by_sec: dict | None = None) -> tuple[list[dict], float]:
+        """Support/resistance lined up with the price line, and the shift used. Candles come from an
+        exchange, the line from the settlement index, so the two sit a few dollars apart."""
+        candles = self.tf_candles.get(tf) or []
+        if by_sec is None:
+            by_sec = {p["time"]: p["value"] for p in self._dense_price(time.time() - 12 * tf)}
+        gaps = [by_sec[t] - c["c"] for c in candles[-11:-1] for t in [int(c["t"]) + tf - 1] if t in by_sec]
+        basis = statistics.median(gaps) if len(gaps) >= 3 else 0.0
+        return levels_mod.shift(levels_mod.find_levels(candles, spot - basis if spot else None, tf), basis), basis
 
     # ----------------------------------------------------------------- strategies
     HEADLINE = "early_blend"                             # the proven edge drives the main signal
@@ -541,6 +580,7 @@ class Engine:
             "notes": self.notes if m else [],
             "primary": self._primary()["id"],
             "headline": self._headline() if m else None,
+            "moments": self.moments.recent(),
             "strategies": [{"id": st["id"], "name": st["name"], "active": st["active"],
                             **{k: v for k, v in (self.strat_state.get(st["id"]) or {}).items()}}
                            for st in self.strategies] if m else [],
@@ -612,11 +652,7 @@ class Engine:
                                         m["close_ts"] if m else None, self.strike, period=tf, sigma=self.sigma, now=now)
         spot = self._spot(now)[0]
         price = self._dense_price(since - tf)
-        # candles come from an exchange, the line from the settlement index: line the levels up with the line
-        by_sec = {p["time"]: p["value"] for p in price}
-        gaps = [by_sec[t] - c["c"] for c in candles[-11:-1] for t in [int(c["t"]) + tf - 1] if t in by_sec]
-        basis = statistics.median(gaps) if len(gaps) >= 3 else 0.0
-        lv = levels_mod.shift(levels_mod.find_levels(candles, spot - basis if spot else None, tf), basis)
+        lv, basis = self._levels(tf, spot, {p["time"]: p["value"] for p in price})
         return {"view": view, "from": since, "step": step, "period": tf, "now": now, "spot": spot, "basis": round(basis, 4),
                 "open_ts": m["open_ts"] if m else None, "close_ts": close, "strike": self.strike,
                 "bars": [b for b in full["bars"] if b["time"] >= since - tf], "price": price, "cone": full["cone"],

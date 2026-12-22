@@ -549,3 +549,18 @@ main.wipe .page.on{animation:pageWipe .55s cubic-bezier(.5,0,.2,1) both}
 @keyframes pageWipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @media (max-width:760px){nav a span{display:none}nav a.on span{display:inline}nav a{min-height:40px;padding:6px 14px}.sweep-owl{width:106px;height:82px}.sweep-owl img{width:100%;height:auto}.sweep-owl b{width:30px;height:30px;margin:-15px 0 0 -15px}}
 @media (prefers-reduced-motion:reduce){.navind{transition:none}nav a svg *{animation:none!important}}
+
+
+/* ---- moments feed ---- */
+.moments{list-style:none;margin:0;padding:0}
+.moments li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line2);font-size:12.5px;line-height:1.4}
+.moments li:last-child{border-bottom:0}
+.moments li:only-child.small{display:block}
+.moments i{font:600 11px var(--mono)}
+.moments i.up{color:var(--up)}.moments i.down{color:var(--down)}.moments i.acc{color:var(--accent)}
+.moments time{font:500 11px var(--mono);color:var(--text2);white-space:nowrap}
+.moments li.take{color:#fff;font-weight:600}
+.moments li.new{animation:mmIn .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes mmIn{from{opacity:0;transform:translateY(-8px);background:rgba(155,135,255,.18)}to{opacity:1;transform:none;background:transparent}}
+.linkbtn{background:none;border:0;padding:6px 0 0;color:var(--accent);font-size:12px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){.moments li.new{animation:none}}
