@@ -50,8 +50,8 @@ def state():
 
 
 @app.get("/api/chart")
-def chart(tf: int = 60):
-    return engine.chart(tf)
+def chart(tf: int = 60, view: str | None = None):
+    return engine.chart_view(view) if view else engine.chart(tf)
 
 
 @app.get("/api/rules")

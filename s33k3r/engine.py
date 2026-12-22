@@ -10,7 +10,7 @@ from collections import deque
 
 from . import config
 from .feeds import make_feeds
-from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof
+from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
 from .model import edge, fair_prob_yes, sigma_from_closes
 from .kalshi_auth import KalshiAuth
 from .calls import CallLog
@@ -597,6 +597,32 @@ class Engine:
         out = {"connected": True, "rows": settlement_rows(raw)}
         self._settle_cache[key] = (time.time(), out)
         return out
+
+    # dashboard chart views: how far back, candle size, seconds per point on the line
+    VIEWS = {"15m": (900, 60, 5), "1H": (3600, 60, 20), "4H": (14400, 300, 300)}
+
+    def chart_view(self, view: str) -> dict:
+        """Everything the Live chart draws for one view (see static/app.js, pollChart)."""
+        span, tf, step = self.VIEWS.get(view, self.VIEWS["15m"])
+        m, now = self.market, time.time()
+        close = m["close_ts"] if m else (now // 900 + 1) * 900
+        since = close - span
+        candles = self.tf_candles.get(tf) or []
+        full = indicators.chart_payload(candles, list(self.samples)[-600:], m["open_ts"] if m else None,
+                                        m["close_ts"] if m else None, self.strike, period=tf, sigma=self.sigma, now=now)
+        spot = self._spot(now)[0]
+        price = self._dense_price(since - tf)
+        # candles come from an exchange, the line from the settlement index: line the levels up with the line
+        by_sec = {p["time"]: p["value"] for p in price}
+        gaps = [by_sec[t] - c["c"] for c in candles[-11:-1] for t in [int(c["t"]) + tf - 1] if t in by_sec]
+        basis = statistics.median(gaps) if len(gaps) >= 3 else 0.0
+        lv = levels_mod.shift(levels_mod.find_levels(candles, spot - basis if spot else None, tf), basis)
+        return {"view": view, "from": since, "step": step, "period": tf, "now": now, "spot": spot, "basis": round(basis, 4),
+                "open_ts": m["open_ts"] if m else None, "close_ts": close, "strike": self.strike,
+                "bars": [b for b in full["bars"] if b["time"] >= since - tf], "price": price, "cone": full["cone"],
+                "levels": lv, "lookback_hours": round(len(candles) * tf / 3600, 1),
+                "odds": self.store.odds_line(since, step), "results": self.store.results_since(since),
+                "calls": self.calls.markers(since), "headline": self.HEADLINE}
 
     def chart(self, tf: int = 60) -> dict:
         tf = tf if tf in TIMEFRAMES else 60

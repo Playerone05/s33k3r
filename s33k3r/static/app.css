@@ -479,3 +479,39 @@ body.stale main > :not(#staleBar):not(#setupBar){opacity:.5;filter:saturate(.5);
 .rchip i.w{color:var(--up)}.rchip i.l{color:var(--down)}
 .rchip.mini{width:12px;height:12px;vertical-align:middle;border-radius:4px;margin-right:2px}
 .rlegend{font-size:11px;color:var(--text3)}
+
+
+/* =====================================================================================
+   v5 — chart: price vs target, support/resistance, likely range, odds pane
+   ===================================================================================== */
+#chart{height:330px!important}
+#tvchart{height:470px!important}
+#oddsPane{position:relative;border-top:1px solid var(--hair);margin-top:2px;padding-top:2px}
+#oddsChart{height:128px}
+.panelbl{position:absolute;left:2px;top:6px;z-index:3;font:600 10px var(--mono);letter-spacing:.8px;text-transform:uppercase;color:var(--text2);pointer-events:none}
+.chartbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 8px;min-height:26px}
+.chartbar .rounds{margin:0}
+.readout{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;font:500 11.5px var(--mono);font-variant-numeric:tabular-nums;color:var(--text2)}
+.readout b{font-size:13px;font-weight:600;color:var(--text)}
+.ro-odds i{display:inline-block;width:10px;height:2px;border-radius:1px;vertical-align:middle;margin-right:5px;background:#C9C6E3}
+.ro-odds i.b{background:var(--accent)}
+.layers{display:flex;gap:4px}
+.layers button{min-height:28px;padding:3px 10px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--text2);font-weight:500;font-size:12px;cursor:pointer;transition:background .15s,color .15s}
+.layers button::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:middle;box-shadow:inset 0 0 0 1px var(--text3)}
+.layers button[aria-pressed="true"]{color:var(--text);background:var(--panel2);border-color:var(--line)}
+.layers button[aria-pressed="true"]::before{background:var(--accent);box-shadow:none}
+.layers button:hover{color:var(--text)}
+/* the ladder: every level, the target and the price, lowest to highest */
+.ladder{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin-top:10px;border:1px solid var(--hair);border-radius:10px;overflow:hidden;background:var(--panel2)}
+.ladder > .small{padding:8px 12px}
+.lv{padding:7px 11px;border-right:1px solid var(--hair);min-width:0}
+.lv:last-child{border-right:0}
+.lv span{font-size:11px;color:var(--text2)}
+.lv > span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv b{display:block;font:600 14px var(--mono);color:#C9C6E3;margin-top:1px}
+.lv em{display:block;font:normal 11px var(--sans);color:var(--text2);margin-top:1px}
+.lv em .up{color:var(--up)}.lv em .down{color:var(--down)}
+.lv.tgt b,.lv.now b{color:var(--bright)}
+.lv.now{background:rgba(155,135,255,.08)}
+.lv.hot{box-shadow:inset 0 2px 0 var(--level,#B4B0DC)}
+@media (max-width:820px){.ladder{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}.lv{border-bottom:1px solid var(--hair)}}
