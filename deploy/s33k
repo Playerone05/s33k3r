@@ -16,6 +16,7 @@ Run the bot:
   s33k stop         stop it
   s33k restart      restart it (after code changes)
   s33k status       is it running?
+  s33k doctor       full health check: errors, old data, gaps, Proof  (safe to paste, no keys)
   s33k logs         watch the live log (Ctrl-C to quit)
   s33k dash         open the dashboard in your browser
   s33k update       pull the latest code + restart
@@ -30,6 +31,7 @@ Backtests & data (run on your history):
   s33k tape [..]    download the trade tape      (e.g. s33k tape --days 30)
   s33k history [..] download price history       (e.g. s33k history --all)
 
+  s33k test         run the code's tests (used by the builder)
   s33k install      add the 's33k' command to your shell (one time)
 EOF
 }
@@ -53,6 +55,12 @@ case "${1:-help}" in
   dash)    xdg-open http://localhost:8000 >/dev/null 2>&1 || echo "open http://localhost:8000" ;;
   update)  cd "$ROOT" && git pull && ./deploy/install.sh --coins "$(cat data/.watch_coins 2>/dev/null || echo btc)" ;;
   watch)   cd "$ROOT" && ./deploy/install.sh --coins "${2:-btc,eth,sol}" ;;
+  doctor)  run doctor "${@:2}" ;;
+  test)    # tests the copy of the code you're standing in, with the main copy's Python packages
+           here="$(git rev-parse --show-toplevel)"; main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+           py="$main/.venv/bin/python"; [[ -x "$py" ]] || py=python3
+           "$py" -c "import pytest" 2>/dev/null || "$py" -m pip install -q pytest
+           cd "$here" && "$py" -m pytest -q "${@:2}" ;;
   proof)   cd "$ROOT" && "$PY" -m s33k3r.proof ;;
   report)  run report  "${@:2}" ;;
   blend)   run blend   "${@:2}" ;;

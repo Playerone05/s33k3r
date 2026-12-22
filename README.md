@@ -360,3 +360,8 @@ pip install pytest && python -m pytest -q   # offline tests
 ```
 
 Chart library: [TradingView Lightweight Charts](https://github.com/tradingview/lightweight-charts) v4.2.3 (Apache 2.0), bundled in `s33k3r/static/vendor/`.
+
+## Helpers (Claude Code)
+
+A Watcher that checks the running bot and a Builder that opens pull requests: see [deploy/team.md](deploy/team.md).
+Quick health check any time: `s33k doctor`.
