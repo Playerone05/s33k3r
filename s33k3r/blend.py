@@ -348,7 +348,8 @@ def by_period(ts: list[dict], parts: int = 4) -> list[dict]:
     return out
 
 
-def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> dict:
+def build(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> tuple[dict, dict, list[dict]]:
+    """Test and train without saving anything: (report, model, rows). `run` saves; the nightly job decides."""
     db = connect(db_path)
     rows = feature_rows(db)
     rules = rules_mod.load()
@@ -368,6 +369,11 @@ def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy
     rep["features"] = FEATURES
     final = {"trained": time.time(), "features": FEATURES, "windows": len({r["ticker"] for r in rows}),
              "models": fit_all(rows), "gate": rep.get("gate", {"passed": False})}
+    return rep, final, rows
+
+
+def run(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> dict:
+    rep, final, _ = build(min_train_days, test_days, db_path, strategy)
     base = (db_path or config.DB_PATH).parent
     (base / "blend.json").write_text(json.dumps(final))
     (base / "blend_report.json").write_text(json.dumps(rep, indent=1))
