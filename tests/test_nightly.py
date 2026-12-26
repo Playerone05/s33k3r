@@ -120,3 +120,16 @@ def test_carry_adds_what_is_missing_and_overwrites_nothing(home, tmp_path):
     got = {r["ticker"]: (r["strike"], r["quotes_done"]) for r in db.execute("SELECT * FROM hist_windows")}
     assert got == {"A": (9, 1), "B": (7, 1)}
     assert "calls" not in {r[0] for r in sqlite3.connect(f).execute("SELECT name FROM sqlite_master")}
+
+
+def test_months_show_an_edge_that_stopped():
+    jan, feb = 1_767_225_600, 1_769_904_000                                # Jan 1 and Feb 1, 2026 UTC
+    oos = [{"ticker": f"{t}{i}", "close_ts": t + i * 900, "left": 840, "yes_ask": .52, "yes_bid": .5, "q": .55, "mid": .51}
+           for t in (jan, feb) for i in range(20)]
+    ts = [{"close_ts": jan + i * 900, "pnl": .1, "edge": .1, "grade": "A"} for i in range(5)]
+    m = blend.by_month(oos, ts)
+    assert [(x["month"], x["rounds"], x["grade_a"]["n"]) for x in m] == [("2026-01", 20, 5), ("2026-02", 20, 0)]
+    rep = {"windows": 40, "strategy_check": {**blend.block(ts), "by_grade": {"A": blend.block(ts)}, "by_month": m,
+                                             "recent_a": blend.block([])}}
+    text = nightly.show(nightly.summary("btc", rep, NOW))
+    assert "Last 28 days: 0 grade-A calls" in text and "almost no grade-A calls lately" in text and "2026-02" in text

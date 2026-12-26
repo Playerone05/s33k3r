@@ -348,6 +348,21 @@ def by_period(ts: list[dict], parts: int = 4) -> list[dict]:
     return out
 
 
+def by_month(oos: list[dict], ts: list[dict]) -> list[dict]:
+    """Calls per calendar month (UTC). by_period splits by number of calls, which hides an edge that stopped firing."""
+    month = lambda t: time.strftime("%Y-%m", time.gmtime(t))  # noqa: E731
+    out = []
+    for m in sorted({month(r["close_ts"]) for r in oos}):
+        rs = [r for r in oos if month(r["close_ts"]) == m]
+        early = [r for r in rs if r["left"] == CHECKPOINTS[0]]
+        cs = [t for t in ts if month(t["close_ts"]) == m]
+        out.append({"month": m, "rounds": len({r["ticker"] for r in rs}),
+                    "spread": _mean([r["yes_ask"] - r["yes_bid"] for r in early]),
+                    "gap": _mean([abs(r["q"] - r["mid"]) for r in early]),
+                    "calls": block(cs), "grade_a": block([t for t in cs if t.get("grade") == "A"])})
+    return out
+
+
 def build(min_train_days: float = 10, test_days: float = 7, db_path=None, strategy: str | None = None) -> tuple[dict, dict, list[dict]]:
     """Test and train without saving anything: (report, model, rows). `run` saves; the nightly job decides."""
     db = connect(db_path)
@@ -364,6 +379,9 @@ def build(min_train_days: float = 10, test_days: float = 7, db_path=None, strate
                                      "by_checkpoint": {str(l): block([t for t in ts if t["left"] == l])
                                                        for l in sorted({t["left"] for t in ts}, reverse=True)},
                                      "by_period": by_period(ts),
+                                     "by_month": by_month(oos, ts),
+                                     "recent_a": block([t for t in ts if t.get("grade") == "A" and oos
+                                                        and t["close_ts"] > max(r["close_ts"] for r in oos) - 28 * 86400]),
                                      "by_grade": {g: block([t for t in ts if t.get("grade") == g]) for g in ("A", "B", "C")}}
     rep["generated"] = time.time()
     rep["features"] = FEATURES
