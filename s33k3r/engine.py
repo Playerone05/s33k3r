@@ -9,7 +9,7 @@ import time
 from collections import deque
 
 from . import config
-from .feeds import make_feeds
+from .feeds import book_quotes, make_feeds
 from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
 from .moments import Moments
 from .model import edge, fair_prob_yes, sigma_from_closes
@@ -46,6 +46,7 @@ class Engine:
         self._lv: tuple[float, list] = (0.0, [])           # (when, levels) for the moments feed
         self.book: dict | None = None
         self.book_ts = 0.0
+        self.book_ticker = ""
         self.flow: dict | None = None            # live buyer/seller trade flow for the current window
         self.flow_ts = 0.0
         self._flow_ticker = ""                   # per-window accumulators (reset when the window changes)
@@ -195,8 +196,13 @@ class Engine:
                     if m["open_ts"] and m["close_ts"] and m["open_ts"] <= now < m["close_ts"]]
             live.sort(key=lambda m: m["close_ts"])
             if live:
-                await self._on_market(live[0])
-                self.kalshi_ts = now
+                m = live[0]
+                # the list says which round is open; its prices run late, so prices come from the order book.
+                # If the book can't be read this raises, and no call is made on old prices.
+                self.book = await self.feeds.orderbook(m["ticker"], self.auth)
+                self.book_ticker, self.book_ts = m["ticker"], time.time()
+                await self._on_market({**m, **book_quotes(self.book)})
+                self.kalshi_ts = self.book_ts
                 self.errors.pop("kalshi_loop", None)
             else:
                 self.market = None
@@ -357,7 +363,7 @@ class Engine:
             "edge_yes": e_yes, "edge_no": e_no, "signal": signal, "ind": ind,
             "p_math": p_math, "p_blend": p_blend, "model_used": "blend" if use_blend else "math",
         }
-        self.store.add_tick(self.last_tick)
+        self.store.add_tick({**self.last_tick, "ind": {**(ind or {}), "quotes": "book"}})   # marks readings with real prices
         if fresh:
             self.store.bump_signals(m["ticker"])
         try:                                             # a feed must never be able to stop the bot
@@ -488,13 +494,12 @@ class Engine:
     # ---------------------------------------------------------------------- views
     async def _book_loop(self) -> None:
         """Record Kalshi's order book (top 10 levels each side) every few seconds."""
+        saved = 0.0
         while True:
-            m = self.market
-            if m:
-                book = await self.feeds.orderbook(m["ticker"], self.auth)
-                now = time.time()
-                self.book, self.book_ts = book, now
-                self.store.add_book(now, m["ticker"], m["close_ts"] - now, book)
+            m = self.market                                 # the Kalshi loop reads the book; this saves it
+            if m and self.book and self.book_ticker == m["ticker"] and self.book_ts > saved:
+                saved = self.book_ts
+                self.store.add_book(saved, m["ticker"], m["close_ts"] - saved, self.book)
                 self.errors.pop("book_loop", None)
             await asyncio.sleep(config.BOOK_POLL_SECS)
 

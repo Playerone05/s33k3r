@@ -123,7 +123,9 @@ class CallLog:
             where.append("opened_ts>=?"); args.append(since)
         rows = [dict(r) for r in self.db.execute(
             f"SELECT * FROM calls WHERE {' AND '.join(where)} ORDER BY opened_ts", args)]
-        a = [c for c in rows if c["edge"] is not None and rules_mod.grade(c["edge"]) == "A"]
+        from .proof import QUOTES          # calls made on the old, late prices don't count
+        a = [c for c in rows if c["edge"] is not None and rules_mod.grade(c["edge"]) == "A"
+             and (c.get("rules_sig") or "").startswith(QUOTES)]
         return _block(a)
 
     def markers(self, since_ts: float) -> list[dict]:

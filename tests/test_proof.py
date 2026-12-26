@@ -13,7 +13,7 @@ def _db():
     return CallLog(db)
 
 
-def _call(log, i, edge, win, sig="abc", price=0.55, size=25.0):
+def _call(log, i, edge, win, sig="b1-abc", price=0.55, size=25.0):
     log.add(f"T{i}", 1000 + i, "YES",
             {"yes_ask": price, "no_ask": 1 - price + 0.01, "p_fair": 0.7, "secs_left": 800,
              "edge_yes": edge, "edge_no": -0.1, "btc": 1, "rules_sig": sig, "yes_ask_size": size},
@@ -47,9 +47,9 @@ def test_verdict_stages_follow_fixed_lines():
 def test_only_grade_a_and_current_rules_count():
     log = _db()
     _call(log, 1, 0.12, True)                 # grade A, current rules
-    _call(log, 2, 0.12, False, sig="old")     # grade A, older rules -> not counted
+    _call(log, 2, 0.12, False, sig="b1-old")     # grade A, older rules -> not counted
     _call(log, 3, 0.01, True)                 # not grade A
-    out = proof.coin_calls("btc", "early_blend", "abc", log.db)
+    out = proof.coin_calls("btc", "early_blend", "b1-abc", log.db)
     assert len(out["rows"]) == 1 and out["older_rules"] == 1
     assert out["rows"][0]["ask_size"] == 25.0
 
@@ -74,10 +74,20 @@ def test_build_and_csv_combine_counted_coins(tmp_path, monkeypatch):
     log = _db()
     for i in range(5):
         _call(log, i, 0.12, i % 2 == 0)
-    d = proof.build("early_blend", ["btc", "sol"], "btc", log.db, "abc")
+    d = proof.build("early_blend", ["btc", "sol"], "btc", log.db, "b1-abc")
     assert d["n"] == 5 and d["series"][-1]["n"] == 5
     sol = next(c for c in d["coins"] if c["coin"] == "sol")
     assert not sol["counts"] and not sol["running"]
     assert d["fills"]["known"] == 5 and d["fills"]["thin"] == 0
-    csv_text = proof.to_csv("early_blend", ["btc", "sol"], "btc", log.db, "abc")
+    csv_text = proof.to_csv("early_blend", ["btc", "sol"], "btc", log.db, "b1-abc")
     assert csv_text.count("\n") == 6 and csv_text.startswith("coin,ticker")
+
+
+def test_calls_made_on_late_prices_never_count():
+    log = _db()
+    _call(log, 1, 0.12, True, sig="abc")      # before Dec 26: scored on prices nobody could buy at
+    _call(log, 2, 0.12, True, sig=None)
+    _call(log, 3, 0.12, True)
+    for sig in ("b1-abc", None):
+        assert [r["ticker"] for r in proof.coin_calls("btc", "early_blend", sig, log.db)["rows"]] == ["T3"]
+    assert log.grade_a_by_edge("early_blend")["calls"] == 1

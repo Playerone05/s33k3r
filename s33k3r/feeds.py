@@ -94,6 +94,15 @@ def parse_book(j: dict, depth: int = 10) -> dict:
     return {"yes": side("yes"), "no": side("no")}
 
 
+def book_quotes(book: dict) -> dict:
+    """The prices you could really trade at right now, from the order book. A NO bid at X is a YES ask at 1 − X.
+    Kalshi's market list also has prices, but recordings showed it many seconds behind (Dec 26, 2026: after a jump
+    the real price to buy was about 14¢ worse than the list said). A side with no bids gives no price, never an old one."""
+    (yb, yq), (nb, nq) = ((book[s][0] if book.get(s) else (None, None)) for s in ("yes", "no"))
+    return {"yes_bid": yb, "no_ask": None if yb is None else round(1 - yb, 4), "no_ask_size": yq,
+            "no_bid": nb, "yes_ask": None if nb is None else round(1 - nb, 4), "yes_ask_size": nq}
+
+
 def parse_trade(t: dict) -> dict | None:
     """One Kalshi trade → {ts, yes_price, count, side, id}.
 
