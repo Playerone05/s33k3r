@@ -11,6 +11,10 @@ The rule was fixed on Dec 26, 2026, BEFORE seeing any result. Don't tune it on t
 The score needs far fewer calls than waiting for the result, because one round's luck (about 48 cents) isn't in it.
 It is generous: really getting out again costs a second fee and half the spread. So a pass here is a reason to look
 closer, never a reason to trade.
+
+Cross-check (added Dec 26 after the first result looked too good): the 2-second prices come from Kalshi's market list,
+which could itself be behind. So every jump is scored again on the separately recorded order book, the prices you would
+really buy at. If the two disagree, the order book wins and the answer is about our feed, not about Kalshi.
 """
 from __future__ import annotations
 
@@ -79,9 +83,46 @@ def round_call(rows: list, result: str | None) -> dict | None:
             v = _mid(rows[m]) if m is not None else None
             path.append(None if v is None else side(v) - side(start))
         won = None if result not in ("yes", "no") else int((result == "yes") == up)
-        return {"ts": r["ts"], "z": z, "price": ask, "score": side(later) - ask - fee, "path": path,
+        return {"ts": r["ts"], "up": up, "z": z, "price": ask, "score": side(later) - ask - fee, "path": path,
                 "held": None if won is None else won - ask - fee}
     return None
+
+
+def book_call(books: list[tuple], c: dict) -> dict | None:
+    """The same buy on the order book: (ts, best yes bid, best no bid) readings, about 5 seconds apart."""
+    ts = [b[0] for b in books]
+    mid = lambda b: ((b[1] + 1 - b[2]) / 2) if c["up"] else ((b[2] + 1 - b[1]) / 2)  # noqa: E731
+    before = [b for b in books if c["ts"] - LOOKBACK - 8 <= b[0] <= c["ts"] - LOOKBACK]
+    n = _at(ts, 0, c["ts"] + 0.5, 8)
+    s = _at(ts, n + 1, ts[n] + SCORE_AT, 10) if n is not None else None
+    if not before or s is None:
+        return None
+    ask = 1 - (books[n][2] if c["up"] else books[n][1])
+    if not 0 < ask < 1:
+        return None
+    path = []
+    for d in AFTER:
+        m = _at(ts, 0, c["ts"] + d, 8)
+        path.append(None if m is None else mid(books[m]) - mid(before[-1]))
+    return {"score": mid(books[s]) - ask - taker_fee_per_contract(ask, config.FEE_CONTRACTS, config.FEE_RATE),
+            "path": path, "dearer": ask - c["price"]}
+
+
+def read_books(db, ticker: str) -> list[tuple]:
+    out = []
+    for r in db.execute("SELECT ts, yes, no FROM orderbook WHERE ticker=? ORDER BY ts", [ticker]):
+        y, n = json.loads(r["yes"] or "[]"), json.loads(r["no"] or "[]")
+        if y and n and y[0][0] + n[0][0] < 1:
+            out.append((r["ts"], y[0][0], n[0][0]))
+    return out
+
+
+def _path(calls: list[dict]) -> list[dict]:
+    out = []
+    for i, d in enumerate(AFTER):
+        xs = [c["path"][i] for c in calls if c["path"][i] is not None]
+        out.append({"secs": d, "moved": sum(xs) / len(xs) if xs else None})
+    return out
 
 
 def stats(xs: list[float]) -> dict:
@@ -94,9 +135,12 @@ def stats(xs: list[float]) -> dict:
 
 
 def verdict(rep: dict) -> str:
-    s = rep["score"]
-    if s["n"] < MIN_CALLS:
-        return f"NOT ENOUGH YET: {s['n']} of {MIN_CALLS} jumps. Keep recording."
+    s, b = rep["score"], rep["book"]
+    if s["n"] >= 30 and b["n"] >= 30 and s["low"] > 0 and b["low"] <= 0:
+        return ("OUR PRICES ARE LATE, NOT KALSHI: on the real order book the profit is gone. The bot needs a faster "
+                "price feed, and its live calls were made on old prices.")
+    if min(s["n"], b["n"]) < MIN_CALLS:
+        return f"NOT ENOUGH YET: {min(s['n'], b['n'])} of {MIN_CALLS} jumps. Keep recording."
     if s["low"] > 0 and all(h["avg"] > 0 for h in rep["halves"]):
         return "WORTH A CLOSER LOOK: Kalshi followed late by more than the fee. Next: the same rule, untouched, on new recordings."
     return "NO: Kalshi keeps up. What's left after the jump doesn't cover the fee."
@@ -118,17 +162,20 @@ def run(coin: str) -> dict:
         first, last = first or rows[0]["ts"], rows[-1]["ts"]
         c = round_call(rows, results.get(ticker))
         if c:
-            calls.append(c)
+            calls.append({**c, "ticker": ticker})
+    booked = []
+    for c in calls:
+        b = book_call(read_books(db, c["ticker"]), c)
+        if b:
+            booked.append(b)
     db.close()
     half = len(calls) // 2
-    path = []
-    for i, d in enumerate(AFTER):
-        xs = [c["path"][i] for c in calls if c["path"][i] is not None]
-        path.append({"secs": d, "moved": sum(xs) / len(xs) if xs else None})
     rep = {"coin": coin, "when": time.time(), "first": first, "last": last, "rounds": rounds,
            "score": stats([c["score"] for c in calls]),
            "halves": [stats([c["score"] for c in calls[:half]]), stats([c["score"] for c in calls[half:]])],
-           "held": stats([c["held"] for c in calls if c["held"] is not None]), "path": path}
+           "held": stats([c["held"] for c in calls if c["held"] is not None]), "path": _path(calls),
+           "book": stats([b["score"] for b in booked]), "book_path": _path(booked),
+           "book_dearer": sum(b["dearer"] for b in booked) / len(booked) if booked else None}
     rep["verdict"] = verdict(rep)
     out = config.DB_PATH.parent / "lag_report.json"
     tmp = out.with_name(out.name + ".tmp")
@@ -143,13 +190,16 @@ def _c(v) -> str:
 
 def show(r: dict) -> str:
     day = lambda t: time.strftime("%b %d", time.gmtime(t)) if t else "–"  # noqa: E731
-    s, h = r["score"], r["held"]
+    s, h, b = r["score"], r["held"], r["book"]
     return "\n".join([
         f"{r['coin'].upper()} · is Kalshi slow? {r['rounds']:,} recorded rounds, {day(r['first'])} to {day(r['last'])}",
         "  Kalshi's move toward the jump: " + ", ".join(f"{p['secs']}s {_c(p['moved'])}" for p in r["path"]),
         f"  Buy the next reading, score 30s later: {s['n']:,} jumps, {_c(s['avg'])} each after the fee "
         f"(range {_c(s['low'])} to {_c(s['high'])})",
         f"  Same buys held to the end: {_c(h['avg'])} each (range {_c(h['low'])} to {_c(h['high'])})",
+        "  Cross-check on the real order book: " + ", ".join(f"{p['secs']}s {_c(p['moved'])}" for p in r["book_path"]),
+        f"    {b['n']:,} jumps, {_c(b['avg'])} each after the fee (range {_c(b['low'])} to {_c(b['high'])}); "
+        f"the real price to buy was {_c(r['book_dearer'])} vs the bot's",
         "  " + r["verdict"]])
 
 
