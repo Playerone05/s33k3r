@@ -151,12 +151,14 @@ def run(coin: str) -> dict:
     db = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True, timeout=30)
     db.row_factory = sqlite3.Row
     results = {r["ticker"]: r["result"] for r in db.execute("SELECT ticker, result FROM windows")}
-    cur = db.execute("SELECT ts, ticker, secs_left, btc, sigma, yes_bid, yes_ask, no_ask, yes_ask_size, no_ask_size "
-                     "FROM ticks WHERE ticker IS NOT NULL ORDER BY rowid")
+    cur = db.execute("SELECT ts, ticker, secs_left, btc, sigma, yes_bid, yes_ask, no_ask, yes_ask_size, no_ask_size, "
+                     "instr(ind, '\"quotes\": \"book\"') AS fresh FROM ticks WHERE ticker IS NOT NULL ORDER BY rowid")
+    # once there are rounds recorded with order book prices, only those count: the older ones had late prices
+    only_fresh = db.execute("SELECT 1 FROM ticks WHERE instr(ind, '\"quotes\": \"book\"') > 0 LIMIT 1").fetchone() is not None
     rounds, calls, first, last = 0, [], None, None
     for ticker, group in itertools.groupby(cur, key=lambda r: r["ticker"]):
         rows = [r for r in group if r["secs_left"] is not None]
-        if len(rows) < 30:
+        if len(rows) < 30 or (only_fresh and not rows[0]["fresh"]):
             continue
         rounds += 1
         first, last = first or rows[0]["ts"], rows[-1]["ts"]

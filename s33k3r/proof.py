@@ -35,9 +35,14 @@ LINES = {
 }
 
 
+# Calls made before Dec 26, 2026 used Kalshi's market list, which ran many seconds late: they were scored on prices
+# nobody could buy at. The mark keeps them out of the record. Change it only if the source of prices changes again.
+QUOTES = "b1-"
+
+
 def rules_sig(rules: dict | None) -> str:
-    """Short fingerprint of a strategy's rules. Same rules -> same fingerprint."""
-    return hashlib.sha1(json.dumps(rules or {}, sort_keys=True).encode()).hexdigest()[:10]
+    """Short fingerprint of a strategy's rules and the price source. Same rules -> same fingerprint."""
+    return QUOTES + hashlib.sha1(json.dumps(rules or {}, sort_keys=True).encode()).hexdigest()[:10]
 
 
 def coin_dir(coin: str) -> Path:
@@ -99,8 +104,8 @@ def coin_calls(coin: str, strategy: str, sig: str | None, db: sqlite3.Connection
         if own:
             db.close()
     a = [r for r in rows if r.get("edge") is not None and rules_mod.grade(r["edge"]) == "A"]
-    # calls from before fingerprints existed (rules_sig empty) count: rules weren't changed since then
-    keep = [r for r in a if not r.get("rules_sig") or sig is None or r["rules_sig"] == sig]
+    # only calls made on real order book prices, under the current rules
+    keep = [r for r in a if (r.get("rules_sig") or "").startswith(QUOTES) and sig in (None, r["rules_sig"])]
     for r in keep:
         r["coin"] = coin
     return {"rows": keep, "older_rules": len(a) - len(keep), "found": True}
