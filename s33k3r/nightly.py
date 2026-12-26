@@ -25,6 +25,7 @@ MIN_WINDOWS = 5_000          # about 7 weeks of rounds: less than this is too li
 KEEP_SHARE = 0.97            # the new model must have learned from at least about as many rounds as the old one
 MAX_AGE_DAYS = 3             # newest round must be fresh
 MAX_WORSE = 0.002            # accuracy (Brier) may not be worse than Kalshi's own price by more than this, at any checkpoint
+FEW_CALLS = 10               # fewer grade-A calls than this in 28 days: the edge may have stopped
 MAX_SHIFT = 0.03             # average change in the bot's chance on recent rounds: a big jump means bad data
 
 
@@ -70,7 +71,10 @@ def summary(coin: str, rep: dict, now: float) -> dict:
     pick = lambda b: {k: (b or {}).get(k) for k in ("n", "win_rate", "avg_pnl", "ci_low", "ci_high")}  # noqa: E731
     return {"coin": coin, "when": now, "windows": rep.get("windows"), "last": rep.get("last"),
             "grade_a": pick((sc.get("by_grade") or {}).get("A")), "all": pick(sc),
-            "quarters": [q["avg_pnl"] for q in sc.get("by_period") or []]}
+            "recent_a": pick(sc.get("recent_a")),
+            "months": [{"month": m["month"], "rounds": m["rounds"], "spread": m["spread"], "gap": m["gap"],
+                        "calls": m["calls"]["n"], "a": m["grade_a"]["n"], "a_avg": m["grade_a"]["avg_pnl"]}
+                       for m in sc.get("by_month") or []]}
 
 
 def run_coin(coin: str, retrain: bool = False, days: float = 8, download: bool = True, now: float | None = None) -> dict:
@@ -118,8 +122,15 @@ def show(o: dict) -> str:
     a = o["grade_a"]
     lines = [head, f"  Early blend, grade A (backtest, {o['windows']:,} rounds): {a['n'] or 0:,} calls, {_c(a['avg_pnl'])} each "
                    f"(range {_c(a['ci_low'])} to {_c(a['ci_high'])})"]
-    if o["quarters"]:
-        lines.append("  By quarter: " + ", ".join(_c(q) for q in o["quarters"]))
+    recent = o.get("recent_a") or {}
+    if recent.get("n") is not None:
+        lines.append(f"  Last 28 days: {recent['n']:,} grade-A calls, {_c(recent['avg_pnl'])} each")
+        if recent["n"] < FEW_CALLS:
+            lines.append("  LOOK: almost no grade-A calls lately. The full-year average is about the past, not about now.")
+    if o.get("months"):
+        lines.append("  month    rounds  spread  gap vs Kalshi  all calls  grade A  A each")
+        lines += [f"  {m['month']}  {m['rounds']:>6} {_c(m['spread']).lstrip('+'):>7} {_c(m['gap']).lstrip('+'):>14} {m['calls']:>10} "
+                  f"{m['a']:>8} {_c(m['a_avg']):>7}" for m in o["months"]]
     if a["ci_low"] is None or a["ci_low"] <= 0:
         lines.append("  LOOK: the backtest range now touches zero. Don't trade on it until this is understood.")
     if "new_model" in o:
