@@ -29,6 +29,7 @@ Backtests & data (run on your history):
   s33k maker        maker-order backtest
   s33k tape [..]    download the trade tape      (e.g. s33k tape --days 30)
   s33k history [..] download price history       (e.g. s33k history --all)
+  s33k late         is Kalshi's price wrong in the last 30 seconds? (needs your key, 1 hour or so the first time)
 
   s33k install      add the 's33k' command to your shell (one time)
 EOF
@@ -60,6 +61,7 @@ case "${1:-help}" in
   maker)   run maker   "${@:2}" ;;
   tape)    run tape    "${@:2}" ;;
   history) run history "${@:2}" ;;
+  late)    run late    "${@:2}" ;;
   help|-h|--help|"") usage ;;
   *) echo "unknown command: $1"; echo; usage; exit 1 ;;
 esac
