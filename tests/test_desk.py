@@ -270,3 +270,9 @@ def test_live_chart_has_second_by_second_buttons():
     live = page[page.index('data-page="live"'):page.index('data-page="markets"')]
     for secs in (1, 10, 15, 60):
         assert f'data-ctf="{secs}"' in live
+
+
+def test_main_chart_has_candles_and_line():
+    from s33k3r.app import STATIC
+    page = (STATIC / "app.html").read_text()
+    assert 'data-ctype="candles"' in page and 'data-ctype="line"' in page
