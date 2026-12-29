@@ -55,13 +55,15 @@ async def settlements(start: float, end: float):
     return await engine.settlements(start, end)
 
 
+# Everything that reads the bot's database is "async def" on purpose: those run on the bot's own thread. Plain "def" pages
+# run on others, and two threads sharing one SQLite connection gave broken answers (seen Dec 29, 2026).
 @app.get("/api/state")
-def state():
+async def state():
     return engine.state()
 
 
 @app.get("/api/chart")
-def chart(tf: int = 60, view: str | None = None):
+async def chart(tf: int = 60, view: str | None = None):
     return engine.chart_view(view) if view else engine.chart(tf)
 
 
@@ -82,7 +84,7 @@ async def markets():
 
 
 @app.get("/api/practice")
-def practice_get():
+async def practice_get():
     return engine.practice_state()
 
 
@@ -94,7 +96,7 @@ def practice_quote(side: str, dollars: float):
 
 
 @app.post("/api/practice/{action}")
-def practice_do(action: str, body: dict = Body(default={})):
+async def practice_do(action: str, body: dict = Body(default={})):
     """Pretend money only. Nothing here can reach your Kalshi account."""
     try:
         if action == "buy":
@@ -154,29 +156,29 @@ def remove_strategy(sid: str):
 
 
 @app.get("/api/scans")
-def scans(limit: int = 100, strategy: str | None = None):
+async def scans(limit: int = 100, strategy: str | None = None):
     import time as _t
     return {"scans": engine.store.scans(min(limit, 1000), strategy),
             "blocks_today": engine.store.block_reasons(_t.time() - 86400, strategy)}
 
 
 @app.get("/api/calls")
-def calls():
+async def calls():
     return engine.calls_state()
 
 
 @app.get("/api/decisions")
-def decisions(n: int = 24):
+async def decisions(n: int = 24):
     return engine.decisions(max(1, min(n, 200)))
 
 
 @app.get("/api/proof")
-def proof_data():
+async def proof_data():
     return engine.proof_state()
 
 
 @app.get("/api/proof.csv")
-def proof_csv():
+async def proof_csv():
     return PlainTextResponse(engine.proof_csv(), media_type="text/csv",
                              headers={"Content-Disposition": 'attachment; filename="s33k3r-grade-a-proof.csv"'})
 
@@ -211,5 +213,5 @@ def compare_data():
 
 
 @app.get("/api/history")
-def history():
+async def history():
     return engine.history()

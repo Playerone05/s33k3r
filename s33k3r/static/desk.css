@@ -208,3 +208,7 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
 /* on a phone the chart matters more than the ticket, which has its own page */
 @media (max-width:700px){[data-page=live] .side .card:has([data-ticket]){display:none}}
 #typeSeg button{display:inline-flex;align-items:center;gap:6px}#typeSeg svg{width:16px;height:13px}#typeSeg button:disabled{opacity:.35;cursor:default}
+
+/* Kalshi beside Polymarket */
+.vs{width:100%;border-collapse:collapse}.vs th,.vs td{padding:5px 0;font-weight:600}.vs thead th{font-size:11px;font-weight:500;color:var(--text2)}
+.vs tbody th{text-align:left}.vs tbody td{font-size:15px}.vs tbody tr+tr>*{border-top:1px solid var(--line)}

@@ -207,6 +207,23 @@ class LiveFeeds:
         r.raise_for_status()
         return parse_index(r.json())
 
+    async def poly_markets(self, close_ts: float, wide: bool = False) -> list[dict]:
+        """Polymarket US markets around this round. A round's endDate is 30 minutes after it closes (seen Dec 29, 2026),
+        so ask for just that slot. `wide` looks around it, in case they change that: a much bigger answer."""
+        from .poly import iso
+        a, b = (0, 60 * 60) if wide else (29 * 60, 31 * 60)
+        r = await self.http.get(f"{config.POLY_API}/markets", params={
+            "categories": "crypto", "closed": "false", "limit": 500 if wide else 200,
+            "endDateMin": iso(close_ts + a), "endDateMax": iso(close_ts + b)})
+        r.raise_for_status()
+        return r.json().get("markets") or []
+
+    async def poly_book(self, slug: str) -> dict:
+        from .poly import parse_book as parse_poly
+        r = await self.http.get(f"{config.POLY_API}/markets/{slug}/book")
+        r.raise_for_status()
+        return parse_poly(r.json())
+
     async def minute_close_at(self, ts: float) -> float | None:
         """1-minute close for the minute starting at `ts` (fallback strike)."""
         _, bars = await prices.candles_range(self.http, ts, ts + 60)
@@ -397,6 +414,18 @@ class SimFeeds:
             out.append({"ts": ts, "yes_price": round(yp, 2), "count": float(random.randint(1, 40)),
                         "side": side, "id": f"{ticker}:{ts:.3f}:{i}"})
         return out
+
+    async def poly_markets(self, close_ts: float, wide: bool = False) -> list[dict]:
+        from .poly import iso
+        return [{"slug": "sim", "assetPriceTerms": {
+            "marketType": "ASSET_PRICE_MARKET_TYPE_UP_DOWN", "asset": {"symbol": config.COIN}, "indexSymbol": "SIM",
+            "windowStart": iso(close_ts - 900), "windowEnd": iso(close_ts),
+            "priceToBeat": {"value": str(getattr(self, "_strike", {}).get(close_ts, self.px))}}}]
+
+    async def poly_book(self, slug: str) -> dict:
+        m = (await self.open_markets())[0]
+        bid = min(max(round(m["yes_bid"] + random.choice((-.01, 0, 0, .01)), 2), .01), .98)
+        return {"bids": [[bid, 300.0]], "asks": [[round(bid + .01, 2), 250.0]]}
 
     def _ticker(self, close_ts: float) -> str:
         d = datetime.fromtimestamp(close_ts, timezone.utc)

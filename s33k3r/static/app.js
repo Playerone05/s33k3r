@@ -252,6 +252,9 @@ function renderLive(){
     else { title = (sg === "YES" ? "UP" : "DOWN") + " looks good"; dot = watch ? "warn" : sg === "YES" ? "ok" : "bad";
       why = `${s.name}: edge ${sc(sg === "YES" ? s.edge_yes : s.edge_no)} after fees.` + (watch ? " Not proven yet, so watch only." : ""); }
   }
+  // a plain reason beats "waiting": only while the bot could still have called this round
+  const K = S.skip;
+  if (K && !take && !C && !/^No call|^No strategy|looks good$/.test(title)){ title = `Skip: ${K.short}`; why = K.why; dot = K.short === "price is old" ? "bad" : ""; }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
   $("takePill").hidden = !take; $("callBar").classList.toggle("take", take); $("callBar").classList.toggle("called", !!C || take);
@@ -283,6 +286,9 @@ function renderLive(){
   $("dnLbl").innerHTML = `<span class="down">▼ DOWN</span> <span class="dim3">at ${cents(t.no_ask)}</span>`;
   setText("upEdge", sc(t.edge_yes), "mono " + (t.edge_yes == null ? "" : t.edge_yes >= 0 ? "up" : "down"));
   setText("dnEdge", sc(t.edge_no), "mono " + (t.edge_no == null ? "" : t.edge_no >= 0 ? "up" : "down"));
+  const be = S.breakeven || {};
+  setText("upNeed", be.yes == null ? "" : `Must win ${needPct(be.yes)} to break even`);
+  setText("dnNeed", be.no == null ? "" : `Must win ${needPct(be.no)} to break even`);
   // what the bot sees
   const ahead = o == null ? null : Math.max(o, 1 - o);
   const flip = ahead == null ? null : 1 - ahead;
@@ -336,6 +342,9 @@ function renderLive(){
   }).join("") || '<tr><td colspan="4" class="dim">Nothing is switched on, so the bot makes no calls.</td></tr>';
   setText("sOff", offNames.length ? "Switched off: " + offNames.join(", ") : "");
 }
+
+// rounded up, so "break even" is never understated
+const needPct = x => x > .99 ? "over 99%" : Math.ceil(x * 100 - 1e-9) + "%";
 
 function reasonFor(s, t){
   // fill in when a strategy says "no trade" without a note: compare the best edge with what it needs
