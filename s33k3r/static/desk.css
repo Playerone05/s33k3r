@@ -46,7 +46,8 @@ nav a{padding:0 11px}
 .pbar.off{background:var(--raise)}.pbar.off i{background:var(--raise);border-color:var(--line)}
 
 /* ------------------------------------------------ streaks */
-.sdots{display:inline-flex;gap:3px}
+.sdots,.figs .sdots{display:inline-flex;gap:3px}
+#ptDots{margin-top:5px}#ptStreak{white-space:nowrap}
 .sdots i{display:grid;place-items:center;width:16px;height:16px;border-radius:var(--r1);font:700 10px/1 var(--font);animation:pop .4s calc(var(--i)*45ms) cubic-bezier(.2,1.6,.4,1) both}
 .sdots .w{background:var(--up-soft);color:var(--up)}.sdots .l{background:var(--down-soft);color:var(--down)}
 .srow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0}
