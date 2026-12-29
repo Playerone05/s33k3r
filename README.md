@@ -195,7 +195,17 @@ port: `python -m s33k3r --coin sol --port 8001`. BNB and HYPE aren't on Coinbase
 KuCoin / OKX / Hyperliquid (HYPE), whichever answers first. Those are USDT prices, which can sit a few
 hundredths of a percent off the USD index Kalshi settles on, so treat their results as slightly rougher.
 
-## Limit orders (maker backtest)
+## Do limit orders make money?
+
+`s33k limit` replays Kalshi's real trades on about 5,700 rounds from Sep 1 to Dec 28, 2026. It joins the best bid on both
+sides at 14, 10, 7 and 4 minutes left, waits 5 seconds for the order to arrive, and counts a fill only when somebody trades
+past its price. What counts as a pass is written at the top of `s33k3r/limit.py` and was fixed before any result. It needs no
+key and places no orders.
+
+## Older limit-order test (maker backtest)
+
+Use `s33k limit` for a yes or no. This one can't answer it with its default settings: it charges a maker fee this market
+doesn't seem to have, and with a 1¢ gap its 2¢ minimum edge places almost no orders.
 
 Every other test buys at the ask and pays the taker fee. A limit order posts your own price and waits:
 you skip most of the fee and earn the spread, but you tend to get filled when the price is moving against you.
