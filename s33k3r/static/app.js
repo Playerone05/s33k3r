@@ -20,7 +20,7 @@ function notify(title, body){
   if (window.Notification && Notification.permission === "granted"){ try { new Notification(title, {body}); } catch (e) {} }
 }
 function paintAlertBtn(){ const b = $("alertBtn"); if (!b) return;
-  b.textContent = alertsOn ? "Alerts on" : "Alerts off"; b.setAttribute("aria-pressed", String(alertsOn)); b.classList.toggle("on", alertsOn); }
+  b.textContent = alertsOn ? "Alerts are on" : "Alert me on grade A"; b.setAttribute("aria-pressed", String(alertsOn)); b.classList.toggle("on", alertsOn); }
 document.addEventListener("click", e => {
   if (e.target && e.target.id === "alertBtn"){
     alertsOn = !alertsOn; localStorage.setItem("s33k3r_alerts", alertsOn ? "1" : "0");
@@ -40,7 +40,7 @@ const cents = v => v == null ? "–" : Math.round(v * 100) + "¢";
 //   totals                         money() → +$1.03 / −48¢   (signed; dollars once it's $1 or more)
 //   prices                         cents() → 52¢             (never signed)
 //   odds                           pct()   → 54%
-//   plain signed numbers           sgn()   → +8.16 / −0.12   (sign, no arrow — arrows mean direction only)
+//   plain signed numbers           sgn()   → +8.16 / −0.12   (sign, no arrow; arrows mean direction only)
 //   times                          clock() for rounds, ago() for logs and data age
 const sc = (v, d = 1) => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(d) + "¢";
 const money = v => v == null ? "–" : Math.abs(v) >= 1 ? (v >= 0 ? "+" : "−") + "$" + Math.abs(v).toFixed(2) : (v >= 0 ? "+" : "−") + Math.abs(v * 100).toFixed(0) + "¢";
@@ -52,6 +52,15 @@ const pct = v => v == null ? "–" : Math.round(v * 100) + "%";
 const cls = v => v == null ? "" : v >= 0 ? "up" : "down";
 const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
 const clockS = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"});
+// numbers that move: only the digits that changed roll, tinted by direction for a moment
+const rolled = {};
+function rollText(id, text, val){
+  const e = $(id), was = rolled[id]; if (!e) return;
+  if (was && was.text === text) return;
+  rolled[id] = {text, val};
+  if (!was || val == null || was.val == null || was.text.length !== text.length){ e.textContent = text; return; }
+  e.innerHTML = `<span class="sr">${esc(text)}</span><span class="roll ${val >= was.val ? "rise" : "fall"}" aria-hidden="true">${[...text].map((ch, i) => `<span${ch !== was.text[i] ? ' class="chg"' : ""}>${esc(ch)}</span>`).join("")}</span>`;
+}
 const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent = t; if (c !== undefined) e.className = c; };
 
 // ---------------------------------------------------------------- pages
@@ -97,13 +106,13 @@ const SIDE = {YES: "UP", NO: "DOWN"};
 function human(n){
   if (!n) return "";
   let s = String(n);
-  if (/no trained blend yet/.test(s)) return "Model not trained yet — see the setup note at the top.";
+  if (/no trained blend yet/.test(s)) return "The model needs training first. See the note at the top.";
   if (/^not proven yet/.test(s)) return "Watch only until it's proven live.";
   s = s.replace(/^(YES|NO) ([+−-]?[\d.]+¢) skipped: /, (_, side, e) => `${SIDE[side]} has ${e} edge but `);
   s = s.replace(/price (\d+)¢ outside (\d+)–(\d+)¢/, "the price ($1¢) is outside its $2–$3¢ range")
        .replace(/spread (\d+)¢ too wide/, "the spread ($1¢) is too wide")
        .replace(/start price is our estimate, needs ([+\d]+)¢/, "the start price is only an estimate (needs $1¢ edge)")
-       .replace(/^outside its time window.*$/, "Not in its time window this round.")
+       .replace(/^outside its time window.*$/, "It's outside the minutes this strategy trades in.")
        .replace(/^no side has enough edge$/, "Neither side has enough edge after fees.")
        .replace(/^missing or old data$/, "Prices are missing or stale.")
        .replace(/^moved ([+−-][\d.]+%), needs ≥ ([\d.]+%)$/, "Price moved $1; needs at least $2.");
@@ -127,9 +136,9 @@ function renderSetup(){
   const sig = items.map(x => x.id).join(",");
   if (el.dataset.sig === sig) return;
   el.dataset.sig = sig;
-  el.innerHTML = `<span class="setup-tag">Setup</span>` + items.map(x => `<span class="setup-item"><b>${esc(x.title)}</b> <span class="dim">${esc(x.text)}</span>
-      ${x.cmd ? `<code>${esc(x.cmd)}</code>` : ""}${x.link ? `<a href="${x.link}">How →</a>` : ""}</span>`).join("")
-    + `<span class="grow"></span><button type="button" class="setup-x" aria-label="Hide for now">✕</button>`;
+  el.innerHTML = items.map(x => `<span class="setup-item"><b>${esc(x.title)}</b> <span class="dim">${esc(x.text)}</span>
+      ${x.cmd ? `<code>${esc(x.cmd)}</code>` : ""}${x.link ? `<a href="${x.link}">Show me how</a>` : ""}</span>`).join("")
+    + `<span class="grow"></span><button type="button" class="setup-x" aria-label="Hide this note for now">Hide</button>`;
   el.querySelector(".setup-x").onclick = () => { items.forEach(x => hid[x.id] = 1);
     try { sessionStorage.setItem("s33k3r_setup_hide", JSON.stringify(hid)); } catch (e) {} el.hidden = true; };
 }
@@ -146,12 +155,12 @@ async function pollState(){
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
 function renderHeader(){
-  setText("coin", NAMES[S.coin] || S.coin);
+  setText("coin", NAMES[S.coin] || S.coin); setText("coinNow", NAMES[S.coin] || S.coin);
   setDot("stKalshi", S.kalshi_age == null ? "bad" : S.kalshi_age < 15 ? "ok" : "warn");
   setDot("stBot", S.price_age == null ? "bad" : S.price_age < 10 ? "ok" : "warn");
   const ix = S.index || {};
   setDot("stIndex", ix.status === "live" ? "ok" : ix.status === "off" ? "" : "warn");
-  setText("stIndexTxt", (ix.id || "Index") + (ix.status === "live" ? "" : ix.status === "off" ? " off" : " · no key"));
+  setText("stIndexTxt", (ix.id || "Index") + (ix.status === "live" ? "" : ix.status === "off" ? " off" : " needs a key"));
   setText("stKalshiAge", age(S.kalshi_age), "age " + (S.kalshi_age == null || S.kalshi_age >= 30 ? "bad" : S.kalshi_age >= 15 ? "warn" : ""));
   setText("stPriceAge", age(S.price_age), "age " + (S.price_age == null || S.price_age >= 15 ? "bad" : S.price_age >= 10 ? "warn" : ""));
   checkStale();
@@ -161,9 +170,9 @@ function checkStale(){
   const now = Date.now() / 1000, gone = lastOk && now - lastOk > 10;
   let msg = "";
   if (!lastOk && S === null) msg = "";
-  else if (gone) msg = `Can't reach the bot — last update ${age(now - lastOk)} ago. Is it running? (s33k status)`;
-  else if (S && S.price_age != null && S.price_age > 15) msg = `Prices are stale — last exchange price ${age(S.price_age)} ago. Numbers below may be out of date.`;
-  else if (S && S.kalshi_age != null && S.kalshi_age > 30) msg = `Kalshi quotes are stale — last quote ${age(S.kalshi_age)} ago. Odds and edges may be out of date.`;
+  else if (gone) msg = `Can't reach the bot. Last update ${age(now - lastOk)} ago. To check it, run: s33k status`;
+  else if (S && S.price_age != null && S.price_age > 15) msg = `Prices are old. Last exchange price ${age(S.price_age)} ago. Numbers below may be out of date.`;
+  else if (S && S.kalshi_age != null && S.kalshi_age > 30) msg = `Kalshi's prices are old. Last quote ${age(S.kalshi_age)} ago. Odds and edges may be out of date.`;
   document.body.classList.toggle("stale", !!msg);
   const el = $("staleBar"); if (!el) return;
   el.hidden = !msg; if (msg && el.textContent !== msg) el.textContent = msg;
@@ -179,147 +188,121 @@ function bestCall(){
   return {s: on.find(s => s.id === S.primary) || on[0], watch: false, none: true};
 }
 
+// Has the grade-A edge gone quiet? Read from the backtest's month-by-month table, so the page never oversells it.
+function fade(){
+  const ms = (((BLEND || {}).strategy_check || {}).by_month || []), n = a => a.reduce((t, m) => t + ((m.grade_a || {}).n || 0), 0);
+  if (ms.length < 6) return null;
+  const total = n(ms), recent = n(ms.slice(-3));
+  return {total, recent, quiet: total >= 50 && recent < total * .08};
+}
+const flipWord = f => f > .4 ? "high" : f > .2 ? "medium" : "low";
 function renderLive(){
   const t = S.tick || {}, m = S.market;
   const coin = NAMES[S.coin] || S.coin;
   setText("chartTitle", coin + " price");
   if (!m || t.strike == null){
-    setText("tgRound", m ? "Waiting for this round's start price…" : "Waiting for Kalshi's current round…");
-    setText("callTitle", "Waiting"); setText("callWhy", "The bot is starting up or Kalshi has no open round right now.");
+    setText("callTitle", "Waiting for a round"); setText("callWhy", m ? "Kalshi hasn't posted this round's target yet." : "The bot is starting up, or Kalshi has no open round right now.");
     return;
   }
-  setText("tgRound", `${coin} 15-minute round, ${clock(m.open_ts)} to ${clock(m.close_ts)}`);
-  setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "(from the BRTI index)" : "(our estimate until Kalshi posts it)");
+  setText("trOpen", clock(m.open_ts)); setText("trClose", clock(m.close_ts));
+  setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "from the BRTI index" : "our estimate for now");
   setText("tgTarget", usd(t.strike));
   if ($("chartEmpty") && t.btc != null) $("chartEmpty").hidden = true;
-  setText("tgNow", usd(t.btc));
+  rollText("tgNow", usd(t.btc), t.btc);
   const dist = t.btc != null ? t.btc - t.strike : null;
-  setText("tgDist", dist == null ? "–" : (dist >= 0 ? "▲ " : "▼ ") + usd(Math.abs(dist)).replace("$", "$") + (dist >= 0 ? " above" : " below"),
-    "pill mono " + (dist == null ? "flat" : dist >= 0 ? "up" : "down"));
+  setText("tgDist", dist == null ? "–" : (dist >= 0 ? "▲ " : "▼ ") + usd(Math.abs(dist)) + (dist >= 0 ? " above" : " below"), "sub " + cls(dist));
   const tm = (t.ind || {}).typical_move;
   if (tm && dist != null){
-    setText("railLo", "−" + usd(tm)); setText("railHi", "+" + usd(tm));
+    setText("railLo", "−" + usdAxis(tm)); setText("railHi", "+" + usdAxis(tm));
     $("railMe").style.left = Math.max(3, Math.min(97, 50 + dist / (2 * tm) * 100)) + "%";
-    const r = Math.abs(dist) / tm;
-    setText("railText", `The lead is ${r.toFixed(2)}× a normal move for the time left. ` +
-      (r < 0.3 ? "Basically a coin flip." : r < 1 ? "Leaning, but it can still flip." : "A strong lead."));
-    setText("tgText", dist >= 0
-      ? `UP wins if the last-minute average ends above the target. It's above by ${usd(Math.abs(dist))} right now.`
-      : `DOWN wins if the last-minute average ends below the target. It's below by ${usd(Math.abs(dist))} right now.`);
+    const r = Math.abs(dist) / tm, side = dist >= 0 ? "UP" : "DOWN";
+    setText("railText", (r < .3 ? `Not safe. ${side} is barely ahead, so it's close to a coin flip.` : r < 1 ? `${side} is ahead, but a normal move could still flip it.` : `${side} has a strong lead.`)
+      + ` The bar shows a normal move for the time left.`);
   }
-  // the call — the Early-blend "headline" drives it: grade-A early calls are the ones to act on
-  const H = S.headline;
-  let title, dot = "", why = "", grade = null, take = false;
-  if (H){
-    const sig = H.signal; grade = H.grade; take = !!H.take;
-    if (sig === "YES" || sig === "NO"){
-      if (take){ title = sig === "YES" ? "Buy UP" : "Buy DOWN"; dot = sig === "YES" ? "ok" : "bad";
-        why = `Grade-A early call — the setup that cleared about +5¢ a contract in the backtest. Edge ${sc(H.edge)} after fees. Watch only for now.`; }
-      else { title = sig === "YES" ? "UP leaning" : "DOWN leaning"; dot = "warn";
-        why = `Not a grade-A setup${grade ? " (grade " + grade + ")" : ""}. Only grade-A early calls are worth acting on — this one's just being watched.`; }
-    } else if (sig === "STALE"){ title = "Prices are stale"; dot = "bad"; why = "No fresh prices right now, so no call."; }
-    else { title = "Waiting for a grade-A setup"; dot = "";
-      why = human((H.notes || [])[0]) || "Early blend only acts in the first few minutes of each 15-minute round."; }
-    setText("callEyebrow", "Early blend · the proven setup");
+  // the call: the Early blend "headline" drives it. Only grade-A early calls light the stage up.
+  const H = S.headline, sig = H && H.signal, firing = sig === "YES" || sig === "NO", take = !!(H && H.take), word = sig === "YES" ? "UP" : "DOWN";
+  let title, why = "", grade = H ? H.grade : null;
+  const f = fade();
+  if (take){
+    title = `Grade A: ${word}`;
+    why = f && f.quiet ? `Watch only. These made +5¢ a contract over the full-year test, but only ${f.recent} of ${f.total} came in the last 3 months.`
+      : "Watch only until it's proven live. These made about +5¢ a contract in the full-year test.";
+  } else if (H && firing){
+    title = `Leaning ${word}`; why = `${grade ? "Grade " + grade + ", so the" : "The"} bot is only watching this one. It acts on grade A.`;
+  } else if (H && sig === "STALE"){ title = "Prices are old"; why = "No fresh prices right now, so there's no call."; }
+  else if (H){
+    const n = clockBase ? clockBase.close - (clockBase.now + (Date.now() / 1000 - clockBase.at)) : 0, w = DL && DL.window;
+    const missed = w && n < w[0];
+    title = missed ? "No call this round" : "Waiting for grade A";
+    why = missed ? "The bot only enters early in a round, and nothing was good enough. Next chance is the next round."
+      : w && n > w[1] ? `The bot starts looking at ${clock(clockBase.close - w[1])}, once the round settles in.`
+      : human((H.notes || [])[0]) || "The bot is checking prices. It only enters in the violet minutes below.";
+    if (/no trained blend/.test((H.notes || [])[0] || "")) why = human(H.notes[0]);
   } else {
-    const {s, watch, none} = bestCall(); const sig = s && s.signal; grade = s && s.grade;
-    setText("callEyebrow", "The bot's call");
-    if (!s) { title = "No strategy is switched on"; why = "Switch one on in Strategies."; }
-    else if (sig === "STALE") { title = "Prices are stale"; dot = "bad"; why = "The bot can't see fresh prices right now, so it won't make a call."; }
-    else if (none) { title = sig === "WAIT" ? "Waiting for its moment" : "Stay out this round"; why = human((s.notes || [])[0]) || reasonFor(s, t); }
-    else { title = (watch ? "Watch only: " : "") + (sig === "YES" ? "UP looks good" : "DOWN looks good"); dot = watch ? "warn" : sig === "YES" ? "ok" : "bad";
-      why = `${s.name}: ` + ((s.notes || []).filter(n => !n.startsWith("not proven"))[0] || `edge ${sc(sig === "YES" ? s.edge_yes : s.edge_no)} after fees.`) +
-            (watch ? " Not proven yet, don't trade on it." : ""); }
+    const {s, watch, none} = bestCall(), sg = s && s.signal; grade = s && s.grade;
+    if (!s) { title = "No strategy is on"; why = "Turn one on in Strategies."; }
+    else if (sg === "STALE") { title = "Prices are old"; why = "The bot can't see fresh prices, so it won't make a call."; }
+    else if (none) { title = sg === "WAIT" ? "Waiting" : "Stay out this round"; why = human((s.notes || [])[0]) || reasonFor(s, t); }
+    else { title = (sg === "YES" ? "UP" : "DOWN") + " looks good";
+      why = `${s.name}: edge ${sc(sg === "YES" ? s.edge_yes : s.edge_no)} after fees.` + (watch ? " Not proven yet, so watch only." : ""); }
   }
-  setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
-  setText("callWhy", why);
-  $("takePill").hidden = !take; $("callCard").classList.toggle("take", take);
+  setText("callTitle", title); setText("callWhy", why);
+  $("callCard").classList.toggle("take", take);
   const cg = $("callGrade");
-  if (grade){ cg.hidden = false; cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
-  else { cg.hidden = true; }
-  // grade-A moment: the call card turns into an action panel
-  const tbx = $("takeBox");
-  if (tbx){
-    tbx.hidden = !take;
-    if (take){
-      const up = H.signal === "YES";
-      $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${up ? "UP" : "DOWN"} side</span><span class="dim small">1 contract · watch only until proven</span>`;
-      setText("tbMax", cents(H.max_price));
-      setText("tbLimit", cents(H.maker_price)); setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge));
-      setText("tbAsk", cents(H.taker_price)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
-      setText("callWhy", "Grade-A early call — the setup that cleared about +5¢ a contract in the backtest.");
-    }
+  cg.hidden = !grade; if (grade){ cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
+  $("takeBox").hidden = !take;
+  if (take){
+    setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
+    setText("tbLimitEdge", H.maker_edge == null ? "" : sc(H.maker_edge) + " edge, may not fill"); setText("tbAskEdge", H.edge == null ? "" : sc(H.edge) + " edge");
   }
-  // maker entry tip — post a limit at the bid instead of paying the ask
   const mt = $("makerTip");
-  if (!take && H && H.maker_price != null && (H.signal === "YES" || H.signal === "NO")){
-    mt.hidden = false;
-    mt.innerHTML = `<b>Better entry:</b> post a limit buy at <b>${cents(H.maker_price)}</b> (maker) for ~${sc(H.maker_edge)} edge — vs ${sc(H.edge)} paying ${cents(H.taker_price)} now. Saves the spread, but your limit may not fill.`;
-  } else mt.hidden = true;
-  // alert once per new grade-A ticker
-  if (take && S.market){ const tk = S.market.ticker;
-    if (tk !== lastTakeTicker){ lastTakeTicker = tk;
-      if (alertsOn){ beep(); notify("s33k3r — grade-A call", (H.signal === "YES" ? "Buy UP" : "Buy DOWN") + " · limit ~" + cents(H.maker_price != null ? H.maker_price : H.taker_price)); } } }
-  const k = S.mid, o = t.p_fair;
-  setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
-  setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
-  $("upLbl").innerHTML = `<span class="up">▲ UP</span> <span class="dim3">at ${cents(t.yes_ask)}</span>`;
-  $("dnLbl").innerHTML = `<span class="down">▼ DOWN</span> <span class="dim3">at ${cents(t.no_ask)}</span>`;
-  setText("upEdge", sc(t.edge_yes), "mono " + (t.edge_yes == null ? "" : t.edge_yes >= 0 ? "up" : "down"));
-  setText("dnEdge", sc(t.edge_no), "mono " + (t.edge_no == null ? "" : t.edge_no >= 0 ? "up" : "down"));
-  // what the bot sees
-  const ahead = o == null ? null : Math.max(o, 1 - o);
-  const flip = ahead == null ? null : 1 - ahead;
-  setText("dFlip", flip == null ? "–" : pct(flip) + (flip > 0.4 ? ", high" : flip > 0.2 ? ", medium" : ", low"));
-  const cf = $("callFlip");
-  if (flip == null) { cf.hidden = true; }
-  else { cf.hidden = false; setText("callFlipN", pct(flip) + (flip > 0.4 ? " · high" : flip > 0.2 ? " · medium" : " · low"), "mono " + (flip > 0.4 ? "warn" : "")); }
+  mt.hidden = !( !take && firing && H.maker_price != null );
+  if (!mt.hidden) mt.textContent = `A limit order at ${cents(H.maker_price)} has ${sc(H.maker_edge)} edge. Buying now at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
+  if (take && m.ticker !== lastTakeTicker){ lastTakeTicker = m.ticker;      // alert once per round
+    if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Limit about ${cents(H.maker_price != null ? H.maker_price : H.taker_price)}. Watch only until proven.`); } }
+  // costs vs worth
+  const o = t.p_fair;
+  setText("upAsk", cents(t.yes_ask)); setText("dnAsk", cents(t.no_ask));
+  setText("upP", cents(o)); setText("dnP", o == null ? "–" : cents(1 - o));
+  setText("upEdge", sc(t.edge_yes), "num " + cls(t.edge_yes)); setText("dnEdge", sc(t.edge_no), "num " + cls(t.edge_no));
+  const flip = o == null ? null : Math.min(o, 1 - o);
+  $("callFlip").hidden = flip == null;
+  if (flip != null) setText("callFlipN", `${pct(flip)}, ${flipWord(flip)}`, flip > .4 ? "warn" : "");
+  // signals
   const tr = S.trends || {};
-  $("dTrend").innerHTML = ["1m", "3m", "5m", "15m"].map(k2 => {
-    const v = tr[k2]; return `<span class="${v === "up" ? "up" : v === "down" ? "down" : ""}">${k2} ${v === "up" ? "▲" : v === "down" ? "▼" : v === "flat" ? "flat" : "–"}</span>`;
-  }).join("");
+  $("dTrend").innerHTML = ["1m", "3m", "5m", "15m"].map(k => { const v = tr[k];
+    return `<span class="${v === "up" ? "up" : v === "down" ? "down" : "dim"}">${k} ${v === "up" ? "▲" : v === "down" ? "▼" : v === "flat" ? "flat" : "–"}</span>`; }).join("");
   const ind = t.ind || {};
   setText("dRsi", ind.rsi == null ? "–" : ind.rsi.toFixed(1) + (ind.rsi >= 70 ? ", high" : ind.rsi <= 30 ? ", low" : ", neutral"));
-  const mh = S.macd_hist;
-  setText("dMacd", sgn(mh), "mono " + cls(mh));
+  setText("dMacd", sgn(S.macd_hist), cls(S.macd_hist));
   const vv = ind.vs_vwap != null && t.btc ? ind.vs_vwap / t.btc : null;
-  setText("dVwap", vv == null ? "–" : sgn(vv * 100, 3) + "%", "mono " + cls(vv));
+  setText("dVwap", vv == null ? "–" : sgn(vv * 100, 3) + "%", cls(vv));
   const b = S.book;
   if (b && b.yes && b.no){
     const dy = b.yes.reduce((a, r) => a + r[1], 0), dn = b.no.reduce((a, r) => a + r[1], 0), share = dy / Math.max(dy + dn, 1);
-    setText("dBook", share > 0.6 ? `▲ UP-heavy · ${Math.round(share * 100)}%` : share < 0.4 ? `▼ DOWN-heavy · ${Math.round((1 - share) * 100)}%` : "Balanced",
-      share > 0.6 ? "mono up" : share < 0.4 ? "mono down" : "mono");
-  } else setText("dBook", "–");
+    setText("dBook", share > .6 ? `▲ ${Math.round(share * 100)}% UP` : share < .4 ? `▼ ${Math.round((1 - share) * 100)}% DOWN` : "Balanced", share > .6 ? "up" : share < .4 ? "down" : "");
+  } else setText("dBook", "–", "");
   const fl = S.flow;
-  if (fl && fl.yes_share != null){
-    const lean = fl.yes_share > 0.58 ? "UP" : fl.yes_share < 0.42 ? "DOWN" : "even";
-    const cl = fl.yes_share > 0.58 ? "up" : fl.yes_share < 0.42 ? "down" : "";
-    setText("dFlow", `${(fl.yes_share * 100).toFixed(0)}% UP · ${fl.trades} trades → ${lean}`, cl);
-  } else setText("dFlow", fl ? `${fl.trades || 0} trades` : "–");
-  setText("dSrc", t.price_source === "cf index" ? (S.index.id || "Index") + " · settles" : Object.keys(t.btc_sources || {}).length + "-exchange median");
-  setText("dRec", `${(S.flow_rows || 0).toLocaleString()} flow · ${(S.book_rows || 0).toLocaleString()} book saved`);
+  if (fl && fl.yes_share != null) setText("dFlow", `${Math.round(fl.yes_share * 100)}% UP of ${fl.trades}`, fl.yes_share > .58 ? "up" : fl.yes_share < .42 ? "down" : "");
+  else setText("dFlow", fl ? `${fl.trades || 0}` : "–");
+  setText("dSrc", t.price_source === "cf index" ? `Price from ${S.index.id || "the index"}, which Kalshi settles on.` : `Price is the middle of ${Object.keys(t.btc_sources || {}).length} exchanges.`);
+  setText("dRec", `Saved for testing: ${(S.flow_rows || 0).toLocaleString()} trade records, ${(S.book_rows || 0).toLocaleString()} order books.`);
   // strategies right now
-  const all = S.strategies || [];
-  setText("sCount", `${all.filter(x => x.active).length} on, ${all.filter(x => !x.active).length} off`);
-  const offNames = all.filter(x => !x.active).map(x => x.name);
+  const all = S.strategies || [], offNames = all.filter(x => !x.active).map(x => x.name);
+  setText("sCount", offNames.length ? "Turned off: " + offNames.join(", ") : "");
   const rec = Object.fromEntries(((calls && calls.strategies) || []).map(x => [x.id, x]));
   $("sGrid").innerHTML = all.filter(x => x.active).map(x => {
-    const w = (x.notes || []).some(n => n.startsWith("not proven")) && x.id !== "early_blend";
-    const firing = x.signal === "YES" || x.signal === "NO";
-    const state = firing ? (x.signal === "YES" ? ["up", "▲ UP"] : ["down", "▼ DOWN"])
-                : x.signal === "WAIT" ? ["idle", "Waiting"] : x.signal === "STALE" ? ["warn", "Stale"] : ["idle", "No trade"];
+    const fire = x.signal === "YES" || x.signal === "NO", st = stateOf(x), r = rec[x.id] || {};
     const note = human((x.notes || []).filter(n => !n.startsWith("not proven"))[0])
-      || (firing ? `Edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees` : human(reasonFor(x, {}).replace(x.name + ": ", "")));
-    const gr = firing && x.grade ? `<span class="grade xs ${x.grade.toLowerCase()}">${x.grade}</span>` : "";
-    const r = rec[x.id] || {};
-    const head = x.id === "early_blend" ? '<span class="tag acc" title="drives the main signal">headline</span>' : w ? '<span class="tag watch">watch only</span>' : "";
-    return `<tr><th scope="row"><span class="sdot ${state[0]}"></span>${esc(x.name)} ${head}</th>
-      <td><span class="state ${state[0]}">${state[1]}</span> ${gr}</td>
-      <td class="dim why">${esc(note)}</td>
-      <td class="num">${r.calls ? `${r.right}/${r.calls} · <span class="${cls(r.per_contract)}">${sc(r.per_contract)}</span>` : '<span class="dim3">no calls yet</span>'}</td></tr>`;
-  }).join("") || '<tr><td colspan="4" class="dim">Nothing is switched on, so the bot makes no calls.</td></tr>';
-  setText("sOff", offNames.length ? "Switched off: " + offNames.join(", ") : "");
+      || (fire ? `Edge ${sc(x.signal === "YES" ? x.edge_yes : x.edge_no)} after fees.` : human(reasonFor(x, {}).replace(x.name + ": ", "")));
+    return `<tr><th scope="row">${esc(x.name)} ${x.id === "early_blend" ? '<span class="tag main">main signal</span>' : ""}</th>
+      <td class="${st[0]}">${st[1]} ${fire && x.grade ? gradeTag(x.grade) : ""}</td><td class="why">${esc(note)}</td>
+      <td class="num">${recordText(r)}</td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="dim">Nothing is on, so the bot makes no calls.</td></tr>';
 }
+const gradeTag = g => `<span class="grade xs ${g.toLowerCase()}">${g}</span>`;
+const recordText = r => r.calls ? `${r.right} of ${r.calls} right, <span class="${cls(r.per_contract)}">${sc(r.per_contract)}</span>` : '<span class="dim3">No calls yet</span>';
+const stateOf = L => L.signal === "YES" ? ["up", "▲ UP"] : L.signal === "NO" ? ["down", "▼ DOWN"] : L.signal === "WAIT" ? ["dim", "Waiting"] : L.signal === "STALE" ? ["warn", "Old prices"] : L.signal ? ["dim", "No trade"] : ["dim3", "–"];
 
 function reasonFor(s, t){
   // fill in when a strategy says "no trade" without a note: compare the best edge with what it needs
@@ -330,56 +313,45 @@ function reasonFor(s, t){
   return `${s.name}: no side has enough edge after fees.`;
 }
 
+// the round as 15 one-minute blocks; the violet ones are the only minutes the bot may enter
+function buildTrack(open, close){
+  const w = (DL && DL.window) || null, key = open + "/" + (w || ""), el = $("blocks"); if (el.dataset.key === key) return;
+  el.dataset.key = key; const span = (close - open) / 15;
+  el.innerHTML = Array.from({length: 15}, (_, i) => { const mid = close - open - (i + .5) * span; return `<i class="${w && mid >= w[0] && mid <= w[1] ? "in" : ""}"></i>`; }).join("");
+  if (w){ const e = $("trEntry"); e.textContent = `Bot can enter ${clock(close - w[1])} to ${clock(close - w[0])}`; e.style.setProperty("--x", 100 * (1 - w[1] / (close - open)) + "%"); }
+}
+const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 function tickClock(){
   if (!clockBase) return;
   const now = clockBase.now + (Date.now() / 1000 - clockBase.at);
   const left = Math.max(0, clockBase.close - now), span = Math.max(60, clockBase.close - clockBase.open);
-  setText("ringTime", Math.floor(left / 60) + ":" + String(Math.floor(left % 60)).padStart(2, "0"));
+  buildTrack(clockBase.open, clockBase.close);
+  setText("ringTime", mmss(left), left < 120 ? "warn" : "");
+  const done = (span - left) / span * 15;
+  [...$("blocks").children].forEach((b, i) => b.style.setProperty("--f", Math.max(0, Math.min(1, done - i)).toFixed(3)));
+  $("track").style.setProperty("--late", Math.round(100 * Math.max(0, Math.min(1, (120 - left) / 60))) + "%");   // grey turns amber over the last 2 minutes
+  $("track").setAttribute("aria-label", `${Math.ceil(left / 60)} minutes left in this round`);
   const H = S && S.headline;
-  if (H && H.take && H.window_end_ts){
-    const wl = Math.max(0, H.window_end_ts - now);
-    setText("tbWin", wl > 0 ? Math.floor(wl / 60) + ":" + String(Math.floor(wl % 60)).padStart(2, "0") : "closed", "mono " + (wl < 30 ? "warn" : ""));
-    const wb = $("tbWinBar"); if (wb) { wb.style.width = Math.min(100, 100 * wl / 120) + "%"; wb.classList.toggle("late", wl < 30); }
-  }
-  const tb = $("timeBar");
-  if (tb){ tb.style.width = (100 * left / span).toFixed(2) + "%"; tb.classList.toggle("late", left < 60); }
-  $("ringSvg").setAttribute("aria-label", `${Math.floor(left / 60)} minutes ${Math.floor(left % 60)} seconds left in this round`);
+  if (H && H.take && H.window_end_ts){ const wl = Math.max(0, H.window_end_ts - now); setText("tbWin", wl > 0 ? mmss(wl) : "closed", wl < 30 ? "warn" : ""); }
 }
 
 async function pollCalls(){
   try { calls = await get("/api/calls"); } catch (e) { return; }
-  const d = calls.today || {};
-  setText("cdResult", d.calls ? money(d.total_per_contract) : "None yet", d.calls ? "mono " + cls(d.total_per_contract) : "empty-val");
-
-  setText("cdRight", d.calls ? `${d.right} of ${d.calls}` : "–");
-  setText("cdPrice", d.avg_price == null ? "–" : cents(d.avg_price));
-  setText("cdAll", calls.calls ? `${calls.right}/${calls.calls} · ${sc(calls.per_contract)}` : "None yet", calls.calls ? "mono sm" : "empty-val");
+  const d = calls.today || {}, none = '<span class="dim3">None yet</span>';
+  const put = (id, h) => { $(id).innerHTML = h; };
+  put("cdResult", d.calls ? `<span class="${cls(d.total_per_contract)}">${money(d.total_per_contract)}</span>` : none);
+  put("cdRight", d.calls ? `${d.right} of ${d.calls}` : none); put("cdPrice", d.avg_price == null ? none : cents(d.avg_price)); put("cdAll", recordText(calls));
   const bg = calls.by_grade || {};
-  $("cdGrades").innerHTML = ["A", "B", "C"].map(g => {
-    const b = bg[g] || {}; if (!b.calls) return "";
-    return `<span><span class="grade xs ${g.toLowerCase()}">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
-  }).join("") || '<span class="dim3 small">Grades show here once today\'s calls settle.</span>';
-  // grade-A watch: live vs the backtest's +5¢
-  const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {}, tgt = wa.target_per_contract || 0.05;
-  const wb = $("watchBox");
-  if (wb){
-    wb.hidden = false;
-    setText("wCalls", w.calls || 0);
-    setText("wWin", w.right_rate == null ? "–" : pct(w.right_rate));
-    setText("wPc", w.per_contract == null ? "–" : sc(w.per_contract), "mono " + (w.per_contract == null ? "" : cls(w.per_contract)));
-    let note;
-    if (!w.calls) note = "No grade-A early calls settled yet — the bot logs them around the clock as they happen.";
-    else { const cmp = w.per_contract >= tgt ? "matching or beating the backtest" : w.per_contract > 0 ? "positive but under the backtest" : "below zero";
-      note = `${w.calls} settled, live ${sc(w.per_contract)}/contract vs ${sc(tgt)} in the backtest — ${cmp}.${wt.calls ? " " + wt.calls + " today." : ""} Watch only until it clears zero live.`; }
-    setText("wNote", note);
-  }
+  put("cdGrades", ["A", "B", "C"].filter(g => (bg[g] || {}).calls).map(g => `<div class="kv"><span>${gradeTag(g)}&ensp;all time</span><span>${recordText(bg[g])}</span></div>`).join(""));
+  const w = (calls.watch || {}).all || {};
+  setText("wNote", w.calls ? `Grade A live so far: ${w.right} of ${w.calls} right, ${sc(w.per_contract)} each.` : "No grade-A call has settled live yet.");
 }
 
 // ---------------------------------------------------------------- chart
 // Two stacked panes on ONE time grid: price against the target, and the chance of UP underneath.
 // Colours: green/red = above/below the target, white = the target, violet = the bot, lavender-grey = levels.
-const CC = {up: "#42E29B", down: "#FB7185", bot: "#9B87FF", target: "#F4F2FF", level: "#B4B0DC", text: "#9E9BC4", dim: "#8482AB", ground: "#0E0B1C"};
-const MONO = "'JetBrains Mono', ui-monospace, monospace";
+const CC = {up: "#46D79F", down: "#FF8290", bot: "#A78EFF", target: "#F1EDFB", level: "#C9C0E2", text: "#BDB4D8", dim: "#9A90BB", ground: "#181229"};
+const MONO = "Archivo, system-ui, sans-serif";
 let chart = null, oddsC = null, tf = "15m", lastRound = null, CD = null;      // CD = what is drawn right now
 let gridS, ogridS, anchorS, targetS, candleS, kalshiS, botS, roundS = [];
 const layers = {levels: true, range: true, odds: true};
@@ -400,8 +372,8 @@ function drawUnder(c, z){
   c.save();
   for (const r of CD.rounds){                                       // round columns
     const a = xAt(r.open), b = xAt(r.close); if (a == null || b == null) continue;
-    if (r.result) { c.fillStyle = r.result === "yes" ? "rgba(66,226,155,.028)" : "rgba(251,113,133,.028)"; c.fillRect(a, 0, b - a, z.height); }
-    if (CD.view !== "15m"){ c.strokeStyle = "rgba(165,150,255,.12)"; c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(a) + .5, 0); c.lineTo(Math.round(a) + .5, z.height); c.stroke(); }
+    if (r.result) { c.fillStyle = r.result === "yes" ? "rgba(70,215,159,.028)" : "rgba(255,130,144,.028)"; c.fillRect(a, 0, b - a, z.height); }
+    if (CD.view !== "15m"){ c.strokeStyle = "rgba(154,144,187,.12)"; c.lineWidth = 1; c.beginPath(); c.moveTo(Math.round(a) + .5, 0); c.lineTo(Math.round(a) + .5, z.height); c.stroke(); }
     const y = r.result ? yAt(r.strike) : null;                      // each settled round keeps its own target
     if (y != null){ c.strokeStyle = "rgba(244,242,255,.4)"; c.lineWidth = 1; c.beginPath(); c.moveTo(a, y); c.lineTo(b, y); c.stroke(); }
   }
@@ -410,8 +382,8 @@ function drawUnder(c, z){
     if (pts.length > 1){
       c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
       pts.slice().reverse().forEach(p => c.lineTo(p[0], p[2])); c.closePath();
-      c.fillStyle = "rgba(155,135,255,.085)"; c.fill();
-      c.strokeStyle = "rgba(155,135,255,.38)"; c.lineWidth = 1; c.setLineDash([2, 4]);
+      c.fillStyle = "rgba(167,142,255,.085)"; c.fill();
+      c.strokeStyle = "rgba(167,142,255,.38)"; c.lineWidth = 1; c.setLineDash([2, 4]);
       for (const k of [1, 2]){ c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[k]) : c.moveTo(p[0], p[k])); c.stroke(); }
       c.setLineDash([]);
     }
@@ -429,15 +401,15 @@ function drawOver(c, z){
   c.save(); c.textBaseline = "middle";
   const cur = CD.rounds[CD.rounds.length - 1], tags = layers.levels ? CD.levels.map(l => ({y: yAt(l.price), t: `${l.name}  ${usdAxis(l.price)}`})) : [];
   if (cur && !cur.result && cur.strike != null) tags.push({y: yAt(cur.strike), t: "Target", main: true});
-  c.font = "600 10.5px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
+  c.font = "600 12px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
   for (const g of tags.filter(g => g.y != null && g.y > 0 && g.y < z.height).sort((p, q) => p.y - q.y)){
     const w = c.measureText(g.t).width + 12, y = Math.round(Math.max(floor + 19, g.y)); floor = y;
-    c.fillStyle = g.main ? CC.target : "#1C1832"; c.strokeStyle = g.main ? CC.target : "rgba(180,176,220,.35)"; c.lineWidth = 1;
+    c.fillStyle = g.main ? CC.target : "#231B3B"; c.strokeStyle = g.main ? CC.target : "rgba(180,176,220,.35)"; c.lineWidth = 1;
     c.beginPath(); c.roundRect(z.width - w - 6.5, y - 8.5, w, 17, 4); c.fill(); c.stroke();
     c.fillStyle = g.main ? CC.ground : CC.level; c.fillText(g.t, z.width - 12.5, y + .5);
   }
   if (CD.view !== "15m"){                                           // how each round ended, and whether the bot was right
-    c.font = "600 10.5px " + MONO; c.textAlign = "center";
+    c.font = "600 12px " + MONO; c.textAlign = "center";
     for (const r of CD.rounds){
       if (!r.result) continue;
       const a = xAt(r.open), b = xAt(r.close); if (a == null || b == null || b - a < 14) continue;
@@ -448,8 +420,8 @@ function drawOver(c, z){
   if (CD.view === "15m" && CD.entry){                               // when the headline strategy is allowed to enter
     const a = xAt(CD.entry[0]), b = xAt(CD.entry[1]);
     if (a != null && b != null){
-      c.fillStyle = "rgba(155,135,255,.75)"; c.fillRect(a, z.height - 3, b - a, 3);
-      c.font = "500 10px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
+      c.fillStyle = "rgba(167,142,255,.75)"; c.fillRect(a, z.height - 3, b - a, 3);
+      c.font = "500 12px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("Bot can enter", a, z.height - 13);
     }
   }
   c.restore();
@@ -460,11 +432,11 @@ function makeChart(){
   const base = {
     localization: {timeFormatter: hm},
     autoSize: true,
-    layout: {background: {color: "transparent"}, textColor: CC.text, fontSize: 11, fontFamily: MONO, attributionLogo: false},
-    grid: {vertLines: {visible: false}, horzLines: {color: "rgba(165,150,255,.05)"}},
+    layout: {background: {color: "transparent"}, textColor: CC.text, fontSize: 12, fontFamily: MONO, attributionLogo: false},
+    grid: {vertLines: {visible: false}, horzLines: {color: "rgba(154,144,187,.05)"}},
     rightPriceScale: {borderVisible: false, minimumWidth: 78},
-    timeScale: {borderColor: "rgba(165,150,255,.12)", timeVisible: true, secondsVisible: false, tickMarkFormatter: t => (t / 60) % ({"15m": 5, "1H": 10, "4H": 30})[tf] ? "" : hm(t), fixLeftEdge: true, fixRightEdge: true, minBarSpacing: .1},
-    crosshair: {mode: 0, vertLine: {color: "rgba(165,150,255,.4)", style: 3, labelBackgroundColor: "#2A2448"}, horzLine: {color: "rgba(165,150,255,.4)", style: 3, labelBackgroundColor: "#2A2448"}},
+    timeScale: {borderColor: "rgba(154,144,187,.12)", timeVisible: true, secondsVisible: false, tickMarkFormatter: t => (t / 60) % ({"15m": 5, "1H": 10, "4H": 30})[tf] ? "" : hm(t), fixLeftEdge: true, fixRightEdge: true, minBarSpacing: .1},
+    crosshair: {mode: 0, vertLine: {color: "rgba(154,144,187,.4)", style: 3, labelBackgroundColor: "#30274F"}, horzLine: {color: "rgba(154,144,187,.4)", style: 3, labelBackgroundColor: "#30274F"}},
   };
   chart = LightweightCharts.createChart($("chart"), {...base, rightPriceScale: {...base.rightPriceScale, scaleMargins: {top: .1, bottom: .1}}});
   oddsC = LightweightCharts.createChart($("oddsChart"), {...base, rightPriceScale: {...base.rightPriceScale, scaleMargins: {top: .1, bottom: .1}}});
@@ -472,18 +444,18 @@ function makeChart(){
   gridS = chart.addLineSeries({...quiet, color: "transparent"}); ogridS = oddsC.addLineSeries({...quiet, color: "transparent"});
   candleS = chart.addCandlestickSeries({...quiet, upColor: CC.up, downColor: CC.down, borderVisible: false, wickUpColor: CC.up, wickDownColor: CC.down});
   for (let i = 0; i < 6; i++) roundS.push(chart.addBaselineSeries({...quiet, lineWidth: 2, crosshairMarkerRadius: 4,
-    topLineColor: CC.up, topFillColor1: "rgba(66,226,155,.20)", topFillColor2: "rgba(66,226,155,.02)",
-    bottomLineColor: CC.down, bottomFillColor1: "rgba(251,113,133,.02)", bottomFillColor2: "rgba(251,113,133,.20)"}));
+    topLineColor: CC.up, topFillColor1: "rgba(70,215,159,.20)", topFillColor2: "rgba(70,215,159,.02)",
+    bottomLineColor: CC.down, bottomFillColor1: "rgba(255,130,144,.02)", bottomFillColor2: "rgba(255,130,144,.20)"}));
   targetS = chart.addLineSeries({...quiet, color: CC.target, lineWidth: 1, lastValueVisible: true});
   // invisible copy of the price: carries the overlay + markers, and decides how much to zoom out
   anchorS = chart.addLineSeries({...quiet, color: "transparent", autoscaleInfoProvider: () => CD && CD.fit ? {priceRange: {minValue: CD.fit[0], maxValue: CD.fit[1]}} : null});
   anchorS.attachPrimitive(overlay);
   const pctF = {type: "custom", minMove: .01, formatter: v => Math.round(v * 100) + "%"};
   const full = () => ({priceRange: {minValue: 0, maxValue: 1}});
-  kalshiS = oddsC.addLineSeries({...quiet, color: "#C9C6E3", lineWidth: 2, lineType: 1, lastValueVisible: true, priceFormat: pctF, autoscaleInfoProvider: full});
+  kalshiS = oddsC.addLineSeries({...quiet, color: "#D5CEEA", lineWidth: 2, lineType: 1, lastValueVisible: true, priceFormat: pctF, autoscaleInfoProvider: full});
   botS = oddsC.addLineSeries({...quiet, color: CC.bot, lineWidth: 2, lastValueVisible: true, priceFormat: pctF, autoscaleInfoProvider: full});
   ogridS.applyOptions({priceFormat: pctF});
-  kalshiS.createPriceLine({price: .5, color: "rgba(165,150,255,.35)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false});
+  kalshiS.createPriceLine({price: .5, color: "rgba(154,144,187,.35)", lineWidth: 1, lineStyle: 2, axisLabelVisible: false});
   // keep both panes on the same time and share the crosshair
   let busy = false;
   const link = (a, b) => a.timeScale().subscribeVisibleLogicalRangeChange(r => { if (busy || !r) return; busy = true; b.timeScale().setVisibleLogicalRange(r); busy = false; });
@@ -535,19 +507,16 @@ function readout(t){
   const live = t == null || t > CD.lastT, at = live ? CD.lastT : t;
   const v = known(CD.px, at), o = known(CD.odds, at) || {}, r = CD.rounds.find(x => at - TZ >= x.open && at - TZ < x.close) || CD.rounds[CD.rounds.length - 1];
   const d = r && r.strike != null && v != null ? v - r.strike : null;
-  el.innerHTML = `<span class="dim3">${live ? "Now" : clockS(at - TZ)}</span><b>${usd(v)}</b>`
-    + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`)
-    + `<span class="ro-odds"><i class="k"></i>Kalshi ${pct(o.mid)}</span><span class="ro-odds acc"><i class="b"></i>s33k3r ${pct(o.p)}</span>`;
+  const key = (k, name, v) => `<span class="ro-odds"><i class="${k}"></i>${name}${live ? "" : " " + pct(v)}</span>`;   // live values already sit on the chart's edge
+  el.innerHTML = (live ? "" : `<span>${clockS(at - TZ)}</span><b>${usd(v)}</b>` + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`))
+    + (layers.odds ? key("k", "Kalshi", o.mid) + key("b", "s33k3r", o.p) : "");
 }
 function renderLadder(d){
   const el = $("ladder"), spot = d.spot;
-  if (!d.levels.length || spot == null){ el.innerHTML = '<span class="dim3 small">Support and resistance show here once there are enough candles.</span>'; return; }
-  const items = d.levels.map(l => ({p: l.price, h: `<div class="lv${l.testing ? " hot" : ""}" title="${l.kind === "level" ? `Price turned around here ${l.touches} times, last ${ago(l.last_ts)}` : "Edge of the range: price hasn't come back to test it"}">
-      <span>${l.name} · ${l.side === "resistance" ? "Resistance" : "Support"}</span><b>${usdAxis(l.price)}</b>
-      <em>${l.testing ? "being tested now" : distUsd(l.price - spot) + " away"} · ${l.kind === "level" ? l.touches + " touches" : (l.side === "resistance" ? "range high" : "range low")}</em></div>`}));
-  if (d.strike != null) items.push({p: d.strike, h: `<div class="lv tgt"><span>Target</span><b>${usdAxis(d.strike)}</b><em>${distUsd(d.strike - spot)} away</em></div>`});
-  items.push({p: spot, h: `<div class="lv now"><span>Now</span><b>${usdAxis(spot)}</b><em>${d.strike == null ? "&nbsp;" : spot >= d.strike ? '<span class="up">▲ above target</span>' : '<span class="down">▼ below target</span>'}</em></div>`});
-  el.innerHTML = items.sort((a, b) => a.p - b.p).map(x => x.h).join("");
+  if (!d.levels.length || spot == null){ el.innerHTML = '<span class="dim3 small">Support and resistance show up once the bot has enough price history.</span>'; return; }
+  el.innerHTML = d.levels.slice().sort((a, b) => a.price - b.price).map(l => `<div class="lv${l.testing ? " hot" : ""}" title="${l.kind === "level" ? `Turned around here ${l.touches} times, last ${ago(l.last_ts)}` : "The edge of the recent range. Price hasn't come back to test it."}">
+      <span>${l.side === "resistance" ? "Resistance" : "Support"} ${l.name}</span><b>${usdAxis(l.price)}</b>
+      <em>${l.testing ? "Being tested now" : `${usdAxis(Math.abs(l.price - spot))} ${l.price >= spot ? "above" : "below"}`}${l.kind === "level" ? `, held ${l.touches} times` : ""}</em></div>`).join("");
 }
 async function pollChart(){
   if (!chart) makeChart();
@@ -616,9 +585,33 @@ async function pollChart(){
   }
   anchorS.setMarkers(marks.sort((a, b) => a.time - b.time));
   readout(null); renderLadder(d);
-  setText("levelNote", `Levels: prices where Bitcoin turned around 2+ times in the last ${Math.round(d.lookback_hours)}h`.replace("Bitcoin", (S && NAMES[S.coin]) || "the price"));
+  setText("levelNote", `Levels are prices where Bitcoin turned around at least twice in the last ${Math.round(d.lookback_hours)} hours.`.replace("Bitcoin", (S && NAMES[S.coin]) || "the price"));
   const key = want + ":" + close;
   if (key !== lastRound){ fitChart(); lastRound = key; setTimeout(fitChart, 60); }
+}
+
+// ---------------------------------------------------------------- line plot with labels and a hover readout
+// o: {x: count of slots, y: [lo, hi], line: [values], band: [[lo, hi] | null], refs: [{v, text, color, dash}], fmt, tip(i), empty}
+function plot(id, o){
+  const el = $(id); if (!el) return;
+  const W = Math.max(200, el.clientWidth), H = el.clientHeight || 150, [lo, hi] = o.y;
+  const X = i => o.x > 1 ? i / (o.x - 1) * W : 0, Y = v => H - 4 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo || 1) * (H - 8), P = a => a.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("");
+  const n = o.line.length, last = n ? o.line[n - 1] : null, band = (o.band || []).map((b, i) => b && [X(i), Y(b[1]), Y(b[0])]).filter(Boolean);
+  let svg = band.length > 1 ? `<path d="${P(band.map(b => [b[0], b[1]]))}${P(band.slice().reverse().map(b => [b[0], b[2]])).replace("M", "L")}Z" fill="rgba(167,142,255,.17)"/>` : "";
+  svg += o.refs.map(r => `<line x1="0" x2="${W}" y1="${Y(r.v)}" y2="${Y(r.v)}" stroke="${r.color}" ${r.dash ? 'stroke-dasharray="5 5"' : ""}/>`).join("");
+  if (n > 1) svg += `<path d="${P(o.line.map((v, i) => [X(i), Y(v)]))}" fill="none" stroke="#A78EFF" stroke-width="2" stroke-linejoin="round"/><circle cx="${X(n - 1)}" cy="${Y(last)}" r="4.5" fill="#A78EFF" stroke="#0F0B1C" stroke-width="2"/>`;
+  const labs = o.refs.map(r => ({y: Y(r.v), t: r.text})).concat(n > 1 ? [{y: Y(last), t: o.fmt(last), now: 1}] : []).sort((a, b) => a.y - b.y);
+  const mid = labs.findIndex(q => q.now), at = Math.max(0, mid);      // labels sit at the right edge; the live one keeps its place and pushes the others apart
+  for (let i = at + 1; i < labs.length; i++) labs[i].y = Math.max(labs[i].y, labs[i - 1].y + 16);
+  for (let i = at - 1; i >= 0; i--) labs[i].y = Math.min(labs[i].y, labs[i + 1].y - 16);
+  const lab = labs.map(q => `<span class="y${q.now ? " now" : ""}" style="top:${q.y}px">${q.t}</span>`).join("");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${svg}</svg>${lab}` + (n < 2 && o.empty ? `<div class="msg">${o.empty}</div>` : "");
+  el.onpointermove = n > 1 ? e => {
+    const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - el.getBoundingClientRect().left) / W * (o.x - 1))));
+    el.querySelectorAll(".cur,.tip").forEach(q => q.remove());
+    el.insertAdjacentHTML("beforeend", `<i class="cur" style="left:${X(i)}px"></i><span class="tip" style="${X(i) > W / 2 ? `right:${W - X(i) + 8}px` : `left:${X(i) + 8}px`}">${esc(o.tip(i))}</span>`);
+  } : null;
+  el.onpointerleave = () => el.querySelectorAll(".cur,.tip").forEach(q => q.remove());
 }
 
 // ================================================================= PORTFOLIO
@@ -647,7 +640,7 @@ async function loadMonth(){
 }
 function renderPositions(pf){
   const ps = pf.positions || [];
-  $("posList").innerHTML = ps.length ? ps.map(p => `<div class="kv"><span>${esc(p.ticker)}</span><span class="mono ${p.side === "YES" ? "up" : "down"}">${p.contracts} ${p.side === "YES" ? "UP" : "DOWN"}</span></div>`).join("")
+  $("posList").innerHTML = ps.length ? ps.map(p => `<div class="kv"><span>${esc(p.ticker)}</span><span class="${p.side === "YES" ? "up" : "down"}">${p.contracts} ${p.side === "YES" ? "UP" : "DOWN"}</span></div>`).join("")
     : `<div class="empty">${pf.connected ? "No open positions." : "Connect your Kalshi account to see positions."}</div>`;
 }
 function dayKey(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
@@ -661,7 +654,7 @@ function renderMonth(a, b){
   for (let i = 0; i < first; i++) cells.push(null);
   for (let d = 1; d <= days; d++) cells.push(new Date(a.getFullYear(), a.getMonth(), d));
   while (cells.length % 7) cells.push(null);
-  let html = `<div class="calrow small dim" style="padding:0 4px"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span><span style="text-align:right">Week</span></div>`;
+  let html = `<div class="calrow names"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span><span>Week</span></div>`;
   for (let r = 0; r < cells.length / 7; r++){
     let ws = 0, wn = 0;
     html += `<div class="calrow">`;
@@ -671,56 +664,47 @@ function renderMonth(a, b){
       const pnl = rs.reduce((s, x) => s + x.pnl, 0), has = rs.length > 0;
       if (has){ ws += pnl; wn += rs.length; }
       const alpha = has ? (0.07 + 0.30 * Math.abs(pnl) / maxAbs).toFixed(3) : 0;
-      const bg = has ? `background:${pnl >= 0 ? `rgba(123,216,168,${alpha})` : `rgba(242,155,133,${alpha})`}` : "";
+      const bg = has ? `background:${pnl >= 0 ? `rgba(70,215,159,${alpha})` : `rgba(255,130,144,${alpha})`}` : "";
       const label = d.toLocaleDateString([], {month: "long", day: "numeric"}) + (has ? `, ${money(pnl)}` : ", no trades");
-      html += `<button type="button" class="day${future ? " future" : ""}${k === todayK ? " today" : ""}${k === selDay ? " sel" : ""}" style="${bg}"
-        data-day="${k}" ${future ? "disabled" : ""} aria-label="${esc(label)}"><span class="n">${d.getDate()}</span>
-        ${future ? "" : `<span class="p ${has ? (pnl >= 0 ? "up" : "down") : "dim3"}" style="${has ? "" : "font:12px var(--sans)"}">${has ? money(pnl) : "No trades"}</span>
-        <span class="small dim3">${has ? rs.length + (rs.length === 1 ? " round" : " rounds") : ""}</span>`}</button>`;
+      html += `<button type="button" class="day${has ? " traded" : ""}${future ? " future" : ""}${k === todayK ? " today" : ""}${k === selDay ? " sel" : ""}" style="${bg}" data-day="${k}" ${has ? "" : "disabled"} aria-label="${esc(label)}"><span class="n">${d.getDate()}</span>
+        ${has ? `<span class="p ${cls(pnl)}">${money(pnl)}</span><small>${rs.length} ${rs.length === 1 ? "round" : "rounds"}</small>` : ""}</button>`;
     }
-    html += `<div class="week"><span class="mono ${wn ? cls(ws) : "dim3"}" style="font-weight:600">${wn ? money(ws) : "–"}</span><span class="small dim3">${wn ? wn + " rounds" : ""}</span></div></div>`;
+    html += `<div class="week">${wn ? `<b class="${cls(ws)}">${money(ws)}</b><small class="dim3">${wn} rounds</small>` : ""}</div></div>`;
   }
   $("cal").innerHTML = html;
   $("cal").querySelectorAll("[data-day]").forEach(el => el.addEventListener("click", () => { selDay = el.dataset.day; renderMonth(a, b); }));
   // month summary
   const entries = Object.entries(byDay).map(([k, rs]) => [k, rs.reduce((s, r) => s + r.pnl, 0), rs]);
   const total = entries.reduce((s, e) => s + e[1], 0);
-  setText("pfMonth", entries.length ? money(total) : "–", "mono " + (entries.length ? cls(total) : ""));
-  $("pfMonth").style.cssText = "display:block;font:600 24px var(--mono);margin:6px 0 2px";
+  setText("pfMonth", entries.length ? money(total) : "–", entries.length ? cls(total) : "");
   setText("pfWinDays", entries.length ? `${entries.filter(e => e[1] > 0).length} of ${entries.length}` : "–");
   const sorted = [...entries].sort((x, y) => y[1] - x[1]);
   const nice = k => { const [y, mo, dd] = k.split("-").map(Number); return new Date(y, mo - 1, dd).toLocaleDateString([], {month: "short", day: "numeric"}); };
-  setText("pfBest", sorted.length ? money(sorted[0][1]) : "–"); setText("pfBestD", sorted.length ? nice(sorted[0][0]) : "");
-  setText("pfWorst", sorted.length ? money(sorted[sorted.length - 1][1]) : "–"); setText("pfWorstD", sorted.length ? nice(sorted[sorted.length - 1][0]) : "");
+  setText("pfBest", sorted.length ? money(sorted[0][1]) : "–", sorted.length ? cls(sorted[0][1]) : ""); setText("pfBestD", sorted.length ? nice(sorted[0][0]) : "");
+  setText("pfWorst", sorted.length ? money(sorted[sorted.length - 1][1]) : "–", sorted.length ? cls(sorted[sorted.length - 1][1]) : ""); setText("pfWorstD", sorted.length ? nice(sorted[sorted.length - 1][0]) : "");
   setText("pfTrades", monthRows.length || (S && S.portfolio && S.portfolio.connected ? "0" : "–"));
   setText("pfFees", monthRows.length ? "$" + monthRows.reduce((s, r) => s + r.fees, 0).toFixed(2) + " in fees" : "");
   // day details
+  if (!selDay && entries.length){ selDay = entries.sort((x, y) => y[2][0].ts - x[2][0].ts)[0][0]; return renderMonth(a, b); }   // open on the latest day traded
   const sel = selDay && byDay[selDay];
   setText("dayTitle", selDay ? nice(selDay) + (selDay === todayK ? ", today" : "") : "Pick a day");
   const sp = sel ? sel.reduce((s, r) => s + r.pnl, 0) : null;
-  setText("dayPnl", sel ? money(sp) : selDay ? "No trades" : "–", "mono " + (sel ? cls(sp) : "dim"));
-  $("dayPnl").style.cssText = "font-size:30px;font-weight:600";
+  setText("dayPnl", sel ? money(sp) : "", "bigday " + (sel ? cls(sp) : ""));
   setText("daySub", sel ? `${sel.length} rounds, $${sel.reduce((s, r) => s + r.fees, 0).toFixed(2)} in fees` : "");
-  $("dayList").innerHTML = sel ? [...sel].sort((x, y) => x.ts - y.ts).map(r => `<div class="trade">
-      <span class="mono small dim" style="width:64px">${clock(r.ts)}</span>
-      <span style="flex:1;min-width:0"><b style="font-size:13px;font-weight:600">${r.side ? (r.side === "YES" ? "UP" : "DOWN") : "–"}${r.contracts ? ", " + r.contracts + " contracts" : ""}</b>
-      <span class="small dim3" style="display:block">cost ${dollars(r.cost)}, paid ${dollars(r.revenue)}, ended ${r.result === "yes" ? "UP" : r.result === "no" ? "DOWN" : esc(r.result || "")}</span></span>
-      <span class="mono ${cls(r.pnl)}" style="font-weight:600">${money(r.pnl)}</span></div>`).join("")
-    : `<p class="empty">${S && S.portfolio && S.portfolio.connected ? "Pick a day with a number to see its rounds." : "Connect your Kalshi account to fill the calendar."}</p>`;
+  $("dayList").innerHTML = sel ? [...sel].sort((x, y) => x.ts - y.ts).map(r => `<div class="trade"><span class="dim">${clock(r.ts)}</span>
+      <span>${r.side ? (r.side === "YES" ? "UP" : "DOWN") : "Both sides"}${r.contracts ? ", " + r.contracts + " contracts" : ""}<small>Cost ${dollars(r.cost)}, paid ${dollars(r.revenue)}. ${r.result === "yes" ? "UP" : r.result === "no" ? "DOWN" : esc(r.result || "")} won.</small></span>
+      <span class="${cls(r.pnl)}">${money(r.pnl)}</span></div>`).join("")
+    : `<p class="empty">${S && S.portfolio && S.portfolio.connected ? "No trades this month." : "Connect your Kalshi account to fill the calendar."}</p>`;
   // running total
   let run = 0; const pts = [];
   for (let d = 1; d <= days; d++){
     const dt = new Date(a.getFullYear(), a.getMonth(), d); if (dt > today) break;
     run += (byDay[dayKey(dt)] || []).reduce((s, r) => s + r.pnl, 0); pts.push(run);
   }
-  if (pts.length > 1){
-    const lo = Math.min(0, ...pts), hi = Math.max(0.01, ...pts), X = i => i / (days - 1) * 1000, Y = v => 130 - (v - lo) / (hi - lo || 1) * 120;
-    const line = pts.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join(" ");
-    $("runSvg").innerHTML = `<line x1="0" x2="1000" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(180,205,240,.18)" stroke-dasharray="3 5"/>
-      <path d="${line} L${X(pts.length - 1)} ${Y(lo)} L0 ${Y(lo)} Z" fill="rgba(155,135,255,.12)"/>
-      <path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.2" style="filter:drop-shadow(0 0 6px rgba(155,135,255,.6))"/>`;
-    $("runSvg").setAttribute("aria-label", "Running profit this month, now " + money(run));
-  } else $("runSvg").innerHTML = "";
+  const lo = Math.min(0, ...pts), hi = Math.max(1, ...pts), pad = (hi - lo) * .08;
+  plot("runPlot", {x: days, y: [lo - pad, hi + pad], line: monthRows.length ? pts : [], fmt: money, refs: [{v: 0, text: "$0", color: "#4A3F70"}],
+    tip: i => `${nice(dayKey(new Date(a.getFullYear(), a.getMonth(), i + 1)))}: ${money(pts[i])}`, empty: "No trades this month."});
+  $("runPlot").setAttribute("aria-label", "Running profit this month, now " + money(run));
 }
 
 // ================================================================= STRATEGIES
@@ -749,10 +733,16 @@ function btFor(id){
 }
 function btVerdict(b){
   if (!b || !b.n) return ["Not tested yet", "dim"];
-  if (b.ci_low != null && b.ci_low > 0) return ["Above zero", "up"];
-  if (b.ci_high != null && b.ci_high < 0) return ["Losing", "down"];
-  return ["Not proven", "acc"];
+  if (b.ci_low != null && b.ci_low > 0 && b.by_month && (fade() || {}).quiet) return ["Made money, then faded", "warn"];
+  if (b.ci_low != null && b.ci_low > 0) return ["Makes money", "up"];
+  if (b.ci_high != null && b.ci_high < 0) return ["Loses money", "down"];
+  return ["Too close to call", "warn"];
 }
+// average and 95% range drawn on one shared scale, so strategies can be compared by eye
+const RNG = [-.07, .09], rx = v => (100 * (Math.max(RNG[0], Math.min(RNG[1], v)) - RNG[0]) / (RNG[1] - RNG[0])).toFixed(1) + "%";
+const rangeMark = b => !b || !b.n || b.ci_low == null ? '<span class="dim3">Not run yet</span>'
+  : `<span class="rng ${b.ci_low > 0 ? "up" : b.ci_high < 0 ? "down" : "flat"}" role="img" aria-label="${sc(b.avg_pnl)}, range ${sc(b.ci_low)} to ${sc(b.ci_high)}" style="--z:${rx(0)};--a:${rx(b.ci_low)};--b:${rx(b.ci_high)};--m:${rx(b.avg_pnl)}"><i></i><b></b></span>`;
+const rangeAxis = [-.05, 0, .05].map(v => `<span style="left:${rx(v)}">${v ? sgn(v * 100, 0) + "¢" : "0¢"}</span>`).join("");
 async function loadStrategies(){
   let st;
   try { st = await get("/api/strategies"); } catch (e) { return; }
@@ -761,37 +751,22 @@ async function loadStrategies(){
   const rec = Object.fromEntries(((calls && calls.strategies) || []).map(x => [x.id, x]));
   const live = Object.fromEntries(((S && S.strategies) || []).map(x => [x.id, x]));
   const on = st.strategies.filter(s => s.active), off = st.strategies.filter(s => !s.active);
-  const stateOf = L => L.signal === "YES" ? ["up", "▲ UP now"] : L.signal === "NO" ? ["down", "▼ DOWN now"]
-    : L.signal === "WAIT" ? ["idle", "Waiting"] : L.signal === "STALE" ? ["warn", "Stale"] : L.signal ? ["idle", "No trade"] : ["idle", "–"];
-  const VB = {up: "pass", down: "fail", acc: "maybe", dim: "none"};
-  const sw = (id, on) => `<button type="button" class="switch${on ? " on" : ""}" data-flip="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Switch off" : "Switch on"}"><i></i></button>`;
-  $("stOn").innerHTML = on.map(s => {
-    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = live[s.id] || {}, stt = stateOf(L);
-    const firing = L.signal === "YES" || L.signal === "NO";
-    const gr = firing && L.grade ? `<span class="grade xs ${L.grade.toLowerCase()}">${L.grade}</span>` : "";
-    const head = s.id === "early_blend" ? '<span class="tag acc">headline</span>' : "";
-    const chips = ruleChips(s.rules);
-    return `<div class="card scard">
-      <div class="shead"><span class="sdot ${stt[0]}"></span><span class="sname">${esc(s.name)}</span>${head}<span class="grow"></span>
-        <span class="state ${stt[0]}">${stt[1]}</span>${gr}${sw(s.id, true)}</div>
-      <div class="sdesc">${esc(s.desc || "")}</div>
-      <div class="smet">
-        <div><span>Live record</span><b>${r.calls ? `${r.right}<span class="dim3">/${r.calls}</span>` : '<span class="dim3">–</span>'}</b></div>
-        <div><span>Live / call</span><b class="${cls(r.per_contract)}">${r.calls ? sc(r.per_contract) : '<span class="dim3">–</span>'}</b></div>
-        <div><span>Backtest</span><b class="${b && b.n ? cls(b.avg_pnl) : ""}">${b && b.n ? sc(b.avg_pnl) : '<span class="dim3">–</span>'}</b>
-          <em>${b && b.n ? `${sc(b.ci_low)} to ${sc(b.ci_high)} · ${b.n.toLocaleString()} calls` : "not run yet"}</em></div>
-        <div><span>Verdict</span><b><span class="verdict ${VB[v[1]] || "none"}">${v[0]}</span></b></div>
-      </div>
-      <details class="srules"><summary>Rules · ${chips.length}</summary><div class="rules">${chips.map(x => `<span>${esc(x)}</span>`).join("")}</div></details>
-    </div>`;
-  }).join("") || '<div class="card empty">Nothing is switched on, so the bot makes no calls.</div>';
-  $("stOff").innerHTML = off.map(s => {
-    const b = btFor(s.id), v = btVerdict(b);
-    return `<div class="offrow"><span class="sdot idle"></span><div style="flex:1 1 300px;min-width:0"><b>${esc(s.name)}</b><div class="dim3 small">${esc(s.desc || "")}</div></div>
-      <span class="verdict ${VB[v[1]] || "none"}">${v[0]}</span><span class="mono small ${b && b.n ? cls(b.avg_pnl) : "dim3"}" style="min-width:64px;text-align:right">${b && b.n ? sc(b.avg_pnl) : "–"}</span>${sw(s.id, false)}</div>`;
-  }).join("") || '<div class="empty">Everything is switched on.</div>';
+  const open = new Set([...document.querySelectorAll("#stRows details[open]")].map(d => d.dataset.id));
+  $("stAxis").innerHTML = rangeAxis;
+  const row = s => {
+    const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = s.active ? live[s.id] || {} : {}, x = stateOf(L), chips = ruleChips(s.rules);
+    return `<tr class="${s.active ? "" : "off"}"><td><button type="button" class="switch${s.active ? " on" : ""}" data-flip="${esc(s.id)}" role="switch" aria-checked="${s.active}" aria-label="${esc(s.name)}"><i></i></button></td>
+      <th scope="row">${esc(s.name)} ${s.id === "early_blend" ? '<span class="tag main">main signal</span>' : ""}<div class="desc">${esc(s.desc || "")}</div>
+        <details data-id="${esc(s.id)}" ${open.has(s.id) ? "open" : ""}><summary>Show its ${chips.length} rules</summary><div class="rules">${chips.map(c => `<span class="tag">${esc(c)}</span>`).join("")}</div></details></th>
+      <td class="${x[0]}">${s.active ? x[1] : "Off"} ${L.grade && (L.signal === "YES" || L.signal === "NO") ? gradeTag(L.grade) : ""}</td>
+      <td>${r.calls ? `<span class="big ${cls(r.per_contract)}">${sc(r.per_contract)}</span><em>${r.right} of ${r.calls} right</em>` : '<span class="dim3">No calls yet</span>'}</td>
+      <td>${rangeMark(b)}${b && b.n ? `<em>${sc(b.avg_pnl)}, from ${sc(b.ci_low)} to ${sc(b.ci_high)}. ${b.n.toLocaleString()} calls.</em>` : ""}</td>
+      <td class="verdict ${v[1]}">${v[0]}</td></tr>`;
+  };
+  $("stRows").innerHTML = `<tr class="group"><td colspan="6">On</td></tr>` + (on.map(row).join("") || '<tr><td colspan="6" class="dim">Nothing is on, so the bot makes no calls.</td></tr>')
+    + (off.length ? `<tr class="group"><td colspan="6">Off</td></tr>` + off.map(row).join("") : "");
   document.querySelectorAll("[data-flip]").forEach(btn => btn.addEventListener("click", async () => {
-    const id = btn.dataset.flip, active = btn.getAttribute("aria-pressed") !== "true";
+    const id = btn.dataset.flip, active = btn.getAttribute("aria-checked") !== "true";
     btn.disabled = true;
     await fetch("/api/strategies/" + encodeURIComponent(id), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({active})});
     loadStrategies(); pollState();
@@ -799,14 +774,15 @@ async function loadStrategies(){
   try {
     const sc2 = await get("/api/scans?limit=200");
     const onIds = new Set(on.map(s => s.id));
-    sc2.scans = (sc2.scans || []).filter(x => onIds.has(x.strategy)).slice(0, 15);
+    sc2.scans = (sc2.scans || []).filter(x => onIds.has(x.strategy));
+    const runs = [];                                              // group the same answer from the same strategy
+    for (const x of sc2.scans){ const kind = String(x.reason || "").replace(/[-+−]?[\d.]+/g, "#"), g = runs.find(r => r.strategy === x.strategy && r.live); if (g && g.kind === kind && g.signal === x.signal){ g.n++; continue; } if (g) g.live = false; runs.push({...x, kind, n: 1, live: true}); }
     sc2.blocks_today = (sc2.blocks_today || []).filter(x => onIds.has(x.strategy));
     const names = Object.fromEntries(st.strategies.map(s => [s.id, s.name]));
-    $("scanRows").innerHTML = (sc2.scans || []).map(x => `<tr><td class="mono dim" title="${clockS(x.ts)}">${ago(x.ts)}</td><th scope="row" style="font-weight:600">${esc(names[x.strategy] || x.strategy)}</th>
-      <td class="${x.signal === "YES" ? "up" : x.signal === "NO" ? "down" : "dim"}" style="font-weight:600">${x.signal === "YES" ? "▲ UP" : x.signal === "NO" ? "▼ DOWN" : x.signal === "WAIT" ? "Waiting" : x.signal === "STALE" ? "Stale" : "No trade"}</td>
-      <td>${esc(human(x.reason || ""))}</td></tr>`).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
-    const top = (sc2.blocks_today || [])[0];
-    setText("blockTop", top ? `Most common today: ${top.reason} (${names[top.strategy] || top.strategy}, ${Math.round(top.share * 100)}%)` : "");
+    $("scanRows").innerHTML = runs.slice(0, 10).map(x => { const t = stateOf(x); return `<tr><td class="dim" title="${clockS(x.ts)}">${ago(x.ts)}</td><th scope="row">${esc(names[x.strategy] || x.strategy)}</th>
+      <td class="${t[0]}">${t[1]}</td><td class="why">${esc(human(x.reason || ""))}${x.n > 1 ? ` <span class="dim3">${x.n} checks in a row</span>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
+    $("blockBars").innerHTML = sc2.blocks_today.slice(0, 6).map(b => `<div class="blocks-row"><div><span>${esc(names[b.strategy] || b.strategy)}: ${esc(b.reason)}</span><span class="dim">${Math.round(b.share * 100)}%</span></div><u><i style="width:${Math.round(b.share * 100)}%"></i></u></div>`).join("")
+      + (sc2.blocks_today.length ? '<p class="note">Share of that strategy\'s blocked checks.</p>' : '<p class="empty">Nothing has been blocked yet today.</p>');
   } catch (e) {}
 }
 
@@ -814,43 +790,41 @@ async function loadStrategies(){
 async function loadBacktests(){
   REPORT = BLEND = null; await loadReports();
   const R = REPORT;
-  if (!R || R.missing){ setText("btHead", "No report card yet. Run python -m s33k3r.report on your laptop, then reload."); return; }
+  if (!R || R.missing){ setText("btHead", "No report yet. Run python -m s33k3r.report, then reload this page."); return; }
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"});
-  setText("btHead", `${(NAMES[(S && S.coin)] || "Bitcoin")}: ${R.windows.toLocaleString()} real rounds, ${day(R.first)} to ${day(R.last)}. Made ${new Date(R.generated * 1000).toLocaleString()}.`);
+  setText("btHead", `${(NAMES[(S && S.coin)] || "Bitcoin")}: ${R.windows.toLocaleString()} real rounds, ${day(R.first)} to ${day(R.last)}. Updated ${day(R.generated)}.`);
   $("btVerdict").innerHTML = (R.verdict || []).map(v => `<div>${esc(v)}</div>`).join("");
-  const bg = (R.trades || {}).by_grade || {};
-  $("btGrades").innerHTML = ["A", "B", "C"].map(g => {
-    const b = bg[g] || {};
-    const v = b.n ? btVerdict(b) : ["No calls", "dim3"];
-    return `<div class="card" style="padding:16px 18px">
-      <div style="display:flex;align-items:center;gap:10px"><span class="grade ${g.toLowerCase()}">${g}</span>
-      <div><div class="mono ${cls(b.avg_pnl)}" style="font-size:22px;font-weight:600">${b.n ? sc(b.avg_pnl) : "–"}</div><div class="small dim">per contract</div></div></div>
-      <div class="kv"><span class="dim small">Calls</span><span class="mono">${(b.n || 0).toLocaleString()}</span></div>
-      <div class="kv"><span class="dim small">Right</span><span class="mono">${b.n ? pct(b.win_rate) : "–"}</span></div>
-      <div class="kv"><span class="dim small">95% range</span><span class="mono small">${b.ci_low == null ? "–" : sc(b.ci_low) + " to " + sc(b.ci_high)}</span></div>
-      <div class="${v[1]}" style="font-weight:600;margin-top:8px">${v[0]}</div></div>`;
-  }).join("");
-  const rows = (R.strategies || []).filter(s => !s.blend);
   const sb = BLEND && BLEND.strategy_check;
+  const own = (R.trades || {}).by_grade, theirs = sb && sb.by_grade;
+  const gradeRows = (bg, name) => bg ? `<tr class="group"><td colspan="6">${name}</td></tr>` + ["A", "B", "C"].map(g => { const b = bg[g] || {}, v = b.n ? btVerdict(bg === theirs && g === "A" ? {...b, by_month: sb.by_month} : b) : ["No calls", "dim3"];
+    return `<tr><th scope="row">${gradeTag(g)}</th><td class="num">${(b.n || 0).toLocaleString()}</td><td class="num">${b.n ? pct(b.win_rate) : "–"}</td><td class="num ${cls(b.avg_pnl)}">${sc(b.avg_pnl)}</td>
+      <td class="num dim">${b.ci_low == null ? "–" : sc(b.ci_low) + " to " + sc(b.ci_high)}</td><td class="verdict ${v[1]}">${v[0]}</td></tr>`; }).join("") : "";
+  $("btGrades").innerHTML = (gradeRows(theirs, sb ? esc(sb.name) + ", the main signal" : "") + gradeRows(own, "Math edge")) || '<tr><td colspan="6" class="dim">Grades show up after the next report.</td></tr>';
+  const rows = (R.strategies || []).filter(s => !s.blend);
   if (sb && !rows.some(r => r.id === sb.id)) rows.push({...sb, fromBlend: true});
   rows.sort((a, b) => (b.avg_pnl ?? -9) - (a.avg_pnl ?? -9));
-  $("btStrats").innerHTML = rows.map(s => { const v = btVerdict(s); return `<tr><th scope="row" style="font-weight:600">${esc(s.name)}${s.fromBlend ? ' <span class="dim small">(blend test)</span>' : ""}</th>
+  $("btAxis").innerHTML = rangeAxis;
+  $("btStrats").innerHTML = rows.map(s => { const v = btVerdict(s); return `<tr><th scope="row">${esc(s.name)}</th>
       <td class="num">${(s.n || 0).toLocaleString()}</td><td class="num">${pct(s.win_rate)}</td><td class="num ${cls(s.avg_pnl)}">${sc(s.avg_pnl)}</td>
-      <td class="num dim">${s.ci_low == null ? "–" : sc(s.ci_low) + " to " + sc(s.ci_high)}</td><td class="${v[1]}" style="font-weight:600">${v[0]}</td></tr>`; }).join("");
+      <td>${rangeMark(s)}</td><td class="num dim">${s.ci_low == null ? "–" : sc(s.ci_low) + " to " + sc(s.ci_high)}</td><td class="verdict ${v[1]}">${v[0]}</td></tr>`; }).join("");
   $("btAcc").innerHTML = (R.checkpoints || []).map(c => { const ours = c.ours_h2h ?? c.ours, win = ours < c.kalshi;
-    return `<tr><td>${c.left >= 120 ? c.left / 60 + " min" : c.left + " sec"}</td><td class="num ${win ? "up" : ""}">${ours.toFixed(4)}</td><td class="num ${win ? "" : "up"}">${c.kalshi.toFixed(4)}</td></tr>`; }).join("");
+    return `<tr><td>${c.left >= 120 ? c.left / 60 + " min" : c.left + " sec"}</td><td class="num">${ours.toFixed(4)}</td><td class="num">${c.kalshi.toFixed(4)}</td><td class="${win ? "bot" : "dim"}">${win ? "s33k3r" : "Kalshi"}</td></tr>`; }).join("");
   const B = BLEND;
-  if (!B || B.missing){ setText("blHead", ""); $("blBody").textContent = "Not trained yet. Run python -m s33k3r.blend --strategy early_blend."; return; }
+  $("monthSec").hidden = true;
+  if (!B || B.missing){ setText("blHead", ""); $("blBody").textContent = "Not trained yet. Run python -m s33k3r.blend --strategy early_blend, then reload."; return; }
   const g = B.gate || {}, t = (B.trades || {}).all || {};
   setText("blHead", `${(B.windows || 0).toLocaleString()} unseen rounds, ${g.passed ? "passed its test" : "did not pass its test"}`);
-  let h = `<div>More accurate than Kalshi at ${g.beats_kalshi_at} of ${g.checkpoints} moments. All its calls: ${(t.n || 0).toLocaleString()} calls, <span class="${cls(t.avg_pnl)}">${sc(t.avg_pnl)}</span> each (range ${sc(t.ci_low)} to ${sc(t.ci_high)}).</div>`;
-  if (sb){
-    h += `<div style="margin-top:8px"><b style="color:var(--text)">${esc(sb.name)}:</b> ${(sb.n || 0).toLocaleString()} calls, <span class="${cls(sb.avg_pnl)}">${sc(sb.avg_pnl)}</span> each (range ${sc(sb.ci_low)} to ${sc(sb.ci_high)}).</div>`;
-    const per = sb.by_period || [];
-    if (per.length) h += `<div style="margin-top:6px">By quarter: ` + per.map(q => `${new Date(q.from * 1000).toLocaleDateString([], {month: "short", year: "2-digit"})} <span class="mono ${cls(q.avg_pnl)}">${sc(q.avg_pnl)}</span>`).join(", ") +
-      `. Positive in ${per.filter(q => q.avg_pnl > 0).length} of ${per.length}.</div>`;
-  }
+  let h = `<p>It guessed better than Kalshi at ${g.beats_kalshi_at} of ${g.checkpoints} moments. All ${(t.n || 0).toLocaleString()} of its calls averaged <span class="${cls(t.avg_pnl)}">${sc(t.avg_pnl)}</span>, range ${sc(t.ci_low)} to ${sc(t.ci_high)}.</p>`;
+  if (sb) h += `<p>${esc(sb.name)} made ${(sb.n || 0).toLocaleString()} of them and averaged <span class="${cls(sb.avg_pnl)}">${sc(sb.avg_pnl)}</span>, range ${sc(sb.ci_low)} to ${sc(sb.ci_high)}.</p>`;
   $("blBody").innerHTML = h;
+  const ms = (sb && sb.by_month) || [], f = fade();
+  if (ms.length){
+    const top = Math.max(1, ...ms.map(m => (m.grade_a || {}).n || 0));
+    $("monthSec").hidden = false;
+    setText("monthTitle", f && f.quiet ? `Grade-A calls have almost stopped: ${f.recent} of ${f.total} came in the last 3 months` : "Grade-A calls each month");
+    $("btMonths").innerHTML = ms.map((m, i) => { const a = m.grade_a || {}, n = a.n || 0, [y, mo] = m.month.split("-").map(Number);
+      return `<div class="mcol"><div class="mbar"><b>${n}</b><i style="height:${(n / top * 122).toFixed(0)}px"></i></div><span class="m">${new Date(y, mo - 1, 15).toLocaleDateString([], {month: "short"})}${!i || mo === 1 ? " " + y : ""}</span><span class="c ${n ? cls(a.avg_pnl) : "dim3"}">${n ? sc(a.avg_pnl) : "–"}</span></div>`; }).join("");
+  }
 }
 
 // ================================================================= TradingView (live market, exchange price)
@@ -863,7 +837,7 @@ function initTradingView(){
       timezone: "America/Chicago", theme: "dark", style: "1", locale: "en",
       hide_side_toolbar: false, allow_symbol_change: true, backgroundColor: "rgba(0,0,0,0)"
     });
-  } catch (e) { /* offline or blocked — leave the pane empty, the bot chart still works */ }
+  } catch (e) { /* offline or blocked: leave the pane empty, the bot chart still works */ }
 }
 
 // chart source tabs: the bot's BRTI chart or the exchange (TradingView), one panel
@@ -909,42 +883,48 @@ function renderMoments(){
 $("mmMore").onclick = () => { mmAll = !mmAll; renderMoments(); };
 
 // ================================================================= DECISION LOG
-let DL = null, dlFilter = "all";
+let DL = null, dlFilter = "all", dlAll = false;
 async function loadDecisions(){
   try { DL = await get("/api/decisions?n=40"); } catch (e) { return; }
   renderDecisions();
 }
+let lastSettled = null, freshRound = null;
+function stamp(r){                                                  // a round just ended: stamp the winner, then it drops into the strip
+  const up = r.result === "yes", took = r.pnl != null;
+  $("stamp").innerHTML = `<div class="stamp ${up ? "up" : "down"}">${up ? "▲ UP" : "▼ DOWN"} won<small>${took ? `Bot said ${r.side === "YES" ? "UP" : "DOWN"}: ${sc(r.pnl)}` : "The bot stayed out"}</small></div>`;
+  clearTimeout(stamp.t); stamp.t = setTimeout(() => { $("stamp").innerHTML = ""; freshRound = null; }, 3600);
+}
 function renderRounds(){
   const el = $("roundStrip"); if (!el || !DL) return;
-  const done = (DL.rows || []).filter(r => r.result).slice(0, 8).reverse();
+  const done = (DL.rows || []).filter(r => r.result).slice(0, 8).reverse(), top = done[done.length - 1];
+  if (top && lastSettled && top.ticker !== lastSettled && !(S && S.headline && S.headline.take)){ freshRound = top.ticker; stamp(top); }
+  if (top) lastSettled = top.ticker;
   el.innerHTML = '<span class="rlbl">Last 8</span>' + (done.map(r => {
     const up = r.result === "yes", took = r.decision === "take" || r.decision === "watch";
-    const won = took && r.pnl != null ? r.pnl > 0 : null;
-    const tip = `${clock(r.open_ts)} · ${up ? "UP" : "DOWN"} won` + (took ? ` · bot ${r.side === "YES" ? "UP" : "DOWN"} ${sc(r.pnl)}` : " · stayed out");
-    return `<span class="rchip ${up ? "up" : "down"}${took ? " took" : ""}" title="${esc(tip)}">${up ? "▲" : "▼"}${took ? `<i class="${won ? "w" : "l"}">${won ? "✓" : "✗"}</i>` : ""}</span>`;
-  }).join("") || '<span class="dim3 small">Rounds show here as they settle.</span>')
-    + '<span class="rlegend"><span class="rchip took mini"></span> bot called it</span>';
+    const tip = `${clock(r.open_ts)}: ${up ? "UP" : "DOWN"} won.` + (took ? ` The bot said ${r.side === "YES" ? "UP" : "DOWN"}, ${sc(r.pnl)}.` : " The bot stayed out.");
+    return `<span class="rchip ${up ? "up" : "down"}${took ? " took" : ""}${r.ticker === freshRound ? " new" : ""}" title="${esc(tip)}">${up ? "▲" : "▼"}${took && r.pnl != null ? (r.pnl > 0 ? "✓" : "✗") : ""}</span>`;
+  }).join("") || '<span>Results show here as rounds end.</span>')
+    + (done.some(r => r.decision === "take" || r.decision === "watch") ? '<span class="rlegend"><span class="rchip took mini"></span> the bot had a call</span>' : "");
 }
 function renderDecisions(){
   if (!DL) return;
   renderRounds();
   const c = DL.counts || {}, rows = (DL.rows || []).filter(r => dlFilter === "all" ? true : dlFilter === "calls" ? (r.decision === "take" || r.decision === "watch") : r.decision === "skip");
   const taken = (DL.rows || []).filter(r => r.decision === "take" && r.pnl != null), tp = taken.reduce((a, r) => a + r.pnl, 0);
-  $("dlSum").innerHTML = `<span><b>${c.rounds || 0}</b> rounds</span><span><b class="acc">${c.take || 0}</b> taken</span><span><b>${c.watch || 0}</b> watched</span><span><b>${c.skip || 0}</b> skipped</span>`
-    + `<span class="grow"></span><span class="dim">taken calls here: ${taken.length ? `<b class="${cls(tp)}">${sc(tp / taken.length)}</b> /contract` : "none settled"}</span>`;
-  const DEC = {take: ["take", "Take"], watch: ["watch", "Watched"], skip: ["skip", "Skip"], pending: ["pending", "Live"]};
-  $("dlRows").innerHTML = rows.map(r => {
+  $("dlSum").innerHTML = `<span><b>${c.rounds || 0}</b> rounds</span><span><b>${c.take || 0}</b> grade-A calls</span><span><b>${c.watch || 0}</b> watched</span><span><b>${c.skip || 0}</b> skipped</span>`
+    + (taken.length ? `<span>Grade-A calls averaged <b class="${cls(tp)}">${sc(tp / taken.length)}</b> a contract</span>` : "");
+  $("dlMore").hidden = rows.length <= 10; setText("dlMore", dlAll ? "Show fewer" : `Show all ${rows.length} rounds`);
+  const DEC = {take: ["take", "Called it"], watch: ["watch", "Watched"], skip: ["skip", "Skipped"], pending: ["pending", "Happening now"]}, no = '<span class="dim3">–</span>';
+  $("dlRows").innerHTML = (dlAll ? rows : rows.slice(0, 10)).map(r => {
     const d = DEC[r.decision] || ["skip", r.decision];
-    const side = r.side ? `<span class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</span> <span class="dim3">${cents(r.price)}</span>` : '<span class="dim3">—</span>';
-    const ge = r.grade ? `<span class="grade xs ${r.grade.toLowerCase()}">${r.grade}</span> <span class="${cls(r.edge)}">${sc(r.edge)}</span>` : '<span class="dim3">—</span>';
-    const res = r.result ? `<span class="${r.result === "yes" ? "up" : "down"}">${r.result === "yes" ? "▲ UP won" : "▼ DOWN won"}</span>` : '<span class="dim3">open</span>';
-    const pl = r.pnl != null ? `<span class="${cls(r.pnl)}">${sc(r.pnl)}</span>` : r.decision === "skip" && r.result ? '<span class="dim3">stayed out</span>' : '<span class="dim3">—</span>';
-    const oth = (r.others || []).length ? `<span class="dim3" title="${esc(r.others.map(o => o.strategy + " " + o.side).join(", "))}"> · +${r.others.length} other</span>` : "";
-    return `<tr class="dl-${d[0]}"><td class="mono">${clock(r.open_ts)}<span class="dim3"> · ${usd(r.strike)}</span></td>
-      <td><span class="dec ${d[0]}">${d[1]}</span></td><td>${side}</td><td class="num">${ge}</td>
-      <td class="why dim">${esc(human(r.reason || ""))}${oth}</td><td>${res}</td><td class="num">${pl}</td></tr>`;
-  }).join("") || '<tr><td colspan="7" class="dim">Nothing here yet. Every round gets a row once the bot has watched it.</td></tr>';
+    const side = r.side ? `<span class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</span> at ${cents(r.price)}` : no;
+    const oth = (r.others || []).length ? ` <span class="dim3">${esc(r.others.map(o => `${o.strategy.replace(/_/g, " ")} said ${o.side === "YES" ? "UP" : "DOWN"}`).join(", "))}.</span>` : "";
+    return `<tr class="dl-${d[0]}"><td>${clock(r.open_ts)}</td><td class="num dim">${usd(r.strike)}</td><td class="dec ${d[0]}">${d[1]}</td><td>${side}</td>
+      <td>${r.grade ? `${gradeTag(r.grade)} <span class="${cls(r.edge)}">${sc(r.edge)}</span>` : no}</td><td class="why">${esc(human(r.reason || ""))}${oth}</td>
+      <td>${r.result ? `<span class="${r.result === "yes" ? "up" : "down"}">${r.result === "yes" ? "▲ UP" : "▼ DOWN"}</span>` : '<span class="dim3">Open</span>'}</td><td class="num">${r.pnl != null ? `<span class="${cls(r.pnl)}">${sc(r.pnl)}</span>` : no}</td></tr>`;
+  }).join("") || `<tr><td colspan="8" class="dim">${dlFilter === "calls" ? "No calls yet. The bot waits for grade A." : "Each round gets a row once the bot has watched it."}</td></tr>`;
 }
+$("dlMore").onclick = () => { dlAll = !dlAll; renderDecisions(); };
 document.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", () => {
   dlFilter = b.dataset.dl;
   document.querySelectorAll("[data-dl]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
@@ -955,59 +935,44 @@ document.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", 
 async function loadProof(){
   let d; try { d = await get("/api/proof"); } catch (e) { setText("prText", "Couldn't load the proof record."); return; }
   const v = d.verdict || {};
-  setText("prStage", v.label || "–", "stage " + (v.stage || ""));
-  setText("prText", v.text || "");
-  setText("prN", d.n ? String(d.n) : "0");
-  setText("prWin", d.n ? `${d.wins} · ${Math.round(100 * d.wins / d.n)}%` : "–");
-  setText("prAvg", sc(d.avg), "mono " + cls(d.avg));
-  setText("prRange", d.lo == null ? "need 2+ calls" : `${sc(d.lo)} to ${sc(d.hi)}`, "mono");
+  const TITLE = {collecting: d.n ? "Still collecting" : "No proof yet", go_small: "Good enough to go small", proven: "Proven live", stop: "Stop. It isn't working live"};
+  setText("prStage", TITLE[v.stage] || v.label || "–", v.stage || ""); setText("prText", d.n ? v.text || "" : "No grade-A call has settled live yet. Every one will be counted here, wins and losses.");
+  setText("prN", String(d.n || 0)); setText("prWin", d.n ? `${d.wins}, or ${Math.round(100 * d.wins / d.n)}%` : "–");
+  setText("prAvg", sc(d.avg), cls(d.avg)); setText("prRange", d.lo == null ? "–" : `${sc(d.lo)} to ${sc(d.hi)}`);
   const goal = Math.max(d.needed || 355, d.n || 0), L = d.lines || {};
   $("prBar").style.width = Math.min(100, 100 * (d.n || 0) / goal) + "%";
   $("prTick").style.left = Math.min(100, 100 * (L.check_n || 100) / goal) + "%";
-  setText("prProg", `${d.n || 0} of ~${goal} calls to prove it`);
-  setText("prNeed", (d.n || 0) < (L.check_n || 100) ? `first checkpoint at ${L.check_n || 100}` : "past the checkpoint");
+  setText("prProg", `${d.n || 0} of about ${goal} calls needed`);
+  setText("prNeed", (d.n || 0) < (L.check_n || 100) ? `First check at ${L.check_n || 100} calls` : "Past the first check");
   // running average chart
-  const svg = $("prChart"), W = 1000, H = 220, pts = d.series || [];
-  const vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));      // first few calls are pure noise: don't let them set the scale
+  const all = d.series || [], skip = all.length > 8 ? 4 : 0, pts = all.slice(skip), vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));   // the first few calls are noise: don't let them set the scale
   const ext = vis.flatMap(p => [p.avg, p.lo, p.hi]).filter(v => v != null);
-  const lo = Math.max(-0.35, Math.min(-0.06, ...ext) - 0.02), hi = Math.min(0.35, Math.max(0.1, ...ext) + 0.02);
-  const y = v => H - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * H;
-  const hl = (v, col, dash) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1.5" ${dash ? 'stroke-dasharray="6 6"' : ""} vector-effect="non-scaling-stroke"/>`;
-  let body = hl(0, "#6C6A92") + hl(L.backtest || 0.05, "#42E29B", 1) + hl(L.stop_upper || 0.02, "#F6C560", 1);
-  if (pts.length > 1){
-    const x = i => i / (pts.length - 1) * W;
-    const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`).join("");
-    const bi = pts.map((p, i) => [i, p]).filter(([, p]) => p.lo != null);
-    if (bi.length > 1){
-      const up = bi.map(([i, p], k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(p.hi).toFixed(1)}`).join("");
-      const dn = bi.slice().reverse().map(([i, p]) => `L${x(i).toFixed(1)},${y(p.lo).toFixed(1)}`).join("");
-      body += `<path d="${up}${dn}Z" fill="rgba(155,135,255,.13)"/>`;
-    }
-    body += `<path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
-  } else {
-    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="15" font-family="JetBrains Mono, monospace">The line starts once grade-A calls settle</text>`;
-  }
-  svg.innerHTML = body;
+  plot("prPlot", {x: pts.length, y: [Math.max(-.35, Math.min(-.06, ...ext) - .02), Math.min(.35, Math.max(.1, ...ext) + .02)], line: pts.map(p => p.avg), band: pts.map(p => p.lo == null ? null : [p.lo, p.hi]), fmt: v => sc(v),
+    refs: [{v: L.backtest || .05, text: "Test +5¢", color: "#46D79F", dash: 1}, {v: L.stop_upper || .02, text: "+2¢", color: "#F2BE5C", dash: 1}, {v: 0, text: "0¢", color: "#9A90BB"}],
+    tip: i => `After ${i + 1 + skip} calls: ${sc(pts[i].avg)}` + (pts[i].lo == null ? "" : `, range ${sc(pts[i].lo)} to ${sc(pts[i].hi)}`), empty: "The line starts once two grade-A calls settle."});
+  await loadReports(); const f = fade();
+  $("fadeBox").hidden = !(f && f.quiet);
+  if (f) setText("fadeText", `Only ${f.recent} of the ${f.total} grade-A calls in the full-year test came in the last 3 months. At that pace this won't reach ${L.check_n || 100} calls any time soon.`);
   // latest calls
   $("prRows").innerHTML = (d.recent || []).map(r => `<tr>
-    <td class="mono">${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td>
+    <td>${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td>
     <td>${esc((r.coin || "").toUpperCase())}</td><td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td>
-    <td class="num">${Math.round(r.price * 100)}¢</td><td class="num">${r.secs_left == null ? "–" : Math.round(r.secs_left / 60) + "m"}</td>
+    <td class="num">${Math.round(r.price * 100)}¢</td><td class="num">${r.secs_left == null ? "–" : Math.round(r.secs_left / 60) + " min"}</td>
     <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
-    || '<tr><td colspan="7" class="dim">No settled grade-A calls yet. They show up here as rounds close.</td></tr>';
+    || '<tr><td colspan="7" class="dim">Settled grade-A calls will be listed here.</td></tr>';
   // coins
-  $("prCoins").innerHTML = (d.coins || []).map(c => `<div class="kv"><span><b style="font-weight:600">${esc(c.name)}</b>
-      <span class="tag ${c.counts ? "yes" : "off"}" style="margin-left:6px">${c.counts ? "counts" : "shown only"}</span>
-      ${c.running ? "" : '<span class="tag watch" style="margin-left:4px">not running</span>'}</span>
-      <span class="mono">${c.n} · <span class="${cls(c.avg)}">${sc(c.avg)}</span></span></div>
+  $("prCoins").innerHTML = (d.coins || []).map(c => `<div class="kv"><span>${esc(c.name)}
+      <span class="tag ${c.counts ? "yes" : "off"}">${c.counts ? "counts" : "not counted yet"}</span>
+      ${c.running ? "" : '<span class="tag watch">not running</span>'}</span>
+      <span>${c.n ? `${c.n} calls, <span class="${cls(c.avg)}">${sc(c.avg)}</span>` : "0 calls"}</span></div>
       ${!c.counts && c.backtest ? `<div class="note" style="margin:-2px 0 4px">${esc(c.backtest.why)}</div>` : ""}
       ${c.older_rules ? `<div class="note" style="margin:-2px 0 4px">${c.older_rules} calls from older rules not counted</div>` : ""}`).join("");
-  const f = d.fills || {};
-  setText("prFillK", f.known ? `${f.known} of ${d.n}` : "–");
-  setText("prFillA", f.avg_size == null ? "–" : Math.round(f.avg_size) + " contracts");
-  setText("prFillT", f.known ? `${f.thin} (${Math.round(100 * f.thin / f.known)}%)` : "–", "mono " + (f.known && f.thin / f.known > 0.25 ? "down" : ""));
+  const fl = d.fills || {};
+  setText("prFillK", fl.known ? `${fl.known} of ${d.n}` : "None yet"); setText("prFillA", fl.avg_size == null ? "–" : Math.round(fl.avg_size) + " contracts");
+  setText("prFillT", fl.known ? `${fl.thin} of ${fl.known}` : "–", fl.known && fl.thin / fl.known > .25 ? "warn" : "");
 }
 
+loadReports();
 setInterval(pollState, 1000);
 setInterval(() => { if (!location.hash || location.hash === "#live") loadDecisions(); }, 15000);
 loadDecisions();
