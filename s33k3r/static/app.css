@@ -578,3 +578,6 @@ main.wipe .page.on{animation:pageWipe .55s cubic-bezier(.5,0,.2,1) both}
 .callfoot:first-child,#callFlip:first-child{border-top:0;padding-top:0}
 @media (max-width:700px){.callbar h1{font-size:24px}.callbar .calltxt{flex-basis:100%;padding-left:0;border-left:0}.strip .big{font-size:26px}}
 .raillbl .up,.raillbl .down{white-space:nowrap}
+
+/* break-even under each side */
+.need{font-size:11px;line-height:1.3;color:var(--text2);margin:-3px 0 3px}
