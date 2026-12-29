@@ -30,6 +30,7 @@ Backtests & data (run on your history):
   s33k maker        maker-order backtest
   s33k tape [..]    download the trade tape      (e.g. s33k tape --days 30)
   s33k history [..] download price history       (e.g. s33k history --all)
+  s33k scout        is there an edge in any other kind of Kalshi market? (no key, 30 to 60 minutes)
   s33k poly         Kalshi vs Polymarket US: are there real price gaps?
   s33k late         is Kalshi's price wrong in the last 30 seconds? (needs your key, 1 hour or so the first time)
   s33k limit        do limit orders make money? (no key needed, 1 hour or so the first time)
@@ -74,6 +75,7 @@ case "${1:-help}" in
   late)    run late    "${@:2}" ;;
   limit)   run limit   "${@:2}" ;;
   poly)    run poly    "${@:2}" ;;
+  scout)   run scout   "${@:2}" ;;
   help|-h|--help|"") usage ;;
   *) echo "unknown command: $1"; echo; usage; exit 1 ;;
 esac
