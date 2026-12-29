@@ -15,6 +15,20 @@ function toast(text, kind = ""){
   setTimeout(() => t.classList.add("out"), 5200); setTimeout(() => t.remove(), 5600);
 }
 
+// the night sky behind the top bar
+function stars(){
+  const el = $("stars"), hd = el.parentElement, W = hd.clientWidth, H = hd.clientHeight, x0 = hd.getBoundingClientRect().left, r = (a, b) => a + Math.random() * (b - a);
+  if (el.dataset.w === W + "x" + H) return; el.dataset.w = W + "x" + H;
+  const nav = document.querySelector("nav").getBoundingClientRect(), coin = $("coin").getBoundingClientRect(), row = coin.top < nav.bottom && nav.top < coin.bottom;
+  const from = (row ? nav.right : document.querySelector(".brand").getBoundingClientRect().right) - x0 + 14, to = coin.left - x0 - 14, gap = Math.max(0, to - from);
+  const lanes = row ? [[4, 20], [80, 95]] : [[2, 8], [45, 52], [92, 98]];   // above and below the words, never on them
+  const small = Math.min(60, Math.round(W / 28)), big = Math.min(9, Math.round(gap / 24)), hue = ["#C9B8FF", "#A78EFF", "#F1EDFB"];
+  el.innerHTML = Array.from({length: small}, (_, i) => `<i class="s" style="left:${((i + r(.1, .9)) / small * 100).toFixed(1)}%;top:${r(...lanes[Math.floor(Math.random() * lanes.length)]).toFixed(0)}%;--w:${r(1.4, 2.8).toFixed(1)}px;--o:${r(.5, .95).toFixed(2)};--t:${r(2.4, 6).toFixed(1)}s;--d:-${r(0, 6).toFixed(1)}s"></i>`).join("")
+    + Array.from({length: big}, (_, i) => `<i class="b" style="left:${(from + (i + r(.25, .75)) / big * gap).toFixed(0)}px;top:${(row ? r(20, 80) : r(12, 34)).toFixed(0)}%;--w:${r(9, 18).toFixed(0)}px;--c:${hue[i % 3]};--o:1;--r:${r(-20, 20).toFixed(0)}deg;--t:${r(2.6, 5).toFixed(1)}s;--d:-${r(0, 5).toFixed(1)}s"></i>`).join("")
+    + `<u style="--x0:${(W * .15).toFixed(0)}px;--x1:${(W * .75).toFixed(0)}px"></u>`;
+}
+stars(); window.addEventListener("resize", stars); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { $("stars").dataset.w = ""; stars(); });
+
 // tabs: arrow keys move between them, and the last one picked is remembered
 document.querySelectorAll("[data-tabs]").forEach(box => {
   const bs = [...box.children], key = "tab_" + box.dataset.tabs;
