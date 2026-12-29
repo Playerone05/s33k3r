@@ -287,6 +287,14 @@ Every index value is also saved to the database (`index_values` table), so keep 
 is the only way to get a record of the exact numbers Kalshi settles on. The report card still uses
 Coinbase 1-minute closes for history.
 
+## Is Kalshi wrong in the last 30 seconds?
+
+`s33k late` answers it on every round from Sep 1 to Dec 28, 2026. Rounds settle on a 60-second average, so with 30 seconds
+left half of the answer is already known. The test feeds the bot's own formula with the real index, compares it with Kalshi's
+price at that moment, and "buys" at the first real trade at least 3 seconds later. The rule, and what counts as a pass, are
+written at the top of `s33k3r/late.py` and were fixed before any result. Run it on the computer that has your Kalshi key.
+The first run downloads about 11,400 rounds and takes roughly an hour; you can stop it and run it again.
+
 ## Your Kalshi account (read-only)
 
 Create an API key on Kalshi (Account → API keys) and save the private key file outside this repo:
