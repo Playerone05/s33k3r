@@ -9,6 +9,7 @@
 <link rel="apple-touch-icon" href="/static/brand/mark-256.png">
 <meta name="theme-color" content="#0F0B1C">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/desk.css">
 </head>
 <body class="loading">
 <div id="splash" aria-hidden="true"><img src="/static/brand/logo-owl-640.jpg" alt=""></div>
@@ -18,6 +19,9 @@
   <nav aria-label="Main">
     <i class="navind" aria-hidden="true"></i>
     <a href="#live" data-nav="live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Live</span></a>
+    <a href="#markets" data-nav="markets" title="Markets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect pathLength="1" x="4" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="4" y="13" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>Markets</span></a>
+    <a href="#charts" data-nav="charts" title="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4v3M7 15v5M17 4v5M17 17v3"/><rect pathLength="1" x="4.5" y="7" width="5" height="8" rx="1"/><rect pathLength="1" x="14.5" y="9" width="5" height="8" rx="1"/></svg><span>Charts</span></a>
+    <a href="#practice" data-nav="practice" title="Practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 8a2 2 0 0 0 0 8v2h16v-2a2 2 0 0 1 0-8V6H4z"/><path pathLength="1" d="M12 9v6"/></svg><span>Practice</span></a>
     <a href="#portfolio" data-nav="portfolio" title="Portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M19 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path pathLength="1" d="M16 13.5h.01"/></svg><span>Portfolio</span></a>
     <a href="#strategies" data-nav="strategies" title="Strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 7h2M12 7h8M4 17h8M18 17h2"/><circle pathLength="1" cx="9" cy="7" r="3"/><circle pathLength="1" cx="15" cy="17" r="3"/></svg><span>Strategies</span></a>
     <a href="#proof" data-nav="proof" title="Proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path pathLength="1" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Proof</span></a>
@@ -49,6 +53,14 @@
         <div><span>Buy now</span><b id="tbAsk">–</b><em id="tbAskEdge"></em></div>
         <div><span>Time to enter</span><b id="tbWin">–:––</b></div>
       </div>
+      <div id="callBox" class="takebox" hidden>
+        <div><span>Called at</span><b id="cbAt">–</b></div>
+        <div><span>Entry price</span><b id="cbPrice">–</b></div>
+        <div><span>Pays if right</span><b id="cbPays">–</b></div>
+        <div><span>Costs now</span><b id="cbNow">–</b></div>
+        <div><span>Chance now</span><b id="cbChance">–</b></div>
+      </div>
+      <p id="callVerdict" class="cv" hidden></p>
       <p id="makerTip" class="dim" hidden></p>
       <div class="callfoot">
         <button id="alertBtn" type="button" class="alertbtn" aria-pressed="false">Alert me on grade A</button>
@@ -73,6 +85,7 @@
         <div class="head" style="margin-bottom:0">
           <div class="seg" role="group" aria-label="Chart source">
             <button type="button" data-src="bot" aria-pressed="true"><span id="chartTitle">Price</span></button>
+            <button type="button" data-src="candles" aria-pressed="false">Candles</button>
             <button type="button" data-src="tv" aria-pressed="false">Exchange chart</button>
           </div>
           <span class="grow"></span>
@@ -91,10 +104,24 @@
         <div class="chartwrap" id="botPane"><div id="chart"></div><div class="chart-empty" id="chartEmpty"><span>Waiting for prices</span></div>
           <div id="oddsPane"><div class="panelbl">Chance of UP</div><div id="oddsChart"></div><div class="chart-empty" id="oddsEmpty"><span>Odds fill in as the bot runs</span></div></div>
           <div class="ladder" id="ladder"></div></div>
+        <div id="candlePane" class="desk" hidden><div class="tools" data-tools role="toolbar" aria-label="Drawing tools"></div><div class="grid1" id="livePane"></div></div>
         <div id="tvchart" hidden></div>
         <div class="legend" id="botLegend"><span id="levelNote"></span><span id="levelNote2">Levels don't affect the bot's calls.</span>
           <span class="grow"></span><span>Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
         <div class="legend" id="tvLegend" hidden><span>Coinbase price from TradingView. Kalshi settles on the BRTI index, which can differ by a few dollars.</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="head"><h2>Signals</h2><p><span id="dSrc"></span></p></div>
+        <div class="sig">
+          <div title="Which way recent candles point"><span>Trend</span><b class="trend" id="dTrend"></b></div>
+          <div title="Above 70 is running hot, below 30 is running cold"><span>RSI</span><b id="dRsi">–</b></div>
+          <div title="Above zero means upward momentum"><span>MACD</span><b id="dMacd">–</b></div>
+          <div title="Distance from the average price paid"><span>vs VWAP</span><b id="dVwap">–</b></div>
+          <div title="Contracts waiting to buy each side"><span>Order book</span><b id="dBook">–</b></div>
+          <div title="What people bought this whole round. Recorded for testing, not used in calls yet."><span>Trades this round</span><b id="dFlow">–</b></div>
+        </div>
+        <p class="note" style="margin-top:8px" id="dRec"></p>
       </div>
 
       <div class="sec">
@@ -134,6 +161,17 @@
         </table>
         <p class="note" style="margin-top:6px">Worth is the bot's own estimate.</p>
       </section>
+      <section id="press">
+        <div class="head" style="margin-bottom:4px"><h2>Who's buying?</h2><span class="grow"></span><span class="dim3 small">Last minute</span></div>
+        <p class="ptitle" id="pTitle">–</p>
+        <div class="pnums"><span class="up">UP <b id="pUp">–</b></span><span class="down"><b id="pDn">–</b> DOWN</span></div>
+        <div class="pbar" id="pBar" aria-hidden="true"><i></i><u></u></div>
+        <p class="note" id="pNote"></p>
+      </section>
+      <section>
+        <div class="head" style="margin-bottom:8px"><h2>Practice trade</h2><span class="grow"></span><a href="#practice" class="small">History</a></div>
+        <div data-ticket></div>
+      </section>
       <section>
         <h2 id="leadTitle">How safe is the lead?</h2>
         <p class="dim" id="railText">–</p>
@@ -147,24 +185,57 @@
         <button type="button" class="linkbtn" id="mmMore" hidden>Show more</button>
       </section>
       <section>
-        <h2>Signals</h2>
-        <div class="kv"><span>Trend</span><span class="trend" id="dTrend"></span></div>
-        <div class="kv"><span title="Above 70 is running hot, below 30 is running cold">RSI</span><span id="dRsi">–</span></div>
-        <div class="kv"><span title="Above zero means upward momentum">MACD</span><span id="dMacd">–</span></div>
-        <div class="kv"><span title="Distance from the average price paid">vs VWAP</span><span id="dVwap">–</span></div>
-        <div class="kv"><span title="Contracts waiting to buy each side">Order book</span><span id="dBook">–</span></div>
-        <div class="kv"><span title="What people actually bought this round. Recorded for testing, not used in calls yet.">Trades this round</span><span id="dFlow">–</span></div>
-        <p class="note" style="margin-top:8px"><span id="dSrc"></span> <span id="dRec"></span></p>
-      </section>
-      <section>
         <h2>Today's calls, 1 contract each</h2>
         <div class="kv"><span>Result after fees</span><span id="cdResult">–</span></div>
         <div class="kv"><span>Right</span><span id="cdRight">–</span></div>
         <div class="kv"><span>Average price</span><span id="cdPrice">–</span></div>
         <div class="kv"><span>All time</span><span id="cdAll">–</span></div>
         <div id="cdGrades"></div>
+        <h3 style="margin-top:14px">Win streaks</h3>
+        <div id="streaks"></div>
+        <p class="note">Mostly luck. The bot never uses them.</p>
       </section>
     </div>
+  </div>
+</section>
+
+<!-- ============================================================ MARKETS -->
+<section class="page" data-page="markets" aria-label="Markets">
+  <div class="phead"><div><h1>Markets</h1><p>Every coin's 15-minute round on Kalshi right now. Prices are what you'd pay for one side.</p></div><span class="grow"></span><span class="dim" id="mkLive"></span></div>
+  <div class="mk" id="mkGrid"><p class="empty">Reading the markets…</p></div>
+  <p class="note">The bot only calls coins it's watching. To add more, run <code>s33k watch btc,eth,sol</code>.</p>
+</section>
+
+<!-- ============================================================ CHARTS -->
+<section class="page" data-page="charts" aria-label="Charts">
+  <div class="phead"><div><h1>Charts</h1><p>Drawings are saved in this browser and follow the coin to every chart.</p></div><span class="grow"></span>
+    <div class="seg" role="group" aria-label="Charts on screen" id="layoutSeg">
+      <button type="button" data-lay="1" aria-label="1 chart"><svg viewBox="0 0 20 16"><rect x="1" y="1" width="18" height="14" rx="2"/></svg></button>
+      <button type="button" data-lay="2" aria-label="2 charts"><svg viewBox="0 0 20 16"><rect x="1" y="1" width="8" height="14" rx="2"/><rect x="11" y="1" width="8" height="14" rx="2"/></svg></button>
+      <button type="button" data-lay="4" aria-label="4 charts"><svg viewBox="0 0 20 16"><rect x="1" y="1" width="8" height="6" rx="1.5"/><rect x="11" y="1" width="8" height="6" rx="1.5"/><rect x="1" y="9" width="8" height="6" rx="1.5"/><rect x="11" y="9" width="8" height="6" rx="1.5"/></svg></button>
+    </div>
+  </div>
+  <div class="desk"><div class="tools" data-tools role="toolbar" aria-label="Drawing tools"></div><div class="panes" id="panes"></div></div>
+  <p class="note" id="deskNote">Candles come from Coinbase trades. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.</p>
+</section>
+
+<!-- ============================================================ PRACTICE -->
+<section class="page" data-page="practice" aria-label="Practice">
+  <div class="phead"><div><h1>Practice</h1><p>Pretend money at real Kalshi prices, fees included. Your picks stay out of the bot's record and your real account.</p></div><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
+  <div class="cols">
+    <div class="stack">
+      <div class="figs">
+        <div><span>Practice balance</span><b id="ptBal">–</b><small id="ptPnl"></small></div>
+        <div><span>Won</span><b id="ptWon">–</b><small id="ptNeed"></small></div>
+        <div><span>Average per trade</span><b id="ptAvg">–</b><small>after fees</small></div>
+        <div><span>Fees paid</span><b id="ptFees">–</b></div>
+        <div><span>Streak</span><b id="ptStreak">–</b><small id="ptDots"></small></div>
+      </div>
+      <div class="sec"><div class="head"><h2>Balance after each trade</h2></div><div class="plot" id="ptPlot" role="img" aria-label="Practice balance after each trade"></div></div>
+      <div class="sec"><div class="head"><h2>Finished trades</h2></div>
+        <div class="tbl"><table><thead><tr><th>When</th><th>Side</th><th class="num">Contracts</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Got back</th><th class="num">Result</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>
+    </div>
+    <div class="sidebar"><section><h2>New trade</h2><div data-ticket></div></section></div>
   </div>
 </section>
 
@@ -266,7 +337,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
         <div class="kv"><span>Fewer than 10 for sale</span><span id="prFillT">–</span></div>
         <p class="note" style="margin-top:6px">If there's often little for sale, you'd pay more than this record shows.</p>
       </section>
-      <section><a class="btn" href="#proof">Download the calls (CSV)</a></section>
+      <section><a class="btn" href="/api/proof.csv" download>Download the calls (CSV)</a></section>
     </div>
   </div>
 </section>
@@ -314,5 +385,6 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script src="https://s3.tradingview.com/tv.js" async></script>
 <script src="/static/app.js"></script>
+<script src="/static/desk.js"></script>
 </body>
 </html>

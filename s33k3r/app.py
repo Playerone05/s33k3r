@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import config
+from . import bars, config, practice
 from . import rules as rules_mod
 from . import strategies as strat_mod
 from .engine import Engine
@@ -52,6 +52,51 @@ def state():
 @app.get("/api/chart")
 def chart(tf: int = 60, view: str | None = None):
     return engine.chart_view(view) if view else engine.chart(tf)
+
+
+@app.get("/api/candles")
+async def candles(coin: str = "", tf: int = 60, since: float = 0):
+    coin = (coin or config.COIN).lower()
+    if coin not in config.COINS or tf not in bars.TFS:
+        raise HTTPException(400, "unknown coin or candle size")
+    try:
+        return await engine.candles_view(coin, tf, since)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(502, "The exchange didn't answer. Trying again.") from None
+
+
+@app.get("/api/markets")
+async def markets():
+    return await engine.markets_view()
+
+
+@app.get("/api/practice")
+def practice_get():
+    return engine.practice_state()
+
+
+@app.get("/api/practice/quote")
+def practice_quote(side: str, dollars: float):
+    if side not in ("YES", "NO") or not 0 < dollars < 1e6:
+        raise HTTPException(400, "Pick a side and an amount.")
+    return practice.quote(engine.fresh_book(), side, dollars, config.FEE_RATE)
+
+
+@app.post("/api/practice/{action}")
+def practice_do(action: str, body: dict = Body(default={})):
+    """Pretend money only. Nothing here can reach your Kalshi account."""
+    try:
+        if action == "buy":
+            done = engine.practice.buy(engine.market, engine.fresh_book(), body.get("side"), body.get("dollars"), config.COIN)
+        elif action == "sell":
+            done = engine.practice.sell(int(body.get("id") or 0), engine.market, engine.fresh_book())
+        elif action == "reset":
+            done = engine.practice.reset()
+        else:
+            raise HTTPException(404, "unknown action")
+    except practice.PracticeError as e:
+        raise HTTPException(400, str(e)) from None
+    return {"done": done, **engine.practice_state()}
 
 
 @app.get("/api/rules")

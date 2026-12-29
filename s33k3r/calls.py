@@ -114,6 +114,14 @@ class CallLog:
         return {**_block(done), "by_grade": by_grade,
                 "open": open_, "recent": list(reversed(done[-12:]))}
 
+    def streak(self, strategy: str) -> dict:
+        """The run this strategy's newest calls are on. Calls made on the old, late prices don't count."""
+        from .practice import streak
+        from .proof import QUOTES
+        return streak([r[0] > 0 for r in self.db.execute(
+            "SELECT pnl FROM calls WHERE strategy=? AND result!='' AND rules_sig LIKE ? ORDER BY opened_ts",
+            [strategy, QUOTES + "%"])])
+
     def grade_a_by_edge(self, strategy: str, since: float | None = None) -> dict:
         """The settled grade-A calls for one strategy, graded on edge alone (agree=0) to match the
         blend backtest exactly — so the live watch compares apples to apples with the +5¢ it promised."""
