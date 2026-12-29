@@ -11,7 +11,6 @@ s33k3r/retrain.py
 s33k3r/kalshi_auth.py
 s33k3r/portfolio.py
 s33k3r/config.py
-s33k3r/public.py
 data/blend.json
 requirements.txt
 deploy/*
