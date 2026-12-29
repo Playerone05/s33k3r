@@ -457,7 +457,7 @@ function drawOver(c, z){
   c.save(); c.textBaseline = "middle";
   const cur = CD.rounds[CD.rounds.length - 1], tags = layers.levels ? CD.levels.map(l => ({y: yAt(l.price), t: `${l.name}  ${usdAxis(l.price)}`})) : [];
   if (cur && !cur.result && cur.strike != null) tags.push({y: yAt(cur.strike), t: "Target", main: true});
-  c.font = "600 11px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
+  c.font = "800 11px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
   for (const g of tags.filter(g => g.y != null && g.y > 0 && g.y < z.height).sort((p, q) => p.y - q.y)){
     const w = c.measureText(g.t).width + 12, y = Math.round(Math.max(floor + 19, g.y)); floor = y;
     c.fillStyle = g.main ? CC.target : "#1C1832"; c.strokeStyle = g.main ? CC.target : "rgba(180,176,220,.35)"; c.lineWidth = 1;
@@ -465,7 +465,7 @@ function drawOver(c, z){
     c.fillStyle = g.main ? CC.ground : CC.level; c.fillText(g.t, z.width - 12.5, y + .5);
   }
   if (CD.view !== "15m"){                                           // how each round ended, and whether the bot was right
-    c.font = "600 11px " + MONO; c.textAlign = "center";
+    c.font = "800 11px " + MONO; c.textAlign = "center";
     for (const r of CD.rounds){
       if (!r.result) continue;
       const a = xAt(r.open), b = xAt(r.close); if (a == null || b == null || b - a < 14) continue;
@@ -477,7 +477,7 @@ function drawOver(c, z){
     const a = xAt(CD.entry[0]), b = xAt(CD.entry[1]);
     if (a != null && b != null){
       c.fillStyle = "rgba(155,135,255,.75)"; c.fillRect(a, z.height - 3, b - a, 3);
-      c.font = "500 11px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
+      c.font = "600 11px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
     }
   }
   c.restore();
