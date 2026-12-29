@@ -122,6 +122,8 @@ function human(n){
 }
 function setupIssues(){
   const out = [];
+  if (S.old_code !== false)       // an older bot doesn't send this at all
+    out.push({id: "restart", title: "Restart the bot", text: "An update is installed, but the old version is still running, so some buttons won't work.", cmd: "systemctl --user restart s33k3r"});
   if ((S.strategies || []).some(x => (x.notes || []).some(n => /no trained blend yet/.test(n))))
     out.push({id: "blend", title: "Train the model", text: "Early blend needs a trained model before it can make calls.", cmd: "s33k blend"});
   const ix = (S.index || {}).status || "";
@@ -157,7 +159,7 @@ async function pollState(){
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
 function renderHeader(){
-  setText("coin", NAMES[S.coin] || S.coin);
+  setText("coinName", NAMES[S.coin] || S.coin);
   setDot("stKalshi", S.kalshi_age == null ? "bad" : S.kalshi_age < 15 ? "ok" : "warn");
   setDot("stBot", S.price_age == null ? "bad" : S.price_age < 10 ? "ok" : "warn");
   const ix = S.index || {};
@@ -802,6 +804,7 @@ async function loadStrategies(){
     : L.signal === "WAIT" ? ["idle", "Waiting"] : L.signal === "STALE" ? ["warn", "Stale"] : L.signal ? ["idle", "No trade"] : ["idle", "–"];
   const VB = {up: "pass", down: "fail", acc: "maybe", dim: "none"};
   const sw = (id, on) => `<button type="button" class="switch${on ? " on" : ""}" data-flip="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Switch off" : "Switch on"}"><i></i></button>`;
+  const opened = new Set([...document.querySelectorAll(".srules[open]")].map(d => d.dataset.id));      // the table refreshes itself: keep open what you opened
   $("stOn").innerHTML = on.map(s => {
     const r = rec[s.id] || {}, b = btFor(s.id), v = btVerdict(b), L = live[s.id] || {}, stt = stateOf(L);
     const firing = L.signal === "YES" || L.signal === "NO";
@@ -819,7 +822,7 @@ async function loadStrategies(){
           <em>${b && b.n ? `${sc(b.ci_low)} to ${sc(b.ci_high)} · ${b.n.toLocaleString()} calls` : "not run yet"}</em></div>
         <div><span>Verdict</span><b><span class="verdict ${VB[v[1]] || "none"}">${v[0]}</span></b></div>
       </div>
-      <details class="srules"><summary>Rules · ${chips.length}</summary><div class="rules">${chips.map(x => `<span>${esc(x)}</span>`).join("")}</div></details>
+      <details class="srules" data-id="${esc(s.id)}"${opened.has(s.id) ? " open" : ""}><summary>Rules · ${chips.length}</summary><div class="rules">${chips.map(x => `<span>${esc(x)}</span>`).join("")}</div></details>
     </div>`;
   }).join("") || '<div class="card empty">Nothing is switched on, so the bot makes no calls.</div>';
   $("stOff").innerHTML = off.map(s => {
@@ -916,7 +919,8 @@ function plot(id, o){
 // ================================================================= TradingView (live market, exchange price)
 let tvWidget = null;
 function initTradingView(){
-  if (tvWidget || !window.TradingView || !document.getElementById("tvchart")) return;
+  if (tvWidget || !document.getElementById("tvchart")) return;
+  if (!window.TradingView){ $("tvchart").innerHTML = '<p class="tvoff"><b>TradingView\'s chart didn\'t load.</b>An ad blocker or no internet can cause this. Allow tradingview.com and reload, or use the Bitcoin price tab, which has the same candles.</p>'; return; }
   try {
     tvWidget = new TradingView.widget({
       container_id: "tvchart", autosize: true, symbol: "COINBASE:BTCUSD", interval: "1",

@@ -147,4 +147,4 @@ class BarDesk:
                 o["h"], o["l"], o["c"] = max(o["h"], b["h"]), min(o["l"], b["l"]), b["c"]
             elif b["t"] > out[-1]["t"]:
                 out.append(b)
-        return out
+        return [b for _, b in sorted({b["t"]: b for b in out}.items())]      # in order, one per time: a chart goes blank otherwise
