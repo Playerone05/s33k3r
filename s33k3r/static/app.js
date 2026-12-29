@@ -206,7 +206,7 @@ function renderLive(){
     setText("callTitle", "Waiting"); setText("callWhy", "The bot is starting up or Kalshi has no open round right now.");
     return;
   }
-  setText("tgRound", `${coin} 15-minute round, ${clock(m.open_ts)} to ${clock(m.close_ts)}`);
+  setText("tgRound", `${coin}, ${clock(m.open_ts).replace(/ [AP]M/, "")} to ${clock(m.close_ts)}`);
   setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "(from the BRTI index)" : "(our estimate until Kalshi posts it)");
   setText("tgTarget", usd(t.strike));
   if ($("chartEmpty") && t.btc != null) $("chartEmpty").hidden = true;
@@ -254,7 +254,7 @@ function renderLive(){
   }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
-  $("takePill").hidden = !take; $("callCard").classList.toggle("take", take); $("callCard").classList.toggle("called", !!C || take);
+  $("takePill").hidden = !take; $("callBar").classList.toggle("take", take); $("callBar").classList.toggle("called", !!C || take);
   const cg = $("callGrade");
   cg.hidden = !grade; if (grade){ cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
   $("callBox").hidden = !C || take; $("callVerdict").hidden = !C;
@@ -268,7 +268,7 @@ function renderLive(){
   }
   $("takeBox").hidden = !take;
   if (take){
-    $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${word} side</span><span class="dim small">watch only until proven</span>`;
+    $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${word} side</span>`;
     setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
     setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
   }
@@ -446,7 +446,7 @@ function drawOver(c, z){
   c.save(); c.textBaseline = "middle";
   const cur = CD.rounds[CD.rounds.length - 1], tags = layers.levels ? CD.levels.map(l => ({y: yAt(l.price), t: `${l.name}  ${usdAxis(l.price)}`})) : [];
   if (cur && !cur.result && cur.strike != null) tags.push({y: yAt(cur.strike), t: "Target", main: true});
-  c.font = "600 10.5px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
+  c.font = "600 11px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
   for (const g of tags.filter(g => g.y != null && g.y > 0 && g.y < z.height).sort((p, q) => p.y - q.y)){
     const w = c.measureText(g.t).width + 12, y = Math.round(Math.max(floor + 19, g.y)); floor = y;
     c.fillStyle = g.main ? CC.target : "#1C1832"; c.strokeStyle = g.main ? CC.target : "rgba(180,176,220,.35)"; c.lineWidth = 1;
@@ -454,7 +454,7 @@ function drawOver(c, z){
     c.fillStyle = g.main ? CC.ground : CC.level; c.fillText(g.t, z.width - 12.5, y + .5);
   }
   if (CD.view !== "15m"){                                           // how each round ended, and whether the bot was right
-    c.font = "600 10.5px " + MONO; c.textAlign = "center";
+    c.font = "600 11px " + MONO; c.textAlign = "center";
     for (const r of CD.rounds){
       if (!r.result) continue;
       const a = xAt(r.open), b = xAt(r.close); if (a == null || b == null || b - a < 14) continue;
@@ -466,7 +466,7 @@ function drawOver(c, z){
     const a = xAt(CD.entry[0]), b = xAt(CD.entry[1]);
     if (a != null && b != null){
       c.fillStyle = "rgba(155,135,255,.75)"; c.fillRect(a, z.height - 3, b - a, 3);
-      c.font = "500 10px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
+      c.font = "500 11px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
     }
   }
   c.restore();
@@ -552,9 +552,9 @@ function readout(t){
   const live = t == null || t > CD.lastT, at = live ? CD.lastT : t;
   const v = known(CD.px, at), o = known(CD.odds, at) || {}, r = CD.rounds.find(x => at - TZ >= x.open && at - TZ < x.close) || CD.rounds[CD.rounds.length - 1];
   const d = r && r.strike != null && v != null ? v - r.strike : null;
-  el.innerHTML = `<span class="dim3">${live ? "Now" : clockS(at - TZ)}</span><b>${usd(v)}</b>`
-    + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`)
-    + `<span class="ro-odds"><i class="k"></i>Kalshi ${pct(o.mid)}</span><span class="ro-odds acc"><i class="b"></i>s33k3r ${pct(o.p)}</span>`;
+  const key = (n, k, v) => `<span class="ro-odds${k === "b" ? " acc" : ""}"><i class="${k}"></i>${n}${live ? "" : " " + pct(v)}</span>`;
+  el.innerHTML = (live ? "" : `<span class="dim3">${clockS(at - TZ)}</span><b>${usd(v)}</b>` + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`))
+    + key("Kalshi", "k", o.mid) + key("s33k3r", "b", o.p);
 }
 function renderLadder(d){
   const el = $("ladder"), spot = d.spot;
@@ -562,8 +562,6 @@ function renderLadder(d){
   const items = d.levels.map(l => ({p: l.price, h: `<div class="lv${l.testing ? " hot" : ""}" title="${l.kind === "level" ? `Price turned around here ${l.touches} times, last ${ago(l.last_ts)}` : "Edge of the range: price hasn't come back to test it"}">
       <span>${l.name} · ${l.side === "resistance" ? "Resistance" : "Support"}</span><b>${usdAxis(l.price)}</b>
       <em>${l.testing ? "being tested now" : distUsd(l.price - spot) + " away"} · ${l.kind === "level" ? l.touches + " touches" : (l.side === "resistance" ? "range high" : "range low")}</em></div>`}));
-  if (d.strike != null) items.push({p: d.strike, h: `<div class="lv tgt"><span>Target</span><b>${usdAxis(d.strike)}</b><em>${distUsd(d.strike - spot)} away</em></div>`});
-  items.push({p: spot, h: `<div class="lv now"><span>Now</span><b>${usdAxis(spot)}</b><em>${d.strike == null ? "&nbsp;" : spot >= d.strike ? '<span class="up">▲ above target</span>' : '<span class="down">▼ below target</span>'}</em></div>`});
   el.innerHTML = items.sort((a, b) => a.p - b.p).map(x => x.h).join("");
 }
 // the main chart as candles (what the user asked for) or as a line coloured against the target; 4H is always candles

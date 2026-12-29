@@ -276,3 +276,23 @@ def test_main_chart_has_candles_and_line():
     from s33k3r.app import STATIC
     page = (STATIC / "app.html").read_text()
     assert 'data-ctype="candles"' in page and 'data-ctype="line"' in page
+
+
+def test_the_call_comes_before_the_prices_and_only_once():
+    from s33k3r.app import STATIC
+    page = (STATIC / "app.html").read_text()
+    assert page.count('id="callTitle"') == 1
+    assert page.index('id="callTitle"') < page.index('id="tgTarget"') < page.index('id="chart"')
+
+
+def test_small_text_stays_readable():
+    """Nothing under 11px, and the dimmest grey keeps a 4.5 contrast on the panels."""
+    import re
+    from s33k3r.app import STATIC
+    css = (STATIC / "app.css").read_text() + (STATIC / "desk.css").read_text()
+    sizes = [float(x) for x in re.findall(r"font(?:-size)?:(?:[^;}]*? )?([0-9.]+)px(?=[ /;}])", css)]
+    assert min(s for s in sizes if s) >= 11
+    lum = lambda h: sum(w * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                        for w, v in zip((.2126, .7152, .0722), (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))))
+    grey = re.search(r"--text3:#([0-9A-Fa-f]{6})", css)[1]
+    assert (lum(grey) + .05) / (lum("0E0B1C") + .05) >= 4.5

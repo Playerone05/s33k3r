@@ -44,7 +44,15 @@
 <div id="setupBar" class="setup" role="status" hidden></div>
 <!-- ============================================================ LIVE -->
 <section class="page" data-page="live" aria-label="Live">
-  <!-- primary: the market strip — the one thing to read first -->
+  <!-- the bot's call comes first: it's the answer to "what now?" -->
+  <div class="card hero callbar" id="callBar" aria-label="The bot's call">
+    <div class="grade" id="callGrade" title="Call grade" hidden></div>
+    <span class="dot" id="callDot"></span>
+    <h1 id="callTitle">Loading…</h1>
+    <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
+    <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
+  </div>
+  <!-- primary: the market strip -->
   <div class="card strip" aria-label="This round">
     <div class="cell round">
       <div class="eyebrow" id="tgRound">Waiting for the current round…</div>
@@ -166,21 +174,13 @@
   </div>
 
   <div class="col side">
-    <div class="card hero" id="callCard" aria-label="The bot's call">
-      <div class="eyebrow" id="callEyebrow">Early blend · signal</div>
-      <div class="callhead">
-        <div class="grade" id="callGrade" title="Call grade" hidden></div>
-        <span class="dot" id="callDot"></span>
-        <h1 id="callTitle">Loading…</h1>
-        <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
-      </div>
-      <p class="why" id="callWhy"></p>
+    <div class="card hero" id="callCard" aria-label="More about the bot's call">
+      <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
       <div id="callBox" class="tb-grid four" hidden>
         <div><span>Called</span><b class="mono" id="cbAt">–</b></div><div><span>Then</span><b class="mono" id="cbPrice">–</b></div>
         <div><span>Now</span><b class="mono" id="cbNow">–</b></div><div><span>Pays</span><b class="mono" id="cbPays">–</b></div>
         <span id="cbChance" hidden></span>
       </div>
-      <p id="callVerdict" class="cv" hidden></p>
       <div id="takeBox" class="takebox" hidden>
         <div class="tb-side" id="tbSide">–</div>
         <div class="tb-grid">
