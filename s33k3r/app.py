@@ -96,7 +96,7 @@ def practice_do(action: str, body: dict = Body(default={})):
             raise HTTPException(404, "unknown action")
     except practice.PracticeError as e:
         raise HTTPException(400, str(e)) from None
-    return {"done": done, **engine.practice_state()}
+    return {**engine.practice_state(), "receipt": done}      # "done" is the list of finished trades
 
 
 @app.get("/api/rules")
