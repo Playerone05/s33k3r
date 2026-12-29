@@ -1,12 +1,14 @@
 """FastAPI app: serves the dashboard and the JSON the dashboard polls."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import bars, config, practice
@@ -16,6 +18,14 @@ from .engine import Engine
 
 STATIC = Path(__file__).parent / "static"
 engine = Engine()
+
+
+def _stamp(folder: Path, pattern: str) -> str:
+    """A short code that changes whenever one of these files does."""
+    return hashlib.sha1("".join(f"{p.name}{p.stat().st_mtime_ns}{p.stat().st_size}" for p in sorted(folder.glob(pattern))).encode()).hexdigest()[:10]
+
+
+RUNNING = _stamp(STATIC.parent, "*.py")          # the code this bot started with
 
 
 @asynccontextmanager
@@ -42,7 +52,10 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "app.html")
+    """The page, with a version on each script and style so a browser can never pair a new page with an old script."""
+    v = _stamp(STATIC, "*.*")
+    page = re.sub(r'((?:src|href)="/static/(?:app|desk)\.(?:js|css))"', rf'\1?v={v}"', (STATIC / "app.html").read_text())
+    return HTMLResponse(page)
 
 
 @app.get("/classic")
@@ -59,7 +72,8 @@ async def settlements(start: float, end: float):
 # run on others, and two threads sharing one SQLite connection gave broken answers (seen Dec 29, 2026).
 @app.get("/api/state")
 async def state():
-    return engine.state()
+    # an update that was downloaded but not restarted leaves new buttons talking to an old bot: the page says so
+    return {**engine.state(), "old_code": _stamp(STATIC.parent, "*.py") != RUNNING}
 
 
 @app.get("/api/chart")

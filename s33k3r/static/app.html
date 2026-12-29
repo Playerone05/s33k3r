@@ -30,7 +30,10 @@
     <a href="#backtests" data-nav="backtests" title="Backtests"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 20h16"/><path pathLength="1" d="M6 16v-4"/><path pathLength="1" d="M12 16V5"/><path pathLength="1" d="M18 16V9"/></svg><span>Backtests</span></a>
   </nav>
   <div class="grow"></div>
-  <span class="coin" id="coin">Bitcoin</span>
+  <div class="coinpick">
+    <button type="button" class="coin" id="coin" aria-expanded="false" aria-controls="coinMenu" title="Open a coin's chart"><span id="coinName">Bitcoin</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></button>
+    <div id="coinMenu" class="coinmenu" hidden></div>
+  </div>
   <div class="status">
     <span title="Age of the latest Kalshi quote"><i class="dot" id="stKalshi"></i>Kalshi <b class="age" id="stKalshiAge">–</b></span>
     <span title="BRTI settlement index"><i class="dot" id="stIndex"></i><span id="stIndexTxt">BRTI</span></span>

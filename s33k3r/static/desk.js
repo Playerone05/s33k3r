@@ -246,6 +246,18 @@ let MK = null;
 async function loadMarkets(){ try { MK = await get("/api/markets"); MK.at = Date.now() / 1000; } catch (e) { return; } renderMarkets(); }
 function dots(st){ return (st.last || []).map((w, i) => `<i class="${w ? "w" : "l"}" style="--i:${i}">${w ? "✓" : "✗"}</i>`).join(""); }
 const runText = st => !st || !st.n ? "No results yet" : `${st.n} ${st.won ? (st.n > 1 ? "wins" : "win") : (st.n > 1 ? "losses" : "loss")}${st.n > 1 ? " in a row" : ""}`;
+function openCoin(c){ DESK.panes[0] = {coin: c, tf: (DESK.panes[0] || DEF[0]).tf}; if (deskPanes[0]) deskPanes[0].cfg = DESK.panes[0]; location.hash = "charts"; if (deskPanes[0]) deskPanes[0].set({}); }
+// the coin button at the top right: opens any coin's chart (the bot itself stays on the coin it watches)
+const pick = $("coin"), menu = $("coinMenu"), showMenu = on => { menu.hidden = !on; pick.setAttribute("aria-expanded", String(on)); };
+pick.onclick = () => {
+  if (!menu.hidden) return showMenu(false);
+  const own = S && S.coin; menu.innerHTML = `<p>Open a chart</p>` + Object.keys(COIN).map(c => `<button type="button" data-coin="${c}">${coinDot(c)}<span>${esc(NAMES[c])}</span>${c === own ? '<em>bot watches this</em>' : ""}</button>`).join("") + '<a href="#markets">Compare all prices</a>';
+  showMenu(true); menu.querySelector("button").focus({preventScroll: true});
+};
+menu.addEventListener("click", e => { const b = e.target.closest("[data-coin]"); if (b) openCoin(b.dataset.coin); if (b || e.target.closest("a")) showMenu(false); });
+document.addEventListener("pointerdown", e => { if (!menu.hidden && !e.target.closest(".coinpick")) showMenu(false); });
+document.addEventListener("keydown", e => { if (menu.hidden) return; if (e.key === "Escape"){ showMenu(false); pick.focus(); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp"){ const all = [...menu.querySelectorAll("button,a")], i = all.indexOf(document.activeElement); all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length].focus(); e.preventDefault(); } });
 function renderMarkets(){
   if (!MK) return; const host = $("mkGrid"), rows = MK.rows.slice().sort((a, b) => (b.bot.running - a.bot.running)); if (!Object.keys(mkEls).length) host.innerHTML = "";
   let live = 0;
@@ -257,7 +269,7 @@ function renderMarkets(){
         <div class="mrow"><div><span>Target</span><b data-k="strike">–</b></div><div><span>Price now</span><b data-k="price">–</b><small data-k="gap"></small></div></div>
         <div class="mside"><div class="u"><span>▲ UP</span><b data-k="ya">–</b></div><div class="d"><span>▼ DOWN</span><b data-k="na">–</b></div></div>
         <div class="mrun"><span class="sdots" data-k="dots"></span><span data-k="run"></span></div><footer><span class="mcall" data-k="call"></span><span class="grow"></span><button type="button" class="btn">Open chart</button></footer>`;
-      el.querySelector("button").onclick = () => { DESK.panes[0] = {coin: r.coin, tf: (DESK.panes[0] || DEF[0]).tf}; if (deskPanes[0]) deskPanes[0].cfg = DESK.panes[0]; location.hash = "charts"; if (deskPanes[0]) deskPanes[0].set({}); };
+      el.querySelector("button").onclick = () => openCoin(r.coin);
       el.onpointermove = e => { const q = el.getBoundingClientRect(); el.style.setProperty("--mx", e.clientX - q.left + "px"); el.style.setProperty("--my", e.clientY - q.top + "px"); };
     }
     host.append(el); const k = n => el.querySelector(`[data-k=${n}]`), put = (n, t, c) => { const e = k(n); if (e.textContent !== t){ e.textContent = t; if (n === "ya" || n === "na"){ e.classList.remove("tick"); void e.offsetWidth; e.classList.add("tick"); } } if (c !== undefined) e.className = c; };
@@ -317,7 +329,10 @@ function renderTickets(){
     k("buy").disabled = !ok || poor; put("buy", `Buy ${w} with practice money`);
     put("note", poor ? `You have ${dollars(d.balance)} of practice money left.` : ok ? `${q.contracts} contracts, ${dollars(q.fee)} fee. ${w} has to win ${q.cost / q.contracts > .99 ? "more than 99" : Math.ceil(q.cost / q.contracts * 100)}% of the time just to break even.` : S && S.market ? "Nobody is selling this side at a price your amount can buy." : "Waiting for a round.");
     const h = d ? d.open.map(o => `<div class="tk ${o.side === "YES" ? "u" : "d"}"><div><b>${o.contracts} ${o.side === "YES" ? "UP" : "DOWN"}</b> at ${cents(o.price)}<small>Paid ${dollars(o.cost)}${o.worth != null ? `, worth ${dollars(o.worth)} now` : ", waiting for the result"}</small></div>${o.worth != null ? `<button type="button" class="btn" data-sell="${o.id}">Sell now</button>` : ""}</div>`).join("") : "";
-    if (k("open").dataset.h !== h){ k("open").dataset.h = h; k("open").innerHTML = h; }
+    // rebuild only when a trade opens or closes; a price change just updates its words, so "Sell now" never vanishes mid-press
+    const ids = d ? d.open.map(o => o.id + (o.worth != null ? "s" : "w")).join() : "";
+    if (k("open").dataset.h !== ids){ k("open").dataset.h = ids; k("open").innerHTML = h; }
+    else if (d) k("open").querySelectorAll(".tk small").forEach((x, i) => { const o = d.open[i], w = `Paid ${dollars(o.cost)}${o.worth != null ? `, worth ${dollars(o.worth)} now` : ", waiting for the result"}`; if (x.textContent !== w) x.textContent = w; });
   });
 }
 function renderPractice(){

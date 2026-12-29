@@ -17,7 +17,12 @@ after="$(git rev-parse HEAD)"
 if [[ "$before" != "$after" ]]; then
   [[ -x .venv/bin/pip ]] && .venv/bin/pip install -q -r requirements.txt || true   # in case deps changed
   systemctl --user restart s33k3r.service 's33k3r-coin-*' 2>/dev/null || true
-  echo "s33k3r updated ${before:0:7} -> ${after:0:7} and restarted."
+  if systemctl --user is-active --quiet s33k3r.service 2>/dev/null; then
+    echo "s33k3r updated ${before:0:7} -> ${after:0:7} and restarted."
+  else
+    echo "s33k3r updated ${before:0:7} -> ${after:0:7}, but NOT restarted: the bot isn't running in the background here."
+    echo "If it's open in another terminal, press Ctrl+C there and start it again. Or run ./deploy/install.sh once."
+  fi
 else
   echo "s33k3r already up to date."
 fi

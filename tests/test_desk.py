@@ -296,3 +296,31 @@ def test_small_text_stays_readable():
                         for w, v in zip((.2126, .7152, .0722), (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))))
     grey = re.search(r"--text3:#([0-9A-Fa-f]{6})", css)[1]
     assert (lum(grey) + .05) / (lum("0E0B1C") + .05) >= 4.5
+
+
+def test_candles_are_always_in_order_with_no_repeats(eng):
+    """Out-of-order candles left the Ethereum and Solana charts blank."""
+    rows = [{"t": t, "o": 1.0, "h": 1.0, "l": 1.0, "c": 1.0, "v": 1.0} for t in (60, 180, 120, 180, 240)]
+
+    async def jumbled(*_a):
+        return rows
+    eng.desk.feeds = type("F", (), {"coin_candles": staticmethod(jumbled)})()
+    assert [b["t"] for b in asyncio.run(eng.desk.candles("eth", 60))][:4] == [60, 120, 180, 240]
+
+
+def test_page_knows_when_the_bot_needs_a_restart(monkeypatch):
+    from fastapi.testclient import TestClient
+    from s33k3r import app as A
+    c = TestClient(A.app)
+    assert c.get("/api/state").json()["old_code"] is False
+    monkeypatch.setattr(A, "RUNNING", "older")
+    assert c.get("/api/state").json()["old_code"] is True
+
+
+def test_scripts_and_styles_carry_a_version():
+    import re
+    from fastapi.testclient import TestClient
+    from s33k3r.app import app
+    page = TestClient(app).get("/").text
+    links = re.findall(r'"/static/(?:app|desk)\.(?:js|css)(\?v=\w+)?"', page)
+    assert len(links) == 4 and all(links) and len(set(links)) == 1
