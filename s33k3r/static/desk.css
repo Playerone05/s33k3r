@@ -199,7 +199,7 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
   .cp select{min-height:40px}
 }
 @media (max-width:1100px){[data-page=practice] .sidebar{order:-1}}
-@media (max-width:560px){nav a{padding:0 9px}}
+@media (max-width:560px){nav a{padding:0 6px}nav a.on{padding:0 9px}}
 @media (prefers-reduced-motion:reduce){#stars i{opacity:.45}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* two tidy columns of tools beside the Live chart */
@@ -254,3 +254,28 @@ nav,.seg,.tseg,.card .tools,.tools{background:rgba(255,255,255,.03);border-color
 .tbar i,.strip .odds .bar i,.pbar i,.pbar{background-image:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0))}
 .coinmenu,.toast,.stamp{background:var(--gloss),rgba(24,18,48,.78);border-color:rgba(196,182,255,.26);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
 @media (prefers-reduced-transparency:reduce){.card,.mc,.cp,.card.hero,.coinmenu,.toast,.stamp,header{background:#14102A}}
+
+/* ------------------------------------------------ results */
+.rsfilters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#rsSetup{min-height:34px;padding:0 12px;border-radius:14px;border:1px solid var(--line2);background:var(--panel);color:var(--text);font:700 12px/1 var(--font);cursor:pointer}
+#rsSetup option{background:#17122B}
+#rsRange{font-size:16px;line-height:1.4}
+td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
+[data-page=results] td.why{white-space:normal;min-width:240px}
+.dimrow{opacity:.65}
+.rsrules{margin-top:10px}.rsrules summary{cursor:pointer;color:var(--accent);font-weight:700}
+.rsrules dl{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;margin:10px 0 0;color:var(--text2)}
+.rsrules dd{margin:0}.rsrules .full{grid-column:1/-1;line-height:1.5}
+@media (pointer:coarse){#rsSetup{min-height:44px}}
+@media (max-width:700px){   /* one block per setup: grade, name and result on top, the rest under it */
+  [data-page=results] .stable thead{display:none}
+  [data-page=results] .stable tr{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+  [data-page=results] .stable tr:last-child{border-bottom:0}
+  [data-page=results] .stable :is(td,th){padding:0;border:0}
+  [data-page=results] .stable th[scope=row]{white-space:normal}
+  [data-page=results] .stable :is(.won,.rng){display:none}
+  [data-page=results] .stable .each{grid-row:1;grid-column:3}
+  [data-page=results] .stable .rds{grid-row:2;grid-column:3;color:var(--text3)}
+  [data-page=results] .stable .why{grid-row:2;grid-column:1/3;min-width:0;color:var(--text2)}
+  [data-page=results] .stable td[colspan]{grid-column:1/-1}
+}

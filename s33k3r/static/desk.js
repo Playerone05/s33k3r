@@ -347,6 +347,50 @@ function renderPractice(){
 setInterval(() => { const h = location.hash || "#live"; if ((h === "#live" || h === "#practice") && !document.hidden){ quoteTicket(); loadPractice(); } }, 2000);
 window.addEventListener("resize", () => { if (location.hash === "#practice") renderPractice(); });
 
+// ================================================================= RESULTS (earned grades: see earned.py)
+const RS = {grade: "", coin: "", days: "0", setup: "", n: 0, d: null}, GRADE_NAME = {A: "Proven", B: "Promising", C: "Testing", retired: "Retired"};
+const eg = g => g === "retired" ? '<span class="tag off">Retired</span>' : g ? `<span class="grade xs ${g.toLowerCase()}" title="${GRADE_NAME[g]}">${g}</span>` : '<span class="dim3" title="Made before counting started, or under older rules">–</span>';
+const coinName = c => ({btc: "Bitcoin", eth: "Ethereum", sol: "Solana", xrp: "XRP", doge: "Dogecoin", bnb: "BNB", hype: "Hyperliquid"}[c] || String(c).toUpperCase());
+const rangeText = x => !x.n ? "–" : x.n < 30 || x.lo == null ? "too few yet" : `${sc(x.lo)} to ${sc(x.hi)}`;
+async function loadResults(){
+  const n = ++RS.n, q = new URLSearchParams({days: RS.days, coin: RS.coin, grade: RS.grade, setup: RS.setup}); let d;
+  try { d = await get("/api/results?" + q); }
+  catch (e) { if (n === RS.n && !RS.d) $("rsBoard").innerHTML = '<tr><td colspan="7" class="dim">Couldn\'t load the results. If you just updated, restart the bot.</td></tr>'; return; }
+  if (n !== RS.n) return; RS.d = d; renderResults();
+}
+function renderResults(){
+  const d = RS.d; if (!d) return; const L = d.lines, s = d.score, start = new Date(L.start * 1000), many = d.coins.length > 1;
+  setText("rsSince", `counting calls made from ${start.toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"})}`);
+  $("rsBoard").innerHTML = d.board.map(b => { const t = btFor(b.id), v = b.coin === S?.coin && t && t.n ? btVerdict(t) : null;
+    const extra = [b.quiet ? "No calls in 4 weeks." : "", v && v[1] === "down" ? "It lost money in the full-year test." : ""].filter(Boolean).join(" ");
+    return `<tr${b.active ? "" : ' class="dimrow"'}><td class="eg">${eg(b.grade)}${b.grade === "retired" ? "" : ` <span class="dim">${esc(b.label)}</span>`}</td><th scope="row">${esc(b.name)}${many ? ` <span class="dim">${esc(coinName(b.coin))}</span>` : ""}${b.active ? "" : ' <span class="tag off">off</span>'}</th>
+      <td class="num rds">${b.grade === "retired" ? b.n : `${b.n} of ${b.next}`}</td><td class="num won">${b.n ? Math.round(100 * b.wins / b.n) + "%" : "–"}</td><td class="num each ${cls(b.avg)}">${sc(b.avg)}</td><td class="num rng">${rangeText(b)}</td><td class="why">${esc(b.why)}${extra ? ` <span class="dim">${esc(extra)}</span>` : ""}</td></tr>`; }).join("")
+    || '<tr><td colspan="7" class="dim">Switch on a strategy and it shows up here.</td></tr>';
+  $("rsRules").innerHTML = [["A", `At least ${L.a_from} rounds and clearly ahead after fees. In our simulations, a setup with no edge got here less than 1 time in 100.`], ["B", "Ahead so far, but it could still be luck. Watch only."],
+    ["C", "Where every setup starts. Too few rounds, or no clear sign yet."], ["retired", "Clearly behind after fees. New rules start a new record."]].map(([g, t]) => `<dt>${eg(g)}</dt><dd>${t}</dd>`).join("")
+    + `<dd class="full">Grades are checked at ${L.first}, 200, 400, 800 rounds and so on, never after every call. The newer half has to be ahead too. An A or B is taken away if the latest ${L.recent} rounds clearly lost. These grades are separate from the A, B and C on a live call, which only show how big the gap to Kalshi's price is. A past record doesn't promise future profit.</dd>`;
+  const seg = $("rsCoins"), key = d.coins.join(); seg.hidden = !many;
+  if (seg.dataset.h !== key){ seg.dataset.h = key; seg.innerHTML = ["", ...d.coins].map(c => `<button type="button" data-v="${esc(c)}" aria-pressed="${RS.coin === c}">${c ? esc(coinName(c)) : "All coins"}</button>`).join(""); }
+  const sel = $("rsSetup"), sk = JSON.stringify(d.setups);
+  if (sel.dataset.h !== sk){ sel.dataset.h = sk; sel.innerHTML = '<option value="">All setups</option>' + d.setups.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(""); sel.value = RS.setup; }
+  setText("rsN", s.n.toLocaleString()); setText("rsWin", s.n ? `${Math.round(100 * s.wins / s.n)}% won` : "");
+  setText("rsAvg", sc(s.avg), cls(s.avg)); setText("rsRange", rangeText(s));
+  setText("rsRead", !s.n ? "" : s.n < 100 ? "too few calls to judge" : s.lo > 0 ? "all above zero" : s.hi < 0 ? "all below zero" : "includes zero, so it could be luck");
+  setText("rsTotal", s.n ? money(s.total) : "–", s.n ? cls(s.total) : "");
+  const c = d.curve, y = c.map(p => p[1]), lo = Math.min(...y, 0), hi = Math.max(...y, 0), pad = Math.max(.1, (hi - lo) * .12);
+  plot("rsPlot", {x: Math.max(2, y.length), y: [lo - pad, hi + pad], line: y.length > 1 ? y : [], fmt: money, refs: [{v: 0, text: "$0", color: "#4A3F70"}], tip: i => c[i] && c[i][0] ? `After ${c[i][0].toLocaleString()} ${c[i][0] > 1 ? "calls" : "call"}: ${money(c[i][1])}` : "Start",
+    empty: RS.grade || RS.coin || RS.setup || RS.days !== "0" ? "No finished calls match these filters." : "The line starts after the first finished call."});
+  setText("rsShown", s.n > d.calls.length ? `newest ${d.calls.length} of ${s.n.toLocaleString()}` : "");
+  $("rsRows").innerHTML = d.calls.map(r => `<tr><td>${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td><td>${eg(r.earned)}</td><td>${esc(r.name)}</td><td>${esc(coinName(r.coin))}</td>
+    <td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td><td class="num">${cents(r.price)}</td><td class="num">${r.secs_left == null ? "–" : r.secs_left < 60 ? Math.round(r.secs_left) + "s" : Math.round(r.secs_left / 60) + "m"}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
+    || `<tr><td colspan="8" class="dim">${RS.grade || RS.coin || RS.setup || RS.days !== "0" ? "No finished calls match these filters." : "Finished calls show up here as rounds close."}</td></tr>`;
+}
+document.querySelectorAll("[data-rs]").forEach(g => g.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  RS[g.dataset.rs] = b.dataset.v; g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); loadResults(); }));
+$("rsSetup").addEventListener("change", e => { RS.setup = e.target.value; loadResults(); });
+setInterval(() => { if (location.hash === "#results" && !document.hidden) loadResults(); }, 20000);
+window.addEventListener("resize", () => { if (location.hash === "#results") renderResults(); });
+
 // ================================================================= LIVE EXTRAS (runs after every state update)
 function deskState(){
   const p = S.pressure, sh = p && p.share, bar = $("pBar");
@@ -373,7 +417,7 @@ function deskState(){
   if ($("streaks").dataset.h !== h){ $("streaks").dataset.h = h; $("streaks").innerHTML = h; }
   if (!location.hash || location.hash === "#live" || location.hash === "#practice") renderTickets();
 }
-function deskRoute(p){ if (p === "markets") loadMarkets(); if (p === "charts" && !deskPanes.length) layDesk(DESK.lay || 1); if (p === "practice"){ loadPractice(); quoteTicket(); setTimeout(renderPractice, 0); } if (p === "live" && livePane && !$("candlePane").hidden) livePane.load(true); }
+function deskRoute(p){ if (p === "results") loadReports().then(loadResults); if (p === "markets") loadMarkets(); if (p === "charts" && !deskPanes.length) layDesk(DESK.lay || 1); if (p === "practice"){ loadPractice(); quoteTicket(); setTimeout(renderPractice, 0); } if (p === "live" && livePane && !$("candlePane").hidden) livePane.load(true); }
 buildTools(); loadPractice(); quoteTicket();
 if (store.get("live_tf", 0)) pollState().then(() => liveCandles(store.get("live_tf", 0)));
 if (pageNow) deskRoute(pageNow);

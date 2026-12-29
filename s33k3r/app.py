@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import bars, config, practice
+from . import bars, config, earned, practice
 from . import rules as rules_mod
 from . import strategies as strat_mod
 from .engine import Engine
@@ -195,6 +195,15 @@ async def proof_data():
 async def proof_csv():
     return PlainTextResponse(engine.proof_csv(), media_type="text/csv",
                              headers={"Content-Disposition": 'attachment; filename="s33k3r-grade-a-proof.csv"'})
+
+
+# plain "def" on purpose: earned.py opens its own read-only database, so this runs off the bot's thread
+@app.get("/api/results")
+def results_data(days: int = 0, coin: str = "", grade: str = "", setup: str = ""):
+    coins = list(dict.fromkeys([config.COIN, *config.WATCH_COINS]))
+    if days < 0 or grade not in ("", *earned.NAMES) or (coin and coin not in coins):
+        raise HTTPException(400, "Unknown filter.")
+    return earned.results(coins, days, coin, grade, setup)
 
 
 @app.get("/report")

@@ -6,6 +6,7 @@ s33k3r/model.py
 s33k3r/blend.py
 s33k3r/calls.py
 s33k3r/proof.py
+s33k3r/earned.py
 s33k3r/grading.py
 s33k3r/retrain.py
 s33k3r/kalshi_auth.py
