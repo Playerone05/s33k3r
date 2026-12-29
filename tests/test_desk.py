@@ -252,3 +252,21 @@ def test_buying_returns_a_receipt_next_to_the_finished_trades(eng, monkeypatch):
     assert d["receipt"]["contracts"] > 0 and d["done"] == [] and len(d["open"]) == 1
     d = app.practice_do("sell", {"id": d["open"][0]["id"]})
     assert d["receipt"]["paid"] > 0 and len(d["done"]) == 1
+
+
+def test_browser_never_mixes_old_and_new_files():
+    """After an update every page file must be re-checked, or an old script can run on a new page."""
+    from fastapi.testclient import TestClient
+    from s33k3r.app import app
+    c = TestClient(app)                                  # no `with`: the bot itself doesn't need to start
+    for path in ("/", "/static/app.js", "/static/desk.js", "/static/app.css", "/static/desk.css"):
+        r = c.get(path)
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_live_chart_has_second_by_second_buttons():
+    from s33k3r.app import STATIC
+    page = (STATIC / "app.html").read_text()
+    live = page[page.index('data-page="live"'):page.index('data-page="markets"')]
+    for secs in (1, 10, 15, 60):
+        assert f'data-ctf="{secs}"' in live
