@@ -219,6 +219,22 @@ The live bot saves Kalshi's order book (top 10 levels each side) every 5 seconds
 and shows it as a ladder on the dashboard (red = offers to sell YES, green = bids). Kalshi's history doesn't
 include the book, so this builds a dataset for later maker and order-flow research.
 
+## Polymarket US beside Kalshi
+
+Every 5 seconds the bot also saves Polymarket US's price for the same round (public, no key) to the `poly` table, next to
+Kalshi's price at that moment. Both settle on the same index and the same 60-second averages. It's for research: no call,
+grade or Proof number uses it. `s33k poly` shows the spreads and how often a price gap survived fees and was still there
+5 seconds later. Wait for at least 14 days. Keep the recordings private: Polymarket's agreement doesn't allow passing its
+data on. Turn it off with `USE_POLYMARKET=0` in `.env`.
+
+## Get an alert when it stops recording
+
+1. Make a free account at healthchecks.io and add a check: period 5 minutes, grace 5 minutes. Pick how it should reach you.
+2. Copy its ping address into `.env` as `HEARTBEAT_URL=https://hc-ping.com/...` and restart the bot.
+
+Use a different check for each computer, and for each extra coin (`HEARTBEAT_URL_ETH=...`). The bot checks in every minute
+only while it's recording, so you also hear about a crash, a sleeping laptop or lost internet. Treat the address as a secret.
+
 ### Checking a lead on other coins
 
 The full-year BTC test (Dec 2026) found the blend's only clearly positive results early in the round.

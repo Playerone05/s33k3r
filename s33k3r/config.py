@@ -88,6 +88,9 @@ BOOK_POLL_SECS = _f("BOOK_POLL_SECS", 5.0)      # Kalshi order book recorder
 FLOW_POLL_SECS = _f("FLOW_POLL_SECS", 5.0)      # Kalshi trade-flow recorder (public trades tape)
 PORTFOLIO_POLL_SECS = _f("PORTFOLIO_POLL_SECS", 30.0)
 KALSHI_POLL_SECS = _f("KALSHI_POLL_SECS", 2.0)  # Kalshi quotes
+POLY_API = "https://gateway.polymarket.us/v1"   # Polymarket US public prices (no key)
+POLY_POLL_SECS = max(_f("POLY_POLL_SECS", 5.0), 2.0)
+USE_POLYMARKET = os.environ.get("USE_POLYMARKET", "1") != "0"   # record its prices beside Kalshi's (never used in calls)
 STALE_SECS = _f("STALE_SECS", 10.0)             # older than this = no signal
 INDEX_POLL_SECS = _f("INDEX_POLL_SECS", 3.0)    # CF Benchmarks settlement index via Kalshi (each call = 50 read tokens)
 USE_CF_INDEX = os.environ.get("USE_CF_INDEX", "1") != "0"

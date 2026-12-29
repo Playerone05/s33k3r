@@ -19,7 +19,8 @@ CREATE INDEX IF NOT EXISTS moments_ts ON moments(ts);"""
 FAST_SIGMAS = 2.2          # a one-minute move this many times the normal one is "fast"
 ODDS_JUMP = 0.15           # Kalshi's UP price moving 15¢ within a minute
 FLOW_SHARE, FLOW_TRADES = 0.75, 10     # one side doing 75%+ of the last minute's contracts, over 10+ trades
-WAIT = {"cross": 45, "fast": 90, "odds": 120, "flow": 180, "level": 300}
+WAIT = {"cross": 45, "fast": 90, "odds": 120, "flow": 180, "level": 300, "big": 60}
+BIG_DOLLARS, BIG_RANK, BIG_NEED = 250, 0.99, 200     # a "big" trade: $250+ and bigger than 99% of the last 500
 KEEP_DAYS = 7
 
 
@@ -42,6 +43,7 @@ class Moments:
         self.last: dict[str, float] = {}
         self.seen_levels: deque[tuple[float, float]] = deque(maxlen=20)      # (when, price) of levels talked about
         self.hist: deque[dict] = deque(maxlen=600)      # the last couple of minutes of snapshots
+        self.sizes: deque[float] = deque(maxlen=500)    # what recent Kalshi trades cost, to know what "big" is today
         self._new_round("")
 
     def _new_round(self, ticker: str) -> None:
@@ -130,6 +132,20 @@ class Moments:
             gap = price - strike
             self._once(now, "late", f"2 minutes left, price {money(abs(gap), price)} {'above' if gap >= 0 else 'below'} target",
                        "up" if gap >= 0 else "down")
+
+    def trade(self, now: float, ticker: str, t: dict) -> None:
+        """One Kalshi trade. Kalshi doesn't say who made it, so a big one is news, not a tip."""
+        price = t["yes_price"] if t["side"] == "yes" else 1 - t["yes_price"]
+        cost, past = t["count"] * price, list(self.sizes)
+        self.sizes.append(cost)
+        if len(past) < BIG_NEED or cost < BIG_DOLLARS or now - t["ts"] > 30:      # old trades read at start-up: skip
+            return
+        if sum(x < cost for x in past) >= BIG_RANK * len(past):
+            d = "up" if t["side"] == "yes" else "down"
+            k = f"big:{d}"
+            if now - self.last.get(k, 0) >= WAIT["big"]:
+                self.last[k] = now
+                self.add(now, ticker, "big", f"Big {d.upper()} trade: ${cost:,.0f} at {price * 100:.0f}¢", d)
 
     def _levels(self, now: float, price: float, band: float, levels: list[dict]) -> None:
         t = self.test

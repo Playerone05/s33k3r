@@ -10,13 +10,14 @@ from collections import deque
 
 from . import config
 from .feeds import book_quotes, make_feeds
-from . import blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
+from . import watchdog, blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
 from .moments import Moments
 from .model import edge, fair_prob_yes, sigma_from_closes, taker_fee_per_contract
 from .kalshi_auth import KalshiAuth
 from .bars import BarDesk
 from .calls import CallLog
 from .markets import Markets
+from .poly import Recorder
 from .practice import Practice
 from .store import Store
 
@@ -47,6 +48,10 @@ class Engine:
         self.calls = CallLog(self.store.db, config.FEE_RATE)
         self.moments = Moments(self.store.db)
         self.practice = Practice(self.store.db, config.FEE_RATE)
+        self.poly = Recorder(self.store.db)
+        self.started = time.time()
+        self.flow_ok = 0.0                       # when the trade recorder last got an answer
+        self.beat: dict = {"on": bool(watchdog.url()), "ok": None, "missed": None}
         self.desk = BarDesk(self.feeds)                    # candles for the charts
         self.markets = Markets(self.feeds)
         self._last_minute: deque[tuple[float, str, float]] = deque(maxlen=5000)   # (ts, side, contracts) Kalshi trades
@@ -96,7 +101,8 @@ class Engine:
     # ------------------------------------------------------------------ lifecycle
     async def start(self) -> None:
         loops = (self._price_loop, self._candle_loop, self._kalshi_loop, self._settle_loop,
-                 self._book_loop, self._flow_loop, self._portfolio_loop, self._index_loop, self._bars_loop)
+                 self._book_loop, self._flow_loop, self._portfolio_loop, self._index_loop, self._bars_loop,
+                 self._poly_loop, self._watchdog_loop)
         self._tasks = [asyncio.create_task(self._guard(f), name=f.__name__.strip("_").replace("_loop", ""))
                        for f in loops]
 
@@ -116,7 +122,7 @@ class Engine:
                 raise
             except Exception as e:  # noqa: BLE001
                 self.errors[name] = f"{type(e).__name__}: {e}"[:200]
-                await asyncio.sleep(30 if name in ("portfolio_loop", "index_loop") else 3)
+                await asyncio.sleep(30 if name in ("portfolio_loop", "index_loop", "poly_loop") else 3)
 
     # ---------------------------------------------------------------------- loops
     async def _price_loop(self) -> None:
@@ -651,8 +657,9 @@ class Engine:
                     self._flow_n += 1
                     self._last_minute.append((d["ts"], d["side"], d["count"]))
                     self._flow_last = d["yes_price"]
+                    self.moments.trade(time.time(), m["ticker"], d)
                     got += 1
-                now = time.time()
+                now = self.flow_ok = time.time()
                 tot = self._flow_yes + self._flow_no
                 self.flow = {"ticker": m["ticker"], "yes_vol": self._flow_yes, "no_vol": self._flow_no,
                              "trades": self._flow_n, "last_price": self._flow_last,
@@ -664,6 +671,31 @@ class Engine:
                                         self._flow_yes, self._flow_no, self._flow_n, self._flow_last)
                 self.errors.pop("flow_loop", None)
             await asyncio.sleep(config.FLOW_POLL_SECS)
+
+    async def _poly_loop(self) -> None:
+        """Polymarket US prices for the same round, saved beside Kalshi's. Research only: no call reads them."""
+        while config.USE_POLYMARKET:
+            if self.market:
+                await self.poly.step(self.feeds, self.market, self.strike, self.kalshi_ts)
+                self.errors.pop("poly_loop", None)
+            await asyncio.sleep(config.POLY_POLL_SECS)
+
+    def recording(self) -> dict:
+        bad = watchdog.problems({"prices": self.price_ts, "Kalshi": self.kalshi_ts, "trade flow": self.flow_ok},
+                                time.time(), self.started)
+        return {**self.beat, "stopped": bad, "polymarket": self.poly.status if config.USE_POLYMARKET else "off"}
+
+    async def _watchdog_loop(self) -> None:
+        counted = 0.0
+        while True:
+            address = watchdog.url()
+            if address and self.feeds.http:
+                self.beat["ok"] = await watchdog.check_in(self.feeds.http, address, self.recording()["stopped"])
+            if time.time() - counted > 3600:
+                counted = time.time()
+                self.beat["missed"] = await asyncio.to_thread(watchdog.missed, config.DB_PATH)
+            self.errors.pop("watchdog_loop", None)
+            await asyncio.sleep(60)
 
     async def _portfolio_loop(self) -> None:
         """Your real Kalshi account (read-only), if an API key is set up."""
@@ -712,6 +744,8 @@ class Engine:
             "headline": self._headline() if m else None,
             "moments": self.moments.recent(),
             "call": self._call_now() if m else None,
+            "poly": self.poly.state(now) if m and config.USE_POLYMARKET else None,
+            "recording": self.recording(),
             "breakeven": self._breakeven() if m else None,
             "skip": self._skip() if m else None,
             "pressure": self._pressure(now) if m else None,

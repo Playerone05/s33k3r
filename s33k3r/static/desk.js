@@ -338,6 +338,22 @@ function deskState(){
   if (sh == null){ setText("pTitle", "Quiet right now", "pt dim"); setText("pUp", "–"); setText("pDn", "–"); setText("pNote", "No trades on Kalshi in the last minute."); bar.style.setProperty("--s", "50%"); bar.className = "pbar off"; }
   else { const u = sh > .6, d = sh < .4; setText("pTitle", u ? "UP buyers pushing" : d ? "DOWN buyers pushing" : "Evenly split", "pt " + (u ? "up" : d ? "down" : "")); rollText("pUp", pct(sh), sh); rollText("pDn", pct(1 - sh), 1 - sh); bar.style.setProperty("--s", Math.max(3, Math.min(97, sh * 100)) + "%"); bar.className = "pbar " + (u ? "u" : d ? "d" : "");
     setText("pNote", `${Math.round(p.up + p.down).toLocaleString()} contracts in ${p.trades} ${p.trades === 1 ? "trade" : "trades"}. Shown for context, not used in calls.`); }
+  // Polymarket beside Kalshi. Not in any call: the bot is only recording it
+  const P = S.poly, K = S.market || {}, fresh = P && P.up_ask != null;
+  $("vsCard").hidden = !P;
+  if (P){
+    setText("vsKu", cents(K.yes_ask)); setText("vsKd", cents(K.no_ask)); setText("vsPu", cents(P.up_ask)); setText("vsPd", cents(P.down_ask));
+    const b = P.best, gap = b && b.cost < 1;
+    setText("vsNote", !fresh ? (P.status === "recording" ? "Nobody is selling UP on Polymarket right now." : "Waiting for Polymarket's price for this round.")
+      : P.same_start === false ? "The two markets show different start prices this round, so don't compare them."
+      : !b ? "Waiting for both start prices before comparing."
+      : gap ? `Buying both sides would cost ${(b.cost * 100).toFixed(1)}¢ with fees, to win 100¢. It can vanish before both orders fill. Being recorded, not a call.`
+      : `No gap: buying both sides costs ${(b.cost * 100).toFixed(1)}¢ with fees, to win 100¢.`);
+  }
+  const R = S.recording || {}, bad = R.stopped || [], miss = R.missed;
+  setText("rcNow", bad.length ? "Stopped: " + bad.join(", ") : "All good", bad.length ? "down" : "up");
+  setText("rcMiss", !miss ? "–" : miss.times ? `${miss.hours < 1 ? Math.round(miss.hours * 60) + " min" : miss.hours.toFixed(1) + " h"} in ${miss.times} ${miss.times === 1 ? "gap" : "gaps"}` : "None", miss && miss.hours >= 1 ? "mono warn" : "mono");
+  setText("rcAlert", !R.on ? "Off" : R.ok === false ? "Can't reach it" : "On", !R.on ? "dim3" : R.ok === false ? "warn" : "up");
   const on = ((calls && calls.strategies) || []).filter(x => x.active), h = on.map(x => `<div class="srow"><span>${esc(x.name)}</span><span class="sdots">${dots(x.streak || {})}</span><b class="${x.streak && x.streak.n ? (x.streak.won ? "up" : "down") : "dim3"}">${runText(x.streak)}</b></div>`).join("");
   if ($("streaks").dataset.h !== h){ $("streaks").dataset.h = h; $("streaks").innerHTML = h; }
   if (!location.hash || location.hash === "#live" || location.hash === "#practice") renderTickets();
