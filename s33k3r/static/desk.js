@@ -1,7 +1,7 @@
 // Charts with drawing tools, all markets, practice trading, buying pressure and streaks.
 // Loaded after app.js and uses its helpers ($, esc, get, usd, cents, clock, plot…).
 "use strict";
-const store = {get(k, d){ try { return JSON.parse(localStorage.getItem("s33k3r_" + k)) ?? d; } catch (e) { return d; } }, set(k, v){ try { localStorage.setItem("s33k3r_" + k, JSON.stringify(v)); } catch (e) {} }};
+var store = {get(k, d){ try { return JSON.parse(localStorage.getItem("s33k3r_" + k)) ?? d; } catch (e) { return d; } }, set(k, v){ try { localStorage.setItem("s33k3r_" + k, JSON.stringify(v)); } catch (e) {} }};
 const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 const price$ = (v, dp = priceDp(v || 1)) => v == null ? "–" : "$" + v.toLocaleString("en-US", {minimumFractionDigits: dp, maximumFractionDigits: dp});
 const COIN = {btc: ["#F7931A", "₿"], eth: ["#8C9EFF", "Ξ"], sol: ["#2FD6B5", "S"], xrp: ["#C9C0E2", "X"], doge: ["#D9B84A", "Ð"], bnb: ["#F0C33C", "B"], hype: ["#7FE3D0", "H"]};
@@ -11,7 +11,7 @@ const dur = s => s < 60 ? Math.round(s) + "s" : s < 3600 ? Math.floor(s / 60) + 
 function toast(text, kind = ""){
   let box = $("toasts"); if (!box){ box = document.createElement("div"); box.id = "toasts"; box.setAttribute("role", "status"); document.body.append(box); }
   const t = document.createElement("div"); t.className = "toast " + kind; t.textContent = text; box.append(t);
-  if (kind === "up" && !calm()) for (let i = 0; i < 14; i++){ const s = document.createElement("i"), a = Math.PI * (1 + i / 13); s.className = "spark"; s.style.cssText = `--x:${Math.cos(a) * (50 + i % 4 * 26)}px;--y:${Math.sin(a) * (40 + i % 3 * 24)}px;--r:${i * 47}deg;background:${i % 3 ? "var(--bot)" : "#F2BE5C"}`; t.append(s); }
+  if (kind === "up" && !calm()) for (let i = 0; i < 14; i++){ const s = document.createElement("i"), a = Math.PI * (1 + i / 13); s.className = "spark"; s.style.cssText = `--x:${Math.cos(a) * (50 + i % 4 * 26)}px;--y:${Math.sin(a) * (40 + i % 3 * 24)}px;--r:${i * 47}deg;background:${i % 3 ? "var(--bot)" : "#F6C560"}`; t.append(s); }
   setTimeout(() => t.classList.add("out"), 5200); setTimeout(() => t.remove(), 5600);
 }
 
@@ -20,29 +20,20 @@ function stars(){
   const el = $("stars"), hd = el.parentElement, W = hd.clientWidth, H = hd.clientHeight, x0 = hd.getBoundingClientRect().left, r = (a, b) => a + Math.random() * (b - a);
   if (el.dataset.w === W + "x" + H) return; el.dataset.w = W + "x" + H;
   const nav = document.querySelector("nav").getBoundingClientRect(), coin = $("coin").getBoundingClientRect(), row = coin.top < nav.bottom && nav.top < coin.bottom;
-  const from = (row ? nav.right : document.querySelector(".brand").getBoundingClientRect().right) - x0 + 14, to = coin.left - x0 - 14, gap = Math.max(0, to - from);
+  const from = (row ? nav.right : document.querySelector(".brand").getBoundingClientRect().right) - x0 + 14, to = coin.left - x0 - 44, gap = Math.max(0, to - from);
   const lanes = row ? [[4, 20], [80, 95]] : [[2, 8], [45, 52], [92, 98]];   // above and below the words, never on them
-  const small = Math.min(60, Math.round(W / 28)), big = Math.min(9, Math.round(gap / 24)), hue = ["#C9B8FF", "#A78EFF", "#F1EDFB"];
+  const small = Math.min(60, Math.round(W / 28)), big = Math.min(9, Math.round(gap / 24)), hue = ["#C9B8FF", "#9B87FF", "#F4F2FF"];
   el.innerHTML = Array.from({length: small}, (_, i) => `<i class="s" style="left:${((i + r(.1, .9)) / small * 100).toFixed(1)}%;top:${r(...lanes[Math.floor(Math.random() * lanes.length)]).toFixed(0)}%;--w:${r(1.4, 2.8).toFixed(1)}px;--o:${r(.5, .95).toFixed(2)};--t:${r(2.4, 6).toFixed(1)}s;--d:-${r(0, 6).toFixed(1)}s"></i>`).join("")
     + Array.from({length: big}, (_, i) => `<i class="b" style="left:${(from + (i + r(.25, .75)) / big * gap).toFixed(0)}px;top:${(row ? r(20, 80) : r(12, 34)).toFixed(0)}%;--w:${r(9, 18).toFixed(0)}px;--c:${hue[i % 3]};--o:1;--r:${r(-20, 20).toFixed(0)}deg;--t:${r(2.6, 5).toFixed(1)}s;--d:-${r(0, 5).toFixed(1)}s"></i>`).join("")
     + `<u style="--x0:${(W * .15).toFixed(0)}px;--x1:${(W * .75).toFixed(0)}px"></u>`;
 }
 stars(); window.addEventListener("resize", stars); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { $("stars").dataset.w = ""; stars(); });
 
-// tabs: arrow keys move between them, and the last one picked is remembered
-document.querySelectorAll("[data-tabs]").forEach(box => {
-  const bs = [...box.children], key = "tab_" + box.dataset.tabs;
-  const pick = (b, focus) => { bs.forEach(x => { const on = x === b; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; $(x.getAttribute("aria-controls")).hidden = !on; }); store.set(key, b.id); if (focus) b.focus(); };
-  box.addEventListener("click", e => { const b = e.target.closest("[role=tab]"); if (b) pick(b); });
-  box.addEventListener("keydown", e => { const i = bs.indexOf(document.activeElement), to = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: bs.length - 1}[e.key]; if (i >= 0 && to !== undefined){ e.preventDefault(); pick(bs[(to + bs.length) % bs.length], true); } });
-  pick(bs.find(b => b.id === store.get(key)) || bs[0]);
-});
-
 // ================================================================= DRAWING
 const TOOLS = [["cursor", "Move and select", "M5 3l13 8-6 1.5-3 6z"], ["line", "Trend line", "M5 19L19 5"], ["ray", "Ray: a line that keeps going", "M4 17l7-5M11 12l9-6.5"], ["hline", "Price line", "M3 12h18"], ["vline", "Time line", "M12 3v18"],
   ["rect", "Box", "M4 6h16v12H4z"], ["fib", "Fibonacci levels", "M4 5h16M4 10h16M4 14h16M4 19h16"], ["brush", "Draw freely", "M4 18c4 1 3-5 7-5s2 4 9-7"], ["measure", "Measure a move", "M5 19V5h14M5 5l14 14M14 19h5v-5"]];
 const ACTS = [["magnet", "Snap to candle highs and lows", "M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"], ["undo", "Undo (Ctrl+Z)", "M8 5L4 9l4 4M4 9h9a6 6 0 0 1 0 12h-3"], ["redo", "Redo (Ctrl+Shift+Z)", "M16 5l4 4-4 4M20 9h-9a6 6 0 0 0 0 12h3"], ["del", "Delete selected (Del)", "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"], ["clear", "Clear all drawings on this coin", "M5 5l14 14M19 5L5 19"]];
-const INKS = ["#A78EFF", "#F1EDFB", "#46D79F", "#FF8290", "#F2BE5C"];
+const INKS = ["#9B87FF", "#F4F2FF", "#42E29B", "#FB7185", "#F6C560"];
 const FIBS = [0, .236, .382, .5, .618, .786, 1];
 const Draw = {tool: "cursor", ink: store.get("ink", INKS[0]), magnet: store.get("magnet", false), all: store.get("draw", {}), undo: [], redo: [], sel: null, coin: "btc", v: 0,
   list(c){ return this.all[c] || (this.all[c] = []); },
@@ -54,7 +45,7 @@ const glyph = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>
 function buildTools(){
   document.querySelectorAll("[data-tools]").forEach(el => {
     el.innerHTML = TOOLS.map(([k, t, d]) => `<button type="button" data-tool="${k}" title="${t}" aria-label="${t}">${glyph(d)}</button>`).join("") + "<hr>"
-      + INKS.map(c => `<button type="button" class="ink" data-ink="${c}" style="--k:${c}" aria-label="Draw in ${{"#A78EFF": "purple", "#F1EDFB": "white", "#46D79F": "green", "#FF8290": "red", "#F2BE5C": "gold"}[c]}"></button>`).join("") + "<hr>"
+      + INKS.map(c => `<button type="button" class="ink" data-ink="${c}" style="--k:${c}" aria-label="Draw in ${{"#9B87FF": "purple", "#F4F2FF": "white", "#42E29B": "green", "#FB7185": "red", "#F6C560": "gold"}[c]}"></button>`).join("") + "<hr>"
       + ACTS.map(([k, t, d]) => `<button type="button" data-act="${k}" title="${t}" aria-label="${t}">${glyph(d)}</button>`).join("");
     el.onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -127,7 +118,7 @@ class Pane {
     catch (e) { if (n === this.n){ this.busy = false; if (!this.bars.length) this.q(".cpm").textContent = "The exchange didn't answer. Trying again."; } return; }
     if (n !== this.n || coin !== this.cfg.coin || tf !== this.cfg.tf) return;
     this.busy = false; this.info = d;
-    const cv = b => ({...b, time: b.time + TZ}), vv = b => ({time: b.time + TZ, value: b.volume, color: b.close >= b.open ? "rgba(70,215,159,.28)" : "rgba(255,130,144,.28)"});
+    const cv = b => ({...b, time: b.time + TZ}), vv = b => ({time: b.time + TZ, value: b.volume, color: b.close >= b.open ? "rgba(66,226,155,.28)" : "rgba(251,113,133,.28)"});
     if (full || !last){
       this.bars = d.bars; this.full = Date.now(); if (d.bars.length){ const dp = priceDp(d.bars[d.bars.length - 1].close); this.ser.applyOptions({priceFormat: {type: "price", precision: dp, minMove: 10 ** -dp}}); }
       this.ser.setData(d.bars.map(cv)); this.vol.setData(d.bars.map(vv));
@@ -238,8 +229,16 @@ function fitDesk(){
 }
 window.addEventListener("resize", fitDesk); setInterval(fitDesk, 1000);
 document.querySelectorAll("[data-lay]").forEach(b => b.onclick = () => layDesk(+b.dataset.lay));
+// Live page: a candle size turns the main chart into candles, a round view (15m, 1H, 4H) turns it back
 let livePane = null;
-function liveCandles(){ if (!livePane){ const c = store.get("live_candles", {tf: 15}); c.coin = (S && S.coin) || "btc"; livePane = new Pane($("livePane"), c, () => store.set("live_candles", {tf: c.tf})); livePane.el.classList.add("solo"); } Draw.coin = livePane.cfg.coin; paintTools(); }
+function liveCandles(t){
+  chartMode("candles");
+  if (!livePane){ livePane = new Pane($("livePane"), {coin: (S && S.coin) || "btc", tf: t}); livePane.el.classList.add("solo"); } else if (livePane.cfg.tf !== t) livePane.set({tf: t});
+  document.querySelectorAll("[data-ctf]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.ctf === t));
+  Draw.coin = livePane.cfg.coin; paintTools(); store.set("live_tf", t);
+}
+document.querySelectorAll("[data-ctf]").forEach(b => b.onclick = () => liveCandles(+b.dataset.ctf));
+document.querySelectorAll("[data-tf]").forEach(b => b.addEventListener("click", () => { store.set("live_tf", 0); chartMode("bot"); }));
 
 // ================================================================= MARKETS
 const mkEls = {};
@@ -304,7 +303,7 @@ async function quoteTicket(){ const side = PT.side, amt = PT.amt; try { const q 
 function setPractice(d){
   const old = PT.st; PT.st = d;
   if (old) for (const o of old.open){ const f = d.done.find(x => x.id === o.id); if (f && f.status !== "sold") toast(`Practice: ${f.side === "YES" ? "UP" : "DOWN"} ${f.status}. ${money(f.pnl)}.`, f.pnl > 0 ? "up" : "down"); }
-  const t = $("tab-practice"), name = "Practice" + (d.open.length ? ` (${d.open.length})` : ""); if (t.textContent !== name) t.textContent = name;
+  setText("ptOpen", d.open.length ? `${d.open.length} open` : `${dollars(d.balance)} to play with`);
   renderTickets(); if (location.hash === "#practice") renderPractice();
 }
 async function loadPractice(){ try { setPractice(await get("/api/practice")); } catch (e) {} }
@@ -336,8 +335,8 @@ window.addEventListener("resize", () => { if (location.hash === "#practice") ren
 // ================================================================= LIVE EXTRAS (runs after every state update)
 function deskState(){
   const p = S.pressure, sh = p && p.share, bar = $("pBar");
-  if (sh == null){ setText("pTitle", "Quiet right now", "ptitle dim"); setText("pUp", "–"); setText("pDn", "–"); setText("pNote", "No trades on Kalshi in the last minute."); bar.style.setProperty("--s", "50%"); bar.className = "pbar off"; }
-  else { const u = sh > .6, d = sh < .4; setText("pTitle", u ? "UP buyers pushing" : d ? "DOWN buyers pushing" : "Evenly split", "ptitle " + (u ? "up" : d ? "down" : "")); rollText("pUp", pct(sh), sh); rollText("pDn", pct(1 - sh), 1 - sh); bar.style.setProperty("--s", Math.max(3, Math.min(97, sh * 100)) + "%"); bar.className = "pbar " + (u ? "u" : d ? "d" : "");
+  if (sh == null){ setText("pTitle", "Quiet right now", "pt dim"); setText("pUp", "–"); setText("pDn", "–"); setText("pNote", "No trades on Kalshi in the last minute."); bar.style.setProperty("--s", "50%"); bar.className = "pbar off"; }
+  else { const u = sh > .6, d = sh < .4; setText("pTitle", u ? "UP buyers pushing" : d ? "DOWN buyers pushing" : "Evenly split", "pt " + (u ? "up" : d ? "down" : "")); rollText("pUp", pct(sh), sh); rollText("pDn", pct(1 - sh), 1 - sh); bar.style.setProperty("--s", Math.max(3, Math.min(97, sh * 100)) + "%"); bar.className = "pbar " + (u ? "u" : d ? "d" : "");
     setText("pNote", `${Math.round(p.up + p.down).toLocaleString()} contracts in ${p.trades} ${p.trades === 1 ? "trade" : "trades"}. Shown for context, not used in calls.`); }
   const on = ((calls && calls.strategies) || []).filter(x => x.active), h = on.map(x => `<div class="srow"><span>${esc(x.name)}</span><span class="sdots">${dots(x.streak || {})}</span><b class="${x.streak && x.streak.n ? (x.streak.won ? "up" : "down") : "dim3"}">${runText(x.streak)}</b></div>`).join("");
   if ($("streaks").dataset.h !== h){ $("streaks").dataset.h = h; $("streaks").innerHTML = h; }
@@ -345,4 +344,5 @@ function deskState(){
 }
 function deskRoute(p){ if (p === "markets") loadMarkets(); if (p === "charts" && !deskPanes.length) layDesk(DESK.lay || 1); if (p === "practice"){ loadPractice(); quoteTicket(); setTimeout(renderPractice, 0); } if (p === "live" && livePane && !$("candlePane").hidden) livePane.load(true); }
 buildTools(); loadPractice(); quoteTicket();
+if (store.get("live_tf", 0)) pollState().then(() => liveCandles(store.get("live_tf", 0)));
 if (pageNow) deskRoute(pageNow);

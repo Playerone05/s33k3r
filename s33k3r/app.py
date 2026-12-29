@@ -26,6 +26,17 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="s33k3r", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def always_fresh(request, call_next):
+    """After an update the browser must not mix old and new files: it checks each one, and unchanged ones cost nothing."""
+    r = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        r.headers["Cache-Control"] = "no-cache"
+    return r
+
+
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
