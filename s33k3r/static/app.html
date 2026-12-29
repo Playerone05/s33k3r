@@ -368,10 +368,12 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
           <div style="flex:1 1 300px;min-width:0"><div class="eyebrow">Where it stands</div><div id="prText" style="margin-top:2px">Loading…</div></div>
         </div>
         <div class="prgrid">
-          <div class="box"><span class="small dim">Grade-A calls</span><b id="prN">–</b></div>
+          <div class="box"><span class="small dim">Grade-A rounds</span><b id="prN">–</b></div>
           <div class="box"><span class="small dim">Won</span><b id="prWin">–</b></div>
           <div class="box"><span class="small dim">Per contract</span><b id="prAvg">–</b></div>
           <div class="box"><span class="small dim">95% range</span><b id="prRange" style="font-size:14px">–</b></div>
+          <div class="box"><span class="small dim">60 s later</span><b id="prMark">–</b></div>
+          <div class="box"><span class="small dim">Pretend $1</span><b id="prBank">–</b></div>
         </div>
         <div class="progress" aria-hidden="true"><i id="prBar"></i><span class="tick" id="prTick"></span></div>
         <div class="small dim" style="display:flex;justify-content:space-between;gap:8px;margin-top:4px">
@@ -379,20 +381,19 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
         </div>
       </div>
       <div class="card">
-        <div class="title-row"><h2>Average per contract as calls add up</h2><span class="lbl">proven when the whole shaded band clears zero</span></div>
+        <div class="title-row"><h2>Average per contract as rounds add up</h2><span class="lbl">the shaded band only decides the early stop</span></div>
         <svg id="prChart" viewBox="0 0 1000 220" width="100%" height="220" preserveAspectRatio="none" role="img" aria-label="Running average per contract"></svg>
         <div class="legend">
           <span><i style="border-top:2px solid var(--accent)"></i>Live running average</span>
-          <span><i style="height:8px;background:rgba(155,135,255,.25);border-radius:2px"></i>95% range (shrinks as calls add up)</span>
+          <span><i style="height:8px;background:rgba(155,135,255,.25);border-radius:2px"></i>95% range (shrinks as rounds add up)</span>
           <span><i style="border-top:2px dashed var(--up)"></i>Backtest +5¢</span>
-          <span><i style="border-top:2px dashed var(--amber)"></i>+2¢ line</span>
           <span><i style="border-top:1px solid var(--text3)"></i>Zero</span>
         </div>
       </div>
       <div class="card">
         <div class="title-row"><h2>Latest grade-A calls</h2><span class="lbl">only calls under the current rules count</span></div>
         <div class="tbl"><table>
-          <thead><tr><th>Called</th><th>Coin</th><th>Side</th><th class="num">Price</th><th class="num">Left</th><th class="num">At ask</th><th class="num">Result</th></tr></thead>
+          <thead><tr><th>Called</th><th>Coin</th><th>Side</th><th class="num">Price</th><th class="num">Left</th><th class="num">At ask</th><th class="num">60 s later</th><th class="num">Result</th></tr></thead>
           <tbody id="prRows"></tbody>
         </table></div>
       </div>
@@ -401,13 +402,13 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
       <div class="card" id="fadeBox" hidden><h2 style="margin-bottom:6px">Grade-A calls have slowed down</h2><div class="dim" id="fadeText"></div></div>
       <div class="card">
         <h2 style="margin-bottom:6px">The lines</h2>
-        <div class="note" style="margin-bottom:6px">Set Dec 19, before any results. They don't move.</div>
-        <div class="kv"><span class="dim">Backtest promised</span><span class="mono up">+5¢</span></div>
-        <div class="kv"><span class="dim">First checkpoint</span><span class="mono">100 calls</span></div>
-        <div class="kv"><span class="dim">Stop</span><span class="mono down">avg &lt; 0¢ or top &lt; +2¢</span></div>
-        <div class="kv"><span class="dim">Go small (1 contract)</span><span class="mono">avg ≥ +2¢</span></div>
-        <div class="kv"><span class="dim">Proven</span><span class="mono up">whole range &gt; 0</span></div>
-        <div class="kv"><span class="dim">Early stop (30+)</span><span class="mono down">whole range &lt; 0</span></div>
+        <div class="note" style="margin-bottom:6px">Set Dec 28, before any results. They don't move, and the first one reached decides.</div>
+        <div class="kv"><span class="dim">Shelved</span><span class="mono">pace &lt; 200 in 8 weeks</span></div>
+        <div class="kv"><span class="dim">Stop (30+ rounds)</span><span class="mono down">whole range &lt; 0¢</span></div>
+        <div class="kv"><span class="dim">Go small (1 contract)</span><span class="mono">one look at 200</span></div>
+        <div class="kv"><span class="dim">Proven</span><span class="mono up">pretend $1 hits $20</span></div>
+        <div class="note" style="margin-top:6px"><b>The one look:</b> Kalshi's price 60 seconds after each call, minus what you'd have paid and the fee, must be above zero across its whole range, and the average result must be 0¢ or better. If not, it stops.</div>
+        <div class="note" style="margin-top:6px"><b>The pretend $1</b> grows or shrinks a little with every result. With no edge it gets to $20 at most 1 time in 20, however often you look.</div>
       </div>
       <div class="card">
         <h2 style="margin-bottom:6px">Coins</h2>

@@ -1,4 +1,5 @@
 import json
+import random
 import sqlite3
 
 import pytest
@@ -29,19 +30,118 @@ def test_stats_and_range():
     assert proof.stats([])["avg"] is None
 
 
-def test_verdict_stages_follow_fixed_lines():
-    assert proof.verdict(proof.stats([]))["stage"] == "collecting"
-    # 50 calls, early disaster: whole range below zero -> stop before the checkpoint
-    assert proof.verdict(proof.stats([-0.55] * 45 + [0.45] * 5))["stage"] == "stop"
-    # 50 calls, fine -> still collecting (too early to judge)
-    assert proof.verdict(proof.stats([0.45] * 28 + [-0.55] * 22))["stage"] == "collecting"
-    # 100 calls averaging below zero -> stop
-    assert proof.verdict(proof.stats([0.45] * 50 + [-0.55] * 50))["stage"] == "stop"
-    # 100 calls averaging ~+5c but range still includes zero -> go small
-    v = proof.verdict(proof.stats([0.45] * 60 + [-0.55] * 40))
-    assert v["stage"] == "go_small"
-    # 400 calls with the whole range above zero -> proven
-    assert proof.verdict(proof.stats([0.45] * 250 + [-0.55] * 150))["stage"] == "proven"
+def _rs(pnl, mark=0.03, spread=0.1):
+    """Rounds with these results; 60-second prices average `mark`, swinging `spread` either side."""
+    return [{"t": i, "pnl": p, "mark": None if mark is None else mark + (spread if i % 2 else -spread)}
+            for i, p in enumerate(pnl)]
+
+
+def _mix(wins, losses, win=0.45, loss=-0.55):
+    """Wins and losses spread evenly, so no long streak at either end."""
+    n, out, w = wins + losses, [], 0
+    for i in range(1, n + 1):
+        take = round(wins * i / n) > w
+        w += take
+        out.append(win if take else loss)
+    return out
+
+
+def test_first_line_reached_decides():
+    assert proof.verdict([])["stage"] == "collecting"
+    assert proof.verdict(_rs(_mix(60, 40)))["stage"] == "collecting"      # +5 cents after 100 rounds: still too early
+    v = proof.verdict(_rs(_mix(5, 45)))
+    assert v["stage"] == "stop" and v["at"] == 30                         # a disaster stops at the first chance, not before
+    assert proof.verdict(_rs(_mix(3, 26)))["stage"] == "collecting"
+    assert proof.verdict(_rs(_mix(112, 87)))["stage"] == "collecting"     # 199 rounds: no look yet
+    assert proof.verdict(_rs(_mix(112, 88)))["stage"] == "go_small"
+
+
+def test_the_one_look_needs_both_scores():
+    good = _mix(112, 88)
+    assert proof.verdict(_rs(good, mark=0.0))["stage"] == "stop"          # won, but the price a minute later says luck
+    v = proof.verdict(_rs(_mix(108, 92)))                                 # price moved our way, but it lost money
+    assert v["stage"] == "stop" and "below zero" in v["text"]
+    v = proof.verdict(_rs(good, mark=None))
+    assert v["stage"] == "stop" and "can't be judged" in v["text"]
+
+
+def test_the_look_happens_once():
+    first = _rs(_mix(112, 88), mark=0.0)
+    later = [{"t": 1000 + i, "pnl": p, "mark": 0.4} for i, p in enumerate(_mix(80, 20))]
+    assert proof.verdict(first + later)["stage"] == "stop"                # better rounds afterwards don't reopen it
+    ok = _rs(_mix(112, 88))
+    assert proof.verdict(ok + _rs(_mix(20, 25)))["stage"] == "go_small"   # and a normal dip doesn't undo a pass
+
+
+def test_proven_when_the_pretend_dollar_reaches_twenty():
+    v = proof.verdict(_rs(_mix(1300, 700)))
+    assert v["stage"] == "proven" and v["at"] > 100 and v["bank"] >= 20
+    assert proof.verdict(_rs(_mix(1300, 700) + [-0.55] * 60))["stage"] == "proven"   # stays decided
+
+
+def test_no_edge_rarely_passes():
+    """The old lines let a coin flip through a third of the time at 100 calls."""
+    rnd = random.Random(5)
+    small = proven = 0
+    for _ in range(400):
+        rs = [{"t": i, "pnl": 0.45 if rnd.random() < 0.55 else -0.55, "mark": rnd.gauss(0, 0.106)} for i in range(400)]
+        seen = proof.verdict(rs)["stage"]
+        small += seen == "go_small"
+        proven += seen == "proven"
+    assert small / 400 < 0.05 and proven / 400 < 0.05
+
+
+def test_markout_is_after_costs_for_both_sides():
+    c = {"side": "YES", "price": 0.50, "fee": 0.018, "mid60": 0.55}
+    assert proof.markout(c) == pytest.approx(0.032)
+    assert proof.markout({**c, "side": "NO"}) == pytest.approx(-0.068)
+    assert proof.markout({**c, "mid60": None}) is None
+
+
+def test_the_price_a_minute_later_is_saved_once():
+    log = _db()
+    _call(log, 1, 0.12, True)
+    t = log.db.execute("SELECT opened_ts FROM calls").fetchone()[0]
+    assert log.mark("T1", t + 40, .59, .61) == 0                          # too early
+    assert log.mark("T1", t + 62, .50, .61) == 0                          # too wide to be a real price
+    assert log.mark("T1", t + 62, None, .61) == 0
+    assert log.mark("T2", t + 62, .59, .61) == 0                          # another round
+    assert log.mark("T1", t + 64, .59, .61) == 1
+    assert log.mark("T1", t + 66, .69, .71) == 0                          # once only
+    assert log.db.execute("SELECT mid60 FROM calls").fetchone()[0] == pytest.approx(.60)
+    _call(log, 3, 0.12, True)
+    assert log.mark("T3", t + 200, .59, .61) == 0                         # too late to be the same test
+
+
+def test_coins_in_the_same_round_count_once():
+    base = {"side": "YES", "price": .5, "fee": .02, "mid60": .56, "opened_ts": 1}
+    rs = proof.rounds([{**base, "coin": "btc", "close_ts": 900, "pnl": .48}, {**base, "coin": "eth", "close_ts": 900, "pnl": -.52},
+                       {**base, "coin": "btc", "close_ts": 1800, "pnl": .48, "mid60": None}])
+    assert [round(r["pnl"], 4) for r in rs] == [-.02, .48] and rs[0]["coins"] == ["btc", "eth"]
+    assert rs[0]["mark"] == pytest.approx(.04) and rs[1]["mark"] is None
+
+
+def test_shelved_when_calls_are_too_rare(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    (tmp_path / "data").mkdir()
+    def report(per_month):
+        ms = [{"month": f"2026-{m}", "rounds": 2880, "grade_a": {"n": per_month}} for m in ("10", "11", "12")]
+        (tmp_path / "data" / "blend_report.json").write_text(json.dumps({"strategy_check": {"by_month": ms}}))
+    assert proof.pace(["btc"], [], 0) is None and proof.verdict([], None)["stage"] == "collecting"
+    report(2)
+    p = proof.pace(["btc"], [], 0)
+    assert p == pytest.approx(2 / 30 * 56) and proof.verdict([], p)["stage"] == "shelved"
+    now = 100 * 86400                                                     # live calls came back: 8 a day for 40 days
+    live = [{"t": now - 40 * 86400 + i * 10800, "pnl": 0.1, "mark": 0.1} for i in range(320)]
+    assert proof.pace(["btc"], live, now) > 200
+    report(160)
+    assert proof.verdict([], proof.pace(["btc"], [], 0))["stage"] == "collecting"
+
+
+def test_new_lines_restart_the_count(monkeypatch):
+    old = proof.rules_sig({"a": 1})
+    monkeypatch.setitem(proof.LINES, "version", 3)
+    assert proof.rules_sig({"a": 1}) != old and old.startswith(proof.QUOTES)
 
 
 def test_only_grade_a_and_current_rules_count():
@@ -75,7 +175,7 @@ def test_build_and_csv_combine_counted_coins(tmp_path, monkeypatch):
     for i in range(5):
         _call(log, i, 0.12, i % 2 == 0)
     d = proof.build("early_blend", ["btc", "sol"], "btc", log.db, "b1-abc")
-    assert d["n"] == 5 and d["series"][-1]["n"] == 5
+    assert d["n"] == 5 and d["calls"] == 5 and d["series"][-1]["n"] == 5 and d["mark"]["n"] == 0
     sol = next(c for c in d["coins"] if c["coin"] == "sol")
     assert not sol["counts"] and not sol["running"]
     assert d["fills"]["known"] == 5 and d["fills"]["thin"] == 0

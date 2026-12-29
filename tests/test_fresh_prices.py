@@ -79,3 +79,10 @@ def test_an_empty_side_gives_no_signal(eng):
     eng.feeds.orderbook = empty
     assert spin(eng._kalshi_loop) is None
     assert eng.last_tick["yes_ask"] is None and eng.last_tick["signal"] not in ("YES", "NO")
+
+
+def test_the_running_bot_saves_the_price_a_minute_after_a_call(eng):
+    eng.calls.add("K1", time.time() + 800, "YES", {"yes_ask": .55, "no_ask": .46, "edge_yes": .12, "edge_no": -.1}, "early_blend")
+    eng.calls.db.execute("UPDATE calls SET opened_ts=opened_ts-62")
+    spin(eng._kalshi_loop)
+    assert eng.calls.db.execute("SELECT mid60 FROM calls WHERE strategy='early_blend'").fetchone()[0] == pytest.approx(.61)

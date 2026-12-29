@@ -299,6 +299,7 @@ class Engine:
         mid = None
         if m["yes_bid"] is not None and m["yes_ask"] is not None:
             mid = (m["yes_bid"] + m["yes_ask"]) / 2
+        self.calls.mark(m["ticker"], now, m["yes_bid"], m["yes_ask"])   # Kalshi's price a minute after each call
 
         # blended model (Kalshi price + our math + momentum…), re-read when retrained
         if now - self._blend_checked > 60:

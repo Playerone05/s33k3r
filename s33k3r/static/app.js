@@ -1013,11 +1013,12 @@ async function loadProof(){
   setText("prWin", d.n ? `${d.wins} · ${Math.round(100 * d.wins / d.n)}%` : "–");
   setText("prAvg", sc(d.avg), "mono " + cls(d.avg));
   setText("prRange", d.lo == null ? "need 2+ calls" : `${sc(d.lo)} to ${sc(d.hi)}`, "mono");
-  const goal = Math.max(d.needed || 355, d.n || 0), L = d.lines || {};
+  const L = d.lines || {}, goal = L.look_n || 200, mk = d.mark || {};
+  setText("prMark", sc(mk.avg), "mono " + cls(mk.avg)); setText("prBank", "$" + (d.bank == null ? 1 : d.bank).toFixed(2), "mono");
   $("prBar").style.width = Math.min(100, 100 * (d.n || 0) / goal) + "%";
-  $("prTick").style.left = Math.min(100, 100 * (L.check_n || 100) / goal) + "%";
-  setText("prProg", `${d.n || 0} of ~${goal} calls to prove it`);
-  setText("prNeed", (d.n || 0) < (L.check_n || 100) ? `first checkpoint at ${L.check_n || 100}` : "past the checkpoint");
+  $("prTick").style.left = Math.min(100, 100 * (L.early_stop_n || 30) / goal) + "%";
+  setText("prProg", `${Math.min(d.n || 0, goal)} of ${goal} rounds to the one look`);
+  setText("prNeed", d.pace == null ? "" : `recent pace: about ${Math.round(d.pace)} in 8 weeks`);
   // running average chart
   const svg = $("prChart"), W = 1000, H = 220, pts = d.series || [];
   const vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));      // first few calls are pure noise: don't let them set the scale
@@ -1025,7 +1026,7 @@ async function loadProof(){
   const lo = Math.max(-0.35, Math.min(-0.06, ...ext) - 0.02), hi = Math.min(0.35, Math.max(0.1, ...ext) + 0.02);
   const y = v => H - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * H;
   const hl = (v, col, dash) => `<line x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-width="1.5" ${dash ? 'stroke-dasharray="6 6"' : ""} vector-effect="non-scaling-stroke"/>`;
-  let body = hl(0, "#6C6A92") + hl(L.backtest || 0.05, "#42E29B", 1) + hl(L.stop_upper || 0.02, "#F6C560", 1);
+  let body = hl(0, "#6C6A92") + hl(L.backtest || 0.05, "#42E29B", 1);
   if (pts.length > 1){
     const x = i => i / (pts.length - 1) * W;
     const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`).join("");
@@ -1041,14 +1042,14 @@ async function loadProof(){
   }
   svg.innerHTML = body;
   await loadReports(); const fd = fade(); $("fadeBox").hidden = !(fd && fd.quiet);
-  if (fd) setText("fadeText", `Only ${fd.recent} of the ${fd.total} grade-A calls in the full-year test came in the last 3 months. At that pace this won't reach ${L.check_n || 100} calls any time soon.`);
+  if (fd) setText("fadeText", `Only ${fd.recent} of the ${fd.total} grade-A calls in the full-year test came in the last 3 months. At that pace this won't reach ${goal} rounds any time soon.`);
   // latest calls
   $("prRows").innerHTML = (d.recent || []).map(r => `<tr>
     <td class="mono">${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td>
     <td>${esc((r.coin || "").toUpperCase())}</td><td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td>
     <td class="num">${Math.round(r.price * 100)}¢</td><td class="num">${r.secs_left == null ? "–" : Math.round(r.secs_left / 60) + "m"}</td>
-    <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
-    || '<tr><td colspan="7" class="dim">No settled grade-A calls yet. They show up here as rounds close.</td></tr>';
+    <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.mark)}">${sc(r.mark)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
+    || '<tr><td colspan="8" class="dim">No settled grade-A calls yet. They show up here as rounds close.</td></tr>';
   // coins
   $("prCoins").innerHTML = (d.coins || []).map(c => `<div class="kv"><span><b style="font-weight:600">${esc(c.name)}</b>
       <span class="tag ${c.counts ? "yes" : "off"}" style="margin-left:6px">${c.counts ? "counts" : "shown only"}</span>
@@ -1057,7 +1058,7 @@ async function loadProof(){
       ${!c.counts && c.backtest ? `<div class="note" style="margin:-2px 0 4px">${esc(c.backtest.why)}</div>` : ""}
       ${c.older_rules ? `<div class="note" style="margin:-2px 0 4px">${c.older_rules} calls from older rules not counted</div>` : ""}`).join("");
   const f = d.fills || {};
-  setText("prFillK", f.known ? `${f.known} of ${d.n}` : "–");
+  setText("prFillK", f.known ? `${f.known} of ${d.calls}` : "–");
   setText("prFillA", f.avg_size == null ? "–" : Math.round(f.avg_size) + " contracts");
   setText("prFillT", f.known ? `${f.thin} (${Math.round(100 * f.thin / f.known)}%)` : "–", "mono " + (f.known && f.thin / f.known > 0.25 ? "down" : ""));
 }
