@@ -8,6 +8,9 @@ Two Claude Code helpers that work on the bot from your laptop.
 Nothing the Builder makes reaches the running bot until **you press Merge** on GitHub. After that, the laptop
 picks it up within the hour (or run `s33k update`).
 
+A third helper, the **Reviewer**, tries to break each change. The to-do list is `deploy/backlog.md`, and
+`deploy/morning-run.md` says how one daily run works.
+
 ## Set up once
 
 1. **Lock main on GitHub first.** In the repo: Settings → Rules → Rulesets → New ruleset → New branch ruleset.
