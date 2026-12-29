@@ -64,7 +64,7 @@ function rollText(id, text, val){
 const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent = t; if (c !== undefined) e.className = c; };
 
 // ---------------------------------------------------------------- pages
-const PAGES = ["live", "portfolio", "strategies", "proof", "backtests"];
+const PAGES = ["live", "markets", "charts", "practice", "portfolio", "strategies", "proof", "backtests"];
 let pageNow = null;
 function moveNav(){                         // slide the highlight under the current page's name
   const a = document.querySelector("nav a.on"), i = document.querySelector(".navind"); if (!a || !i) return;
@@ -91,6 +91,8 @@ function route(){
   moveNav();
   if (pageNow && pageNow !== p) { window.scrollTo(0, 0); sweep(); }
   pageNow = p;
+  document.body.classList.add("enter"); clearTimeout(route.t); route.t = setTimeout(() => document.body.classList.remove("enter"), 1600);   // bars grow once when a page opens
+  if (window.deskRoute) deskRoute(p);
   if (p === "portfolio") loadMonth();
   if (p === "strategies") loadStrategies();
   if (p === "backtests") loadBacktests();
@@ -150,7 +152,7 @@ async function pollState(){
   lastOk = Date.now() / 1000;
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
-  renderHeader(); renderLive(); renderSetup(); renderMoments();
+  renderHeader(); renderLive(); renderSetup(); renderMoments(); if (window.deskState) deskState();
   if (document.body.classList.contains("loading")){ document.body.classList.remove("loading"); hideSplash(); }
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
@@ -222,11 +224,14 @@ function renderLive(){
   // the call: the Early blend "headline" drives it. Only grade-A early calls light the stage up.
   const H = S.headline, sig = H && H.signal, firing = sig === "YES" || sig === "NO", take = !!(H && H.take), word = sig === "YES" ? "UP" : "DOWN";
   let title, why = "", grade = H ? H.grade : null;
-  const f = fade();
+  const f = fade(), C = S.call && S.call.side ? S.call : null;
   if (take){
     title = `Grade A: ${word}`;
     why = f && f.quiet ? `Watch only. These made +5¢ a contract over the full-year test, but only ${f.recent} of ${f.total} came in the last 3 months.`
       : "Watch only until it's proven live. These made about +5¢ a contract in the full-year test.";
+  } else if (C){                                                     // the call stays up until the round ends
+    title = `${C.grade === "A" ? "Grade A" : "Called"}: ${C.side === "YES" ? "UP" : "DOWN"}`; grade = C.grade;
+    why = C.grade === "A" ? "This round's call. Watch only until it's proven live." : "This round's call. It isn't grade A, so the bot is only watching it.";
   } else if (H && firing){
     title = `Leaning ${word}`; why = `${grade ? "Grade " + grade + ", so the" : "The"} bot is only watching this one. It acts on grade A.`;
   } else if (H && sig === "STALE"){ title = "Prices are old"; why = "No fresh prices right now, so there's no call."; }
@@ -250,13 +255,23 @@ function renderLive(){
   $("callCard").classList.toggle("take", take);
   const cg = $("callGrade");
   cg.hidden = !grade; if (grade){ cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
+  $("callCard").classList.toggle("called", !!C || take);
+  $("callBox").hidden = !C || take; $("callVerdict").hidden = !C;
+  if (C){
+    const w = C.side === "YES" ? "UP" : "DOWN", now = cents(C.now_ask);
+    setText("cbAt", clock(C.opened_ts)); setText("cbPrice", cents(C.price)); setText("cbPays", C.pays.toFixed(2) + "x"); setText("cbChance", pct(C.chance));
+    rollText("cbNow", cents(C.now_ask), C.now_ask);
+    setText("callVerdict", ({none: `Nobody is selling ${w} right now.`, late: `Too late to buy. ${w} costs ${now} now, and it only made sense at ${cents(C.max_price)} or less.`,
+      open: `${w} costs ${now} now. The call still holds at ${cents(C.max_price)} or less.`,
+      passed: `The moment to buy has passed. ${w} costs ${now} now` + (C.chance == null ? "." : `, and the bot gives it a ${pct(C.chance)} chance.`)})[C.status], "cv" + (C.status === "open" ? "" : " late"));
+  }
   $("takeBox").hidden = !take;
   if (take){
     setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
     setText("tbLimitEdge", H.maker_edge == null ? "" : sc(H.maker_edge) + " edge, may not fill"); setText("tbAskEdge", H.edge == null ? "" : sc(H.edge) + " edge");
   }
   const mt = $("makerTip");
-  mt.hidden = !( !take && firing && H.maker_price != null );
+  mt.hidden = !( !take && !C && firing && H.maker_price != null );
   if (!mt.hidden) mt.textContent = `A limit order at ${cents(H.maker_price)} has ${sc(H.maker_edge)} edge. Buying now at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
   if (take && m.ticker !== lastTakeTicker){ lastTakeTicker = m.ticker;      // alert once per round
     if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Limit about ${cents(H.maker_price != null ? H.maker_price : H.taker_price)}. Watch only until proven.`); } }
@@ -629,6 +644,7 @@ async function loadMonth(){
   const pf = (S && S.portfolio) || {};
   const connected = pf.connected;
   $("pfConnect").style.display = connected ? "none" : "";
+  document.querySelector("[data-page=portfolio]").classList.toggle("off", !connected);
   setText("pfErr", pf.error ? "The key in .env didn't load: " + pf.error : "");
   setText("pfTotal", pf.total == null ? "–" : dollars(pf.total));
   setText("pfCash", pf.cash == null ? "" : `${dollars(pf.cash)} cash, ${dollars(pf.value || 0)} in positions`);
@@ -671,6 +687,7 @@ function renderMonth(a, b){
     }
     html += `<div class="week">${wn ? `<b class="${cls(ws)}">${money(ws)}</b><small class="dim3">${wn} rounds</small>` : ""}</div></div>`;
   }
+  document.querySelector("[data-page=portfolio]").classList.toggle("quiet", !monthRows.length);     // nothing traded: skip the empty figures
   $("cal").innerHTML = html;
   $("cal").querySelectorAll("[data-day]").forEach(el => el.addEventListener("click", () => { selDay = el.dataset.day; renderMonth(a, b); }));
   // month summary
@@ -776,11 +793,12 @@ async function loadStrategies(){
     const onIds = new Set(on.map(s => s.id));
     sc2.scans = (sc2.scans || []).filter(x => onIds.has(x.strategy));
     const runs = [];                                              // group the same answer from the same strategy
-    for (const x of sc2.scans){ const kind = String(x.reason || "").replace(/[-+−]?[\d.]+/g, "#"), g = runs.find(r => r.strategy === x.strategy && r.live); if (g && g.kind === kind && g.signal === x.signal){ g.n++; continue; } if (g) g.live = false; runs.push({...x, kind, n: 1, live: true}); }
+    // one row per decision: a strategy that keeps saying no stays one row, with its most common reason
+    for (const x of sc2.scans){ const kind = String(x.reason || "").replace(/[-+−]?[\d.]+/g, "#"), g = runs.find(r => r.strategy === x.strategy && r.live); if (g && g.signal === x.signal){ g.n++; const y = g.why.get(kind); if (y) y.n++; else g.why.set(kind, {n: 1, text: x.reason}); continue; } if (g) g.live = false; runs.push({...x, n: 1, live: true, why: new Map([[kind, {n: 1, text: x.reason}]])}); }
     sc2.blocks_today = (sc2.blocks_today || []).filter(x => onIds.has(x.strategy));
     const names = Object.fromEntries(st.strategies.map(s => [s.id, s.name]));
-    $("scanRows").innerHTML = runs.slice(0, 10).map(x => { const t = stateOf(x); return `<tr><td class="dim" title="${clockS(x.ts)}">${ago(x.ts)}</td><th scope="row">${esc(names[x.strategy] || x.strategy)}</th>
-      <td class="${t[0]}">${t[1]}</td><td class="why">${esc(human(x.reason || ""))}${x.n > 1 ? ` <span class="dim3">${x.n} checks in a row</span>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
+    $("scanRows").innerHTML = runs.slice(0, 10).map(x => { const t = stateOf(x), why = [...x.why.values()].sort((a, b) => b.n - a.n), more = why.length - 1; return `<tr><td class="dim" title="${clockS(x.ts)}">${ago(x.ts)}</td><th scope="row">${esc(names[x.strategy] || x.strategy)}</th>
+      <td class="${t[0]}">${t[1]}</td><td class="why" title="${esc(why.map(w => human(w.text || "")).join("\n"))}">${esc(human(why[0].text || "").replace(/([^.])$/, "$1."))}${x.n > 1 ? ` <span class="dim3">${x.n} checks in a row${more ? `, ${more} other ${more > 1 ? "reasons" : "reason"}` : ""}</span>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="4" class="dim">Nothing logged yet.</td></tr>`;
     $("blockBars").innerHTML = sc2.blocks_today.slice(0, 6).map(b => `<div class="blocks-row"><div><span>${esc(names[b.strategy] || b.strategy)}: ${esc(b.reason)}</span><span class="dim">${Math.round(b.share * 100)}%</span></div><u><i style="width:${Math.round(b.share * 100)}%"></i></u></div>`).join("")
       + (sc2.blocks_today.length ? '<p class="note">Share of that strategy\'s blocked checks.</p>' : '<p class="empty">Nothing has been blocked yet today.</p>');
   } catch (e) {}
@@ -790,7 +808,8 @@ async function loadStrategies(){
 async function loadBacktests(){
   REPORT = BLEND = null; await loadReports();
   const R = REPORT;
-  if (!R || R.missing){ setText("btHead", "No report yet. Run python -m s33k3r.report, then reload this page."); return; }
+  const none = !R || !!R.missing; $("btNone").hidden = !none; $("btFull").hidden = none;
+  if (none){ setText("btHead", "How each strategy would have done on past rounds."); return; }
   const day = ts => new Date(ts * 1000).toLocaleDateString([], {month: "short", day: "numeric", year: "numeric"});
   setText("btHead", `${(NAMES[(S && S.coin)] || "Bitcoin")}: ${R.windows.toLocaleString()} real rounds, ${day(R.first)} to ${day(R.last)}. Updated ${day(R.generated)}.`);
   $("btVerdict").innerHTML = (R.verdict || []).map(v => `<div>${esc(v)}</div>`).join("");
@@ -842,11 +861,12 @@ function initTradingView(){
 
 // chart source tabs: the bot's BRTI chart or the exchange (TradingView), one panel
 document.querySelectorAll("[data-src]").forEach(b => b.addEventListener("click", () => {
-  const tv = b.dataset.src === "tv";
+  const tv = b.dataset.src === "tv", cd = b.dataset.src === "candles", other = tv || cd;
+  $("candlePane").hidden = !cd; document.querySelector(".chartbar").hidden = cd;
   document.querySelectorAll("[data-src]").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
-  $("botPane").hidden = tv; $("botLegend").hidden = tv; $("tfSeg").style.visibility = $("layerSeg").style.visibility = tv ? "hidden" : "";
+  $("botPane").hidden = other; $("botLegend").hidden = other; $("tfSeg").hidden = $("layerSeg").hidden = other;
   $("tvchart").hidden = !tv; $("tvLegend").hidden = !tv;
-  if (tv) initTradingView(); else setTimeout(fitChart, 0);
+  if (tv) initTradingView(); else if (cd) liveCandles(); else setTimeout(fitChart, 0);
 }));
 function hideSplash(){
   const sp = $("splash"); if (!sp || sp.classList.contains("out")) return;
@@ -920,7 +940,7 @@ function renderDecisions(){
     const side = r.side ? `<span class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</span> at ${cents(r.price)}` : no;
     const oth = (r.others || []).length ? ` <span class="dim3">${esc(r.others.map(o => `${o.strategy.replace(/_/g, " ")} said ${o.side === "YES" ? "UP" : "DOWN"}`).join(", "))}.</span>` : "";
     return `<tr class="dl-${d[0]}"><td>${clock(r.open_ts)}</td><td class="num dim">${usd(r.strike)}</td><td class="dec ${d[0]}">${d[1]}</td><td>${side}</td>
-      <td>${r.grade ? `${gradeTag(r.grade)} <span class="${cls(r.edge)}">${sc(r.edge)}</span>` : no}</td><td class="why">${esc(human(r.reason || ""))}${oth}</td>
+      <td>${r.grade ? `${gradeTag(r.grade)} <span class="${cls(r.edge)}">${sc(r.edge)}</span>` : no}</td><td class="why">${esc(human(r.reason || "").replace(/([^.])$/, oth ? "$1." : "$1"))}${oth}</td>
       <td>${r.result ? `<span class="${r.result === "yes" ? "up" : "down"}">${r.result === "yes" ? "▲ UP" : "▼ DOWN"}</span>` : '<span class="dim3">Open</span>'}</td><td class="num">${r.pnl != null ? `<span class="${cls(r.pnl)}">${sc(r.pnl)}</span>` : no}</td></tr>`;
   }).join("") || `<tr><td colspan="8" class="dim">${dlFilter === "calls" ? "No calls yet. The bot waits for grade A." : "Each round gets a row once the bot has watched it."}</td></tr>`;
 }
@@ -935,8 +955,9 @@ document.querySelectorAll("[data-dl]").forEach(b => b.addEventListener("click", 
 async function loadProof(){
   let d; try { d = await get("/api/proof"); } catch (e) { setText("prText", "Couldn't load the proof record."); return; }
   const v = d.verdict || {};
+  document.querySelector("[data-page=proof]").classList.toggle("quiet", !d.n);
   const TITLE = {collecting: d.n ? "Still collecting" : "No proof yet", go_small: "Good enough to go small", proven: "Proven live", stop: "Stop. It isn't working live"};
-  setText("prStage", TITLE[v.stage] || v.label || "–", v.stage || ""); setText("prText", d.n ? v.text || "" : "No grade-A call has settled live yet. Every one will be counted here, wins and losses.");
+  setText("prStage", TITLE[v.stage] || v.label || "–", v.stage || ""); setText("prText", d.n ? v.text || "" : "No grade-A call has settled live yet. When one does, its result, the running average and the chart show up here, wins and losses alike.");
   setText("prN", String(d.n || 0)); setText("prWin", d.n ? `${d.wins}, or ${Math.round(100 * d.wins / d.n)}%` : "–");
   setText("prAvg", sc(d.avg), cls(d.avg)); setText("prRange", d.lo == null ? "–" : `${sc(d.lo)} to ${sc(d.hi)}`);
   const goal = Math.max(d.needed || 355, d.n || 0), L = d.lines || {};
