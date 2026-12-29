@@ -76,7 +76,7 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
 
 /* ------------------------------------------------ streaks */
 .sdots,.sumgrid .sdots{display:inline-flex;gap:3px}
-#ptDots{margin-top:5px}#ptStreak{white-space:nowrap}
+#ptDots{margin-top:5px}#ptStreak{line-height:1.25;overflow-wrap:anywhere}
 .sdots i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font:800 12px/1 var(--font);animation:pop .4s calc(var(--i)*45ms) cubic-bezier(.2,1.6,.4,1) both}
 .sdots .w{background:var(--up-soft);color:var(--up)}.sdots .l{background:var(--down-soft);color:var(--down)}
 .srow{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0}
