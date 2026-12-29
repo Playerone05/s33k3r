@@ -44,7 +44,15 @@
 <div id="setupBar" class="setup" role="status" hidden></div>
 <!-- ============================================================ LIVE -->
 <section class="page" data-page="live" aria-label="Live">
-  <!-- primary: the market strip — the one thing to read first -->
+  <!-- the bot's call comes first: it's the answer to "what now?" -->
+  <div class="card hero callbar" id="callBar" aria-label="The bot's call">
+    <div class="grade" id="callGrade" title="Call grade" hidden></div>
+    <span class="dot" id="callDot"></span>
+    <h1 id="callTitle">Loading…</h1>
+    <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
+    <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
+  </div>
+  <!-- primary: the market strip -->
   <div class="card strip" aria-label="This round">
     <div class="cell round">
       <div class="eyebrow" id="tgRound">Waiting for the current round…</div>
@@ -89,6 +97,10 @@
           <button type="button" data-src="tv" aria-pressed="false">Exchange</button>
         </div>
         <span class="grow"></span>
+        <div class="seg" role="group" aria-label="Chart type" id="typeSeg">
+          <button type="button" data-ctype="candles" aria-pressed="true"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M6 1v3M6 11v4M4 4h4v7H4zM14 2v4M14 12v2M12 6h4v6h-4z"/></svg>Candles</button>
+          <button type="button" data-ctype="line" aria-pressed="false"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2 12l5-6 4 4 7-8"/></svg>Line</button>
+        </div>
         <div class="layers" role="group" aria-label="Show on chart" id="layerSeg">
           <button type="button" data-layer="levels" aria-pressed="true" title="Support and resistance: where price turned around before">Levels</button>
           <button type="button" data-layer="range" aria-pressed="true" title="Where price should be at the close about 2 times out of 3">Likely range</button>
@@ -96,7 +108,7 @@
         </div>
       </div>
       <div class="sizebar" id="sizeBar">
-        <span class="lbl" id="cdLbl">Candles</span>
+        <span class="lbl" id="cdLbl">Zoom</span>
         <div class="seg" role="group" aria-labelledby="cdLbl"><button type="button" data-ctf="1" aria-pressed="false">1s</button><button type="button" data-ctf="10" aria-pressed="false">10s</button><button type="button" data-ctf="15" aria-pressed="false">15s</button><button type="button" data-ctf="60" aria-pressed="false">1m</button><button type="button" data-ctf="300" aria-pressed="false">5m</button></div>
         <span class="lbl" id="tfLbl">Rounds</span>
         <div class="seg" role="group" aria-labelledby="tfLbl" id="tfSeg">
@@ -115,7 +127,7 @@
       <div id="stamp" role="status"></div>
       <div class="legend" id="cdLegend" hidden><span class="dim3">Candles from Coinbase trades. Drawings save in this browser. Kalshi settles on the BRTI index, which can differ by a few dollars.</span></div>
       <div class="legend" id="botLegend"><span class="dim3" id="levelNote"></span><span class="dim3" id="levelNote2">Context, not a signal.</span>
-        <span class="grow"></span><span class="dim3">Green above target, red below · Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
+        <span class="grow"></span><span class="dim3"><span id="lgdColor">Green above target, red below</span> · Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
       <div class="legend" id="tvLegend" hidden><span class="dim3">Coinbase BTC/USD from TradingView, for context only. The bot settles on the BRTI index.</span></div>
     </div>
 
@@ -162,21 +174,13 @@
   </div>
 
   <div class="col side">
-    <div class="card hero" id="callCard" aria-label="The bot's call">
-      <div class="eyebrow" id="callEyebrow">Early blend · signal</div>
-      <div class="callhead">
-        <div class="grade" id="callGrade" title="Call grade" hidden></div>
-        <span class="dot" id="callDot"></span>
-        <h1 id="callTitle">Loading…</h1>
-        <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
-      </div>
-      <p class="why" id="callWhy"></p>
+    <div class="card hero" id="callCard" aria-label="More about the bot's call">
+      <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
       <div id="callBox" class="tb-grid four" hidden>
         <div><span>Called</span><b class="mono" id="cbAt">–</b></div><div><span>Then</span><b class="mono" id="cbPrice">–</b></div>
         <div><span>Now</span><b class="mono" id="cbNow">–</b></div><div><span>Pays</span><b class="mono" id="cbPays">–</b></div>
         <span id="cbChance" hidden></span>
       </div>
-      <p id="callVerdict" class="cv" hidden></p>
       <div id="takeBox" class="takebox" hidden>
         <div class="tb-side" id="tbSide">–</div>
         <div class="tb-grid">

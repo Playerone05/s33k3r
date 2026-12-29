@@ -152,7 +152,7 @@ async function pollState(){
   lastOk = Date.now() / 1000;
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
-  renderHeader(); renderLive(); renderSetup(); renderMoments(); if (window.deskState) deskState();
+  renderHeader(); renderLive(); renderSetup(); renderMoments(); liveCandle(); if (window.deskState) deskState();
   if (document.body.classList.contains("loading")){ document.body.classList.remove("loading"); hideSplash(); }
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
@@ -206,7 +206,7 @@ function renderLive(){
     setText("callTitle", "Waiting"); setText("callWhy", "The bot is starting up or Kalshi has no open round right now.");
     return;
   }
-  setText("tgRound", `${coin} 15-minute round, ${clock(m.open_ts)} to ${clock(m.close_ts)}`);
+  setText("tgRound", `${coin}, ${clock(m.open_ts).replace(/ [AP]M/, "")} to ${clock(m.close_ts)}`);
   setText("tgEst", S.strike_source === "kalshi" ? "" : S.strike_source === "cf index avg" ? "(from the BRTI index)" : "(our estimate until Kalshi posts it)");
   setText("tgTarget", usd(t.strike));
   if ($("chartEmpty") && t.btc != null) $("chartEmpty").hidden = true;
@@ -254,7 +254,7 @@ function renderLive(){
   }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
-  $("takePill").hidden = !take; $("callCard").classList.toggle("take", take); $("callCard").classList.toggle("called", !!C || take);
+  $("takePill").hidden = !take; $("callBar").classList.toggle("take", take); $("callBar").classList.toggle("called", !!C || take);
   const cg = $("callGrade");
   cg.hidden = !grade; if (grade){ cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
   $("callBox").hidden = !C || take; $("callVerdict").hidden = !C;
@@ -268,7 +268,7 @@ function renderLive(){
   }
   $("takeBox").hidden = !take;
   if (take){
-    $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${word} side</span><span class="dim small">watch only until proven</span>`;
+    $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${word} side</span>`;
     setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
     setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
   }
@@ -446,7 +446,7 @@ function drawOver(c, z){
   c.save(); c.textBaseline = "middle";
   const cur = CD.rounds[CD.rounds.length - 1], tags = layers.levels ? CD.levels.map(l => ({y: yAt(l.price), t: `${l.name}  ${usdAxis(l.price)}`})) : [];
   if (cur && !cur.result && cur.strike != null) tags.push({y: yAt(cur.strike), t: "Target", main: true});
-  c.font = "600 10.5px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
+  c.font = "600 11px " + MONO; c.textAlign = "right"; let floor = -99;      // name tags on the right, nudged apart if they'd overlap
   for (const g of tags.filter(g => g.y != null && g.y > 0 && g.y < z.height).sort((p, q) => p.y - q.y)){
     const w = c.measureText(g.t).width + 12, y = Math.round(Math.max(floor + 19, g.y)); floor = y;
     c.fillStyle = g.main ? CC.target : "#1C1832"; c.strokeStyle = g.main ? CC.target : "rgba(180,176,220,.35)"; c.lineWidth = 1;
@@ -454,7 +454,7 @@ function drawOver(c, z){
     c.fillStyle = g.main ? CC.ground : CC.level; c.fillText(g.t, z.width - 12.5, y + .5);
   }
   if (CD.view !== "15m"){                                           // how each round ended, and whether the bot was right
-    c.font = "600 10.5px " + MONO; c.textAlign = "center";
+    c.font = "600 11px " + MONO; c.textAlign = "center";
     for (const r of CD.rounds){
       if (!r.result) continue;
       const a = xAt(r.open), b = xAt(r.close); if (a == null || b == null || b - a < 14) continue;
@@ -466,7 +466,7 @@ function drawOver(c, z){
     const a = xAt(CD.entry[0]), b = xAt(CD.entry[1]);
     if (a != null && b != null){
       c.fillStyle = "rgba(155,135,255,.75)"; c.fillRect(a, z.height - 3, b - a, 3);
-      c.font = "500 10px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
+      c.font = "500 11px " + MONO; c.textAlign = "left"; c.fillStyle = CC.bot; c.fillText("bot's entry window", a, z.height - 12);
     }
   }
   c.restore();
@@ -552,9 +552,9 @@ function readout(t){
   const live = t == null || t > CD.lastT, at = live ? CD.lastT : t;
   const v = known(CD.px, at), o = known(CD.odds, at) || {}, r = CD.rounds.find(x => at - TZ >= x.open && at - TZ < x.close) || CD.rounds[CD.rounds.length - 1];
   const d = r && r.strike != null && v != null ? v - r.strike : null;
-  el.innerHTML = `<span class="dim3">${live ? "Now" : clockS(at - TZ)}</span><b>${usd(v)}</b>`
-    + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`)
-    + `<span class="ro-odds"><i class="k"></i>Kalshi ${pct(o.mid)}</span><span class="ro-odds acc"><i class="b"></i>s33k3r ${pct(o.p)}</span>`;
+  const key = (n, k, v) => `<span class="ro-odds${k === "b" ? " acc" : ""}"><i class="${k}"></i>${n}${live ? "" : " " + pct(v)}</span>`;
+  el.innerHTML = (live ? "" : `<span class="dim3">${clockS(at - TZ)}</span><b>${usd(v)}</b>` + (d == null ? "" : `<span class="${cls(d)}">${distUsd(d)} vs target</span>`))
+    + key("Kalshi", "k", o.mid) + key("s33k3r", "b", o.p);
 }
 function renderLadder(d){
   const el = $("ladder"), spot = d.spot;
@@ -562,21 +562,39 @@ function renderLadder(d){
   const items = d.levels.map(l => ({p: l.price, h: `<div class="lv${l.testing ? " hot" : ""}" title="${l.kind === "level" ? `Price turned around here ${l.touches} times, last ${ago(l.last_ts)}` : "Edge of the range: price hasn't come back to test it"}">
       <span>${l.name} · ${l.side === "resistance" ? "Resistance" : "Support"}</span><b>${usdAxis(l.price)}</b>
       <em>${l.testing ? "being tested now" : distUsd(l.price - spot) + " away"} · ${l.kind === "level" ? l.touches + " touches" : (l.side === "resistance" ? "range high" : "range low")}</em></div>`}));
-  if (d.strike != null) items.push({p: d.strike, h: `<div class="lv tgt"><span>Target</span><b>${usdAxis(d.strike)}</b><em>${distUsd(d.strike - spot)} away</em></div>`});
-  items.push({p: spot, h: `<div class="lv now"><span>Now</span><b>${usdAxis(spot)}</b><em>${d.strike == null ? "&nbsp;" : spot >= d.strike ? '<span class="up">▲ above target</span>' : '<span class="down">▼ below target</span>'}</em></div>`});
   el.innerHTML = items.sort((a, b) => a.p - b.p).map(x => x.h).join("");
+}
+// the main chart as candles (what the user asked for) or as a line coloured against the target; 4H is always candles
+let ctype = "candles"; try { ctype = localStorage.getItem("s33k3r_ctype") || ctype; } catch (e) {}
+function paintType(){
+  document.querySelectorAll("[data-ctype]").forEach(b => { b.setAttribute("aria-pressed", String((tf === "4H" ? "candles" : ctype) === b.dataset.ctype)); b.disabled = tf === "4H" && b.dataset.ctype === "line"; });
+  setText("lgdColor", tf === "4H" || ctype === "candles" ? `Each candle is ${({"15m": "15 seconds", "1H": "1 minute", "4H": "5 minutes"})[tf]}` : "Green above target, red below");
+}
+document.querySelectorAll("[data-ctype]").forEach(b => b.addEventListener("click", () => { ctype = b.dataset.ctype; try { localStorage.setItem("s33k3r_ctype", ctype); } catch (e) {} lastRound = null; pollChart(); }));
+// between the 5-second refreshes the newest candle follows the price every second
+function liveCandle(){
+  const b = CD && CD.bar, p = S && S.tick && S.tick.btc; if (!b || p == null || !clockBase || $("botPane").hidden) return;
+  const t = CD.from + Math.floor((S.now - CD.from) / CD.step) * CD.step + TZ; if (t < b.time || t - TZ > CD.from + (CD.n - 1) * CD.step) return;
+  CD.bar = t > b.time ? {time: t, open: b.close, high: Math.max(b.close, p), low: Math.min(b.close, p), close: p} : {...b, close: p, high: Math.max(b.high, p), low: Math.min(b.low, p)};
+  candleS.update(CD.bar); anchorS.update({time: t, value: p}); CD.px.set(t, p); CD.lastT = t;
 }
 async function pollChart(){
   if (!chart) makeChart();
-  const want = tf;
-  let d; try { d = await get("/api/chart?view=" + want); } catch (e) { return; }
-  if (want !== tf || !d.bars) return;
+  const want = tf, type = ctype, candles = want === "4H" || type === "candles"; paintType();
+  let d, fine; try { [d, fine] = await Promise.all([get("/api/chart?view=" + want), candles && want === "15m" ? get(`/api/candles?tf=15&coin=${(S && S.coin) || ""}`).catch(() => null) : null]); } catch (e) { return; }
+  if (want !== tf || type !== ctype || !d.bars) return;
+  if (fine && (fine.bars || []).filter(b => b.time >= d.from).length > 1){ d.bars = fine.bars; d.period = 15; }      // 15-second candles; 1-minute ones if the exchange has none
+  if (candles){                                                      // one candle per grid step, so the odds pane underneath keeps the same grid
+    d.step = d.period; const by = new Map(); for (const o of d.odds || []){ const t = d.from + Math.floor((o.time - d.from) / d.step) * d.step; by.set(t, {...o, time: t}); } d.odds = [...by.values()];
+    d.bars = d.bars.filter(b => b.time >= d.from && b.time <= d.close_ts); const l = d.bars[d.bars.length - 1];
+    if (l && d.spot != null && d.now < l.time + d.step + 5){ const v = d.spot - d.basis; d.bars[d.bars.length - 1] = {...l, close: v, high: Math.max(l.high, v), low: Math.min(l.low, v)}; }
+  }
   const {from, step, period: per, close_ts: close} = d, n = Math.round((close - from) / step) + 1, snap = t => from + Math.floor((t - from) / step) * step;
   const pf = {type: "custom", minMove: PDP === 2 ? 1 : Math.pow(10, -PDP), formatter: usdAxis};
   for (const s of [anchorS, targetS, candleS, gridS, ...roundS]) s.applyOptions({priceFormat: pf});
   const grid = Array.from({length: n}, (_, i) => ({time: from + i * step + TZ}));
   // price per grid step: the live line where we have it, candle closes to fill what came before the bot started
-  const px = new Map(), candles = want === "4H";
+  const px = new Map();
   if (!candles) for (const p of d.price) if (p.time >= from) px.set(snap(p.time), p.value);
   for (const b of d.bars){
     if (b.time < from) continue;
@@ -599,6 +617,8 @@ async function pollChart(){
   CD = {view: want, from, step, n, rounds, cone, levels: d.levels, fitL: new Set(), px: new Map(line.map(p => [p.time, p.value])),
         odds: new Map((d.odds || []).map(o => [o.time + TZ, o])), lastT: line[line.length - 1].time, lo: Math.min(...vals), hi: Math.max(...vals),
         entry: win && d.open_ts ? [Math.max(d.open_ts, close - win[1]), close - win[0]] : null};
+  const lb = candles && d.bars[d.bars.length - 1]; if (lb) CD.bar = {time: lb.time + TZ, open: lb.open + d.basis, high: lb.high + d.basis, low: lb.low + d.basis, close: lb.close + d.basis};
+  candleS.applyOptions({lastValueVisible: candles});
   fitScale();
   gridS.setData(grid); ogridS.setData(grid.map(g => ({...g, value: .5}))); anchorS.setData(line);
   candleS.setData(candles ? d.bars.filter(b => b.time >= from).map(b => ({time: b.time + TZ, open: b.open + d.basis, high: b.high + d.basis, low: b.low + d.basis, close: b.close + d.basis})) : []);
@@ -628,7 +648,7 @@ async function pollChart(){
     if (c.opened_ts < from || c.opened_ts > close) continue;
     let t = snap(c.opened_ts) + TZ; if (!CD.px.has(t)) t = line.reduce((a, p) => Math.abs(p.time - t) < Math.abs(a - t) ? p.time : a, line[0].time);
     const up = c.side === "YES", h = c.strategy === d.headline;
-    marks.push(h ? {time: t, position: up ? "belowBar" : "aboveBar", color: CC.bot, shape: up ? "arrowUp" : "arrowDown", size: candles ? .7 : 1, text: candles ? "" : `${up ? "UP" : "DOWN"} ${cents(c.price)}`}
+    marks.push(h ? {time: t, position: up ? "belowBar" : "aboveBar", color: CC.bot, shape: up ? "arrowUp" : "arrowDown", size: want === "4H" ? .7 : 1, text: want === "4H" ? "" : `${up ? "UP" : "DOWN"} ${cents(c.price)}`}
                  : {time: t, position: "inBar", color: CC.dim, shape: "circle", size: .5});
   }
   anchorS.setMarkers(marks.sort((a, b) => a.time - b.time));
@@ -910,7 +930,7 @@ function initTradingView(){
 function chartMode(mode){
   const tv = mode === "tv", cd = mode === "candles", other = tv || cd;
   document.querySelectorAll("[data-src]").forEach(x => x.setAttribute("aria-pressed", x.dataset.src === (tv ? "tv" : "bot")));
-  $("botPane").hidden = $("botLegend").hidden = $("layerSeg").hidden = other; document.querySelector(".chartbar").hidden = other;
+  $("botPane").hidden = $("botLegend").hidden = $("layerSeg").hidden = $("typeSeg").hidden = other; document.querySelector(".chartbar").hidden = other;
   $("candlePane").hidden = $("cdLegend").hidden = !cd; $("tvchart").hidden = $("tvLegend").hidden = !tv; $("sizeBar").hidden = tv;
   if (tv) initTradingView(); else if (!cd) setTimeout(fitChart, 0);
   document.querySelectorAll("[data-tf]").forEach(x => x.setAttribute("aria-pressed", !cd && x.dataset.tf === tf));

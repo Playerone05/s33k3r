@@ -207,3 +207,4 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
 .mc h2{font:600 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--text)}
 /* on a phone the chart matters more than the ticket, which has its own page */
 @media (max-width:700px){[data-page=live] .side .card:has([data-ticket]){display:none}}
+#typeSeg button{display:inline-flex;align-items:center;gap:6px}#typeSeg svg{width:16px;height:13px}#typeSeg button:disabled{opacity:.35;cursor:default}
