@@ -82,7 +82,9 @@
     <div class="cell edges" title="Edge = what the bot thinks a contract is worth minus its price and Kalshi's fee. The bot never places orders: you trade on Kalshi.">
       <div class="eyebrow">Edge after fees</div>
       <div class="edgerow"><span class="dim" id="upLbl">▲ UP</span><b class="mono" id="upEdge">–</b></div>
+      <div class="need" id="upNeed"></div>
       <div class="edgerow"><span class="dim" id="dnLbl">▼ DOWN</span><b class="mono" id="dnEdge">–</b></div>
+      <div class="need" id="dnNeed"></div>
     </div>
     <div class="railwrap">
       <div class="rail" aria-hidden="true"><div class="bar"></div><div class="mid"></div><div class="me" id="railMe" style="left:50%"></div></div>
@@ -220,6 +222,14 @@
       <p class="note" id="pNote" style="margin:0"></p>
     </div>
 
+    <div class="card" id="vsCard">
+      <div class="title-row"><h2>Kalshi vs Polymarket</h2><span class="lbl">price to buy now</span></div>
+      <table class="vs"><thead><tr><th><span class="hidden-text">Side</span></th><th class="num">Kalshi</th><th class="num">Polymarket</th></tr></thead>
+        <tbody><tr><th scope="row" class="up">▲ UP</th><td class="num mono" id="vsKu">–</td><td class="num mono" id="vsPu">–</td></tr>
+        <tr><th scope="row" class="down">▼ DOWN</th><td class="num mono" id="vsKd">–</td><td class="num mono" id="vsPd">–</td></tr></tbody></table>
+      <p class="note" id="vsNote" style="margin:6px 0 0"></p>
+    </div>
+
     <div class="card">
       <div class="title-row"><h2>Moments</h2><span class="lbl">what just happened, not calls</span></div>
       <ol class="moments" id="moments"><li class="dim3 small">Moments show here as the round moves.</li></ol>
@@ -237,6 +247,10 @@
       <div class="kv"><span class="dim">Order book</span><span id="dBook">–</span></div>
       <div class="kv"><span class="dim">Trade flow <span class="tag" style="margin-left:4px">recording</span></span><span id="dFlow">–</span></div>
       <div class="srcline"><span id="dSrc">–</span><span id="dRec">–</span></div>
+      <div class="group">Recording</div>
+      <div class="kv"><span class="dim">Right now</span><span id="rcNow">–</span></div>
+      <div class="kv"><span class="dim">Missed, last 7 days</span><span class="mono" id="rcMiss">–</span></div>
+      <div class="kv"><span class="dim">Alert if it stops</span><span id="rcAlert">–</span></div>
     </div>
 
       <div class="card">

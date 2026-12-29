@@ -248,9 +248,9 @@ def test_buying_returns_a_receipt_next_to_the_finished_trades(eng, monkeypatch):
     from s33k3r import app
     monkeypatch.setattr(app, "engine", eng)
     eng.market, eng.book, eng.book_ticker, eng.book_ts = mkt(), BOOK, "T1", time.time()
-    d = app.practice_do("buy", {"side": "YES", "dollars": 10})
+    d = asyncio.run(app.practice_do("buy", {"side": "YES", "dollars": 10}))
     assert d["receipt"]["contracts"] > 0 and d["done"] == [] and len(d["open"]) == 1
-    d = app.practice_do("sell", {"id": d["open"][0]["id"]})
+    d = asyncio.run(app.practice_do("sell", {"id": d["open"][0]["id"]}))
     assert d["receipt"]["paid"] > 0 and len(d["done"]) == 1
 
 

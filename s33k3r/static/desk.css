@@ -223,3 +223,7 @@ button.coin svg{width:11px;height:11px;fill:none;stroke:var(--text2);stroke-widt
 .coinmenu a{justify-content:center;margin-top:4px;border-top:1px solid var(--line2);border-radius:0 0 8px 8px;color:var(--accent)}
 @media (max-width:700px){.coinmenu{right:auto;left:0}}
 .tvoff{margin:0;height:100%;display:grid;place-content:center;gap:6px;text-align:center;color:var(--text2);padding:0 24px}.tvoff b{color:var(--text)}
+
+/* Kalshi beside Polymarket */
+.vs{width:100%;border-collapse:collapse}.vs th,.vs td{padding:5px 0;font-weight:600}.vs thead th{font-size:11px;font-weight:500;color:var(--text2)}
+.vs tbody th{text-align:left}.vs tbody td{font-size:15px}.vs tbody tr+tr>*{border-top:1px solid var(--line)}
