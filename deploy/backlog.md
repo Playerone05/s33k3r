@@ -7,7 +7,7 @@ Quincy changes the order whenever he likes.
 - [x] Public view-only mode (first trial run)
 - [ ] Paywall: check the Whop subscription (payment code: ask Quincy before writing it)
 - [ ] Each customer gets their own practice account
-- [ ] HTTPS in front of public mode only
+- [ ] HTTPS in front of public mode only, with a per-visitor rate limit
 - [ ] "How to read this" page in plain words
 - [ ] Test every page at phone width
 - [ ] Phone or Discord alerts

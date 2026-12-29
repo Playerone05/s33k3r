@@ -20,6 +20,7 @@ def site(monkeypatch):
 
     monkeypatch.setattr(public, "client", httpx.AsyncClient(base_url="http://bot", transport=httpx.MockTransport(bot)))
     public._cache.clear()
+    public._locks.clear()
     return TestClient(public.app), seen
 
 
@@ -53,3 +54,50 @@ def test_only_listed_settings_are_passed_on(site):
 def test_page_hides_private_tabs_and_warns(site):
     page = site[0].get("/").text
     assert '[data-nav="portfolio"]' in page and "not financial advice" in page
+
+
+@pytest.mark.parametrize("tf", [1, 300, 14400, 86400])
+def test_every_chart_size_works(site, tf):
+    assert site[0].get(f"/api/candles?coin=btc&tf={tf}").status_code == 200
+
+
+def test_changing_since_does_not_skip_the_cache(site):
+    for i in range(20):
+        assert site[0].get(f"/api/candles?coin=btc&tf=60&since={i}").status_code == 200
+    assert len(site[1]) == 1
+
+
+def test_visitors_cannot_make_endless_new_questions(site):
+    for path in ("/api/decisions?n=41", "/api/candles?coin=zzz&tf=60", "/api/candles?coin=btc&tf=61", "/api/chart"):
+        assert site[0].get(path).status_code == 400
+    assert site[1] == []
+
+
+def test_only_the_headline_strategy_is_shown():
+    rows = [{"id": "early_blend", "name": "Early blend", "calls": 2}, {"id": "secret", "name": "MY SECRET EDGE"}]
+    calls = [{"strategy": "early_blend", "rules_sig": "x"}, {"strategy": "secret"}]
+    out = [public.clean("state", {"primary": "early_blend", "strategies": rows}),
+           public.clean("calls", {"strategies": rows, "open": calls, "recent": calls, "today": {"calls": 9}}),
+           public.clean("decisions", {"rows": [{"others": [{"strategy": "secret"}]}]}),
+           public.clean("report", {"strategy": {"id": "early_blend"}, "strategies": rows}),
+           public.clean("blend", {"strategy_check": {"id": "secret"}})]
+    assert "secret" not in str(out).lower() and "rules_sig" not in str(out)
+
+
+def test_a_private_strategys_call_is_never_shown():
+    out = public.clean("state", {"primary": "secret", "headline": {"signal": "YES"}, "call": {"side": "YES"}})
+    assert out["headline"] is None and out["call"] is None
+
+
+def test_a_dead_bot_is_asked_once_not_once_per_visitor(monkeypatch):
+    seen = []
+
+    def down(request):
+        seen.append(1)
+        raise httpx.ConnectError("x")
+
+    monkeypatch.setattr(public, "client", httpx.AsyncClient(base_url="http://bot", transport=httpx.MockTransport(down)))
+    public._cache.clear()
+    public._locks.clear()
+    c = TestClient(public.app)
+    assert [c.get("/api/state").status_code for _ in range(10)] == [502] * 10 and len(seen) == 1
