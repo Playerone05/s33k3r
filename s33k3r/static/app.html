@@ -111,8 +111,36 @@
         <div class="legend" id="tvLegend" hidden><span>Coinbase price from TradingView. Kalshi settles on the BRTI index, which can differ by a few dollars.</span></div>
       </div>
 
+
+
       <div class="sec">
-        <div class="head"><h2>Signals</h2><p><span id="dSrc"></span></p></div>
+        <div class="tabs" role="tablist" aria-label="More about this round" data-tabs="live-main"><button type="button" role="tab" id="tab-strat" aria-controls="tp-strat">Strategies</button><button type="button" role="tab" id="tab-rounds" aria-controls="tp-rounds">Every round</button><button type="button" role="tab" id="tab-signals" aria-controls="tp-signals">Signals</button></div>
+        <div role="tabpanel" id="tp-strat" aria-labelledby="tab-strat" class="tp">
+
+        <div class="head"><p id="sCount"></p><span class="grow"></span><a href="#strategies">Manage strategies</a></div>
+        <div class="tbl"><table>
+          <thead><tr><th>Strategy</th><th>Now</th><th>Why</th><th class="num">Live record</th></tr></thead>
+          <tbody id="sGrid"></tbody>
+        </table></div>
+        </div>
+        <div role="tabpanel" id="tp-rounds" aria-labelledby="tab-rounds" class="tp">
+
+        <div class="head"><div class="dlsum" id="dlSum"></div><span class="grow"></span>
+          <div class="seg" role="group" aria-label="Filter decisions">
+            <button type="button" data-dl="all" aria-pressed="true">All</button>
+            <button type="button" data-dl="calls" aria-pressed="false">Calls</button>
+            <button type="button" data-dl="skip" aria-pressed="false">Skips</button>
+          </div>
+        </div>
+        <div class="tbl"><table>
+          <thead><tr><th>Round</th><th class="num">Target</th><th>Decision</th><th>Side and price</th><th>Grade and edge</th><th>Why</th><th>Winner</th><th class="num">Result</th></tr></thead>
+          <tbody id="dlRows"><tr><td colspan="8" class="dim">Loading…</td></tr></tbody>
+        </table></div>
+        <button type="button" class="linkbtn" id="dlMore" hidden></button>
+        </div>
+        <div role="tabpanel" id="tp-signals" aria-labelledby="tab-signals" class="tp">
+
+        <div class="head"><p><span id="dSrc"></span></p></div>
         <div class="sig">
           <div title="Which way recent candles point"><span>Trend</span><b class="trend" id="dTrend"></b></div>
           <div title="Above 70 is running hot, below 30 is running cold"><span>RSI</span><b id="dRsi">–</b></div>
@@ -122,30 +150,7 @@
           <div title="What people bought this whole round. Recorded for testing, not used in calls yet."><span>Trades this round</span><b id="dFlow">–</b></div>
         </div>
         <p class="note" style="margin-top:8px" id="dRec"></p>
-      </div>
-
-      <div class="sec">
-        <div class="head"><h2>What each strategy is doing</h2><p id="sCount"></p><span class="grow"></span><a href="#strategies">Manage strategies</a></div>
-        <div class="tbl"><table>
-          <thead><tr><th>Strategy</th><th>Now</th><th>Why</th><th class="num">Live record</th></tr></thead>
-          <tbody id="sGrid"></tbody>
-        </table></div>
-      </div>
-
-      <div class="sec">
-        <div class="head"><h2>Every round, and what the bot decided</h2><span class="grow"></span>
-          <div class="seg" role="group" aria-label="Filter decisions">
-            <button type="button" data-dl="all" aria-pressed="true">All</button>
-            <button type="button" data-dl="calls" aria-pressed="false">Calls</button>
-            <button type="button" data-dl="skip" aria-pressed="false">Skips</button>
-          </div>
         </div>
-        <div class="dlsum" id="dlSum"></div>
-        <div class="tbl"><table>
-          <thead><tr><th>Round</th><th class="num">Target</th><th>Decision</th><th>Side and price</th><th>Grade and edge</th><th>Why</th><th>Winner</th><th class="num">Result</th></tr></thead>
-          <tbody id="dlRows"><tr><td colspan="8" class="dim">Loading…</td></tr></tbody>
-        </table></div>
-        <button type="button" class="linkbtn" id="dlMore" hidden></button>
       </div>
     </div>
 
@@ -169,10 +174,6 @@
         <p class="note" id="pNote"></p>
       </section>
       <section>
-        <div class="head" style="margin-bottom:8px"><h2>Practice trade</h2><span class="grow"></span><a href="#practice" class="small">History</a></div>
-        <div data-ticket></div>
-      </section>
-      <section>
         <h2 id="leadTitle">How safe is the lead?</h2>
         <p class="dim" id="railText">–</p>
         <div class="rail" aria-hidden="true"><div class="me" id="railMe" style="left:50%"></div></div>
@@ -180,12 +181,22 @@
         <div class="kv" id="callFlip" style="margin-top:4px" hidden><span>Chance it flips</span><span id="callFlipN">–</span></div>
       </section>
       <section>
-        <h2>What just happened</h2>
+        <div class="tabs" role="tablist" aria-label="Side panel" data-tabs="live-side"><button type="button" role="tab" id="tab-news" aria-controls="tp-news">Just now</button><button type="button" role="tab" id="tab-practice" aria-controls="tp-practice">Practice</button><button type="button" role="tab" id="tab-record" aria-controls="tp-record">Bot record</button></div>
+        <div role="tabpanel" id="tp-news" aria-labelledby="tab-news" class="tp">
+
+        
         <ol class="moments" id="moments"><li class="plain">Big moves and target crosses show up here.</li></ol>
         <button type="button" class="linkbtn" id="mmMore" hidden>Show more</button>
-      </section>
-      <section>
-        <h2>Today's calls, 1 contract each</h2>
+        </div>
+        <div role="tabpanel" id="tp-practice" aria-labelledby="tab-practice" class="tp">
+
+        
+        <div data-ticket></div>
+        <p class="note" style="margin-top:10px"><a href="#practice">See your practice history</a></p>
+        </div>
+        <div role="tabpanel" id="tp-record" aria-labelledby="tab-record" class="tp">
+
+        <p class="note">Today's calls, 1 contract each</p>
         <div class="kv"><span>Result after fees</span><span id="cdResult">–</span></div>
         <div class="kv"><span>Right</span><span id="cdRight">–</span></div>
         <div class="kv"><span>Average price</span><span id="cdPrice">–</span></div>
@@ -194,6 +205,7 @@
         <h3 style="margin-top:14px">Win streaks</h3>
         <div id="streaks"></div>
         <p class="note">Mostly luck. The bot never uses them.</p>
+        </div>
       </section>
     </div>
   </div>
@@ -208,7 +220,7 @@
 
 <!-- ============================================================ CHARTS -->
 <section class="page" data-page="charts" aria-label="Charts">
-  <div class="phead"><div><h1>Charts</h1><p>Drawings are saved in this browser and follow the coin to every chart.</p></div><span class="grow"></span>
+  <div class="phead"><div><h1>Charts</h1><p>Drawings save in this browser.</p></div><span class="grow"></span>
     <div class="seg" role="group" aria-label="Charts on screen" id="layoutSeg">
       <button type="button" data-lay="1" aria-label="1 chart"><svg viewBox="0 0 20 16"><rect x="1" y="1" width="18" height="14" rx="2"/></svg></button>
       <button type="button" data-lay="2" aria-label="2 charts"><svg viewBox="0 0 20 16"><rect x="1" y="1" width="8" height="14" rx="2"/><rect x="11" y="1" width="8" height="14" rx="2"/></svg></button>
@@ -345,6 +357,14 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <!-- ============================================================ BACKTESTS -->
 <section class="page" data-page="backtests" aria-label="Backtests">
   <div class="phead"><div><h1>Backtests</h1><p id="btHead">Loading your report…</p></div></div>
+  <div class="panel nodata" id="btNone" hidden>
+    <h2>No backtest report yet</h2>
+    <p>A report replays every past round and shows which strategies made money after fees, whether better grades did better, and who guesses better: the bot or Kalshi.</p>
+    <p>Run these in your terminal, then reload this page:</p>
+    <pre>s33k report
+s33k blend --strategy early_blend</pre>
+  </div>
+  <div class="btfull" id="btFull">
   <div class="lead" id="btVerdict"></div>
   <div class="sec" id="monthSec" hidden>
     <div class="head"><h2 id="monthTitle">Grade-A calls each month</h2><p>Bars are the number of calls. Below each: what they made per contract after fees.</p></div>
@@ -379,6 +399,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     </div>
   </div>
   <p class="note">To update this page, run <code>python -m s33k3r.report</code> and <code>python -m s33k3r.blend --strategy early_blend</code>, then reload.</p>
+  </div>
 </section>
 </main>
 

@@ -79,7 +79,7 @@ main{max-width:1600px;margin:0 auto;padding:var(--gap) 24px 56px;display:flex;fl
 /* controls */
 .seg{display:flex;padding:2px;border-radius:var(--r2);background:var(--ground)}
 .sec>.head .seg{background:var(--panel)}
-.seg button{min-height:30px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text2);font-weight:560;cursor:pointer}
+.seg button{min-height:36px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--text2);font-weight:560;cursor:pointer}
 .seg button:hover{color:var(--text)}
 .seg button[aria-pressed=true]{background:var(--raise);color:var(--text)}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r2);background:none;color:var(--text);font-weight:560;text-decoration:none;cursor:pointer;white-space:nowrap}
@@ -228,7 +228,7 @@ td.why{white-space:normal;color:var(--text2);min-width:200px}
 .moments{list-style:none}
 .moments li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;padding:5px 0}
 .moments li.plain{display:block;color:var(--text3)}
-.moments i{font-style:normal;font-size:10px;line-height:20px}
+.moments i{font-style:normal;font-size:12px;line-height:20px}
 .moments time{color:var(--text3);font-size:var(--s1);line-height:20px}
 .moments li.take{font-weight:640}
 .moments li.new{animation:mmIn .4s ease both}

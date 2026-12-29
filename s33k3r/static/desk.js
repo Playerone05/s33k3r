@@ -15,6 +15,15 @@ function toast(text, kind = ""){
   setTimeout(() => t.classList.add("out"), 5200); setTimeout(() => t.remove(), 5600);
 }
 
+// tabs: arrow keys move between them, and the last one picked is remembered
+document.querySelectorAll("[data-tabs]").forEach(box => {
+  const bs = [...box.children], key = "tab_" + box.dataset.tabs;
+  const pick = (b, focus) => { bs.forEach(x => { const on = x === b; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; $(x.getAttribute("aria-controls")).hidden = !on; }); store.set(key, b.id); if (focus) b.focus(); };
+  box.addEventListener("click", e => { const b = e.target.closest("[role=tab]"); if (b) pick(b); });
+  box.addEventListener("keydown", e => { const i = bs.indexOf(document.activeElement), to = {ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: bs.length - 1}[e.key]; if (i >= 0 && to !== undefined){ e.preventDefault(); pick(bs[(to + bs.length) % bs.length], true); } });
+  pick(bs.find(b => b.id === store.get(key)) || bs[0]);
+});
+
 // ================================================================= DRAWING
 const TOOLS = [["cursor", "Move and select", "M5 3l13 8-6 1.5-3 6z"], ["line", "Trend line", "M5 19L19 5"], ["ray", "Ray: a line that keeps going", "M4 17l7-5M11 12l9-6.5"], ["hline", "Price line", "M3 12h18"], ["vline", "Time line", "M12 3v18"],
   ["rect", "Box", "M4 6h16v12H4z"], ["fib", "Fibonacci levels", "M4 5h16M4 10h16M4 14h16M4 19h16"], ["brush", "Draw freely", "M4 18c4 1 3-5 7-5s2 4 9-7"], ["measure", "Measure a move", "M5 19V5h14M5 5l14 14M14 19h5v-5"]];
@@ -206,8 +215,14 @@ function layDesk(n){
   DESK.lay = n; for (let i = 0; i < 4; i++) DESK.panes[i] = DESK.panes[i] || {...DEF[i]};
   const host = $("panes"); host.className = "panes l" + n; while (deskPanes.length > n) deskPanes.pop().destroy();
   while (deskPanes.length < n) deskPanes.push(new Pane(host, DESK.panes[deskPanes.length], () => store.set("desk", DESK)));
-  document.querySelectorAll("[data-lay]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.lay === n)); store.set("desk", DESK); if (deskPanes[0]) Draw.coin = deskPanes[0].cfg.coin; paintTools();
+  document.querySelectorAll("[data-lay]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.lay === n)); store.set("desk", DESK); fitDesk(); if (deskPanes[0]) Draw.coin = deskPanes[0].cfg.coin; paintTools();
 }
+// charts fill what's left of the screen, so the time axis is always in view
+function fitDesk(){
+  const host = $("panes"); if (!host.offsetParent) return; const wide = innerWidth > 860, n = DESK.lay, room = innerHeight - host.getBoundingClientRect().top - scrollY - 14;
+  host.style.setProperty("--ph", wide ? Math.max(n === 4 ? 238 : 380, n === 4 ? (room - 8) / 2 : room) + "px" : "");
+}
+window.addEventListener("resize", fitDesk); setInterval(fitDesk, 1000);
 document.querySelectorAll("[data-lay]").forEach(b => b.onclick = () => layDesk(+b.dataset.lay));
 let livePane = null;
 function liveCandles(){ if (!livePane){ const c = store.get("live_candles", {tf: 15}); c.coin = (S && S.coin) || "btc"; livePane = new Pane($("livePane"), c, () => store.set("live_candles", {tf: c.tf})); livePane.el.classList.add("solo"); } Draw.coin = livePane.cfg.coin; paintTools(); }
@@ -275,6 +290,7 @@ async function quoteTicket(){ const side = PT.side, amt = PT.amt; try { const q 
 function setPractice(d){
   const old = PT.st; PT.st = d;
   if (old) for (const o of old.open){ const f = d.done.find(x => x.id === o.id); if (f && f.status !== "sold") toast(`Practice: ${f.side === "YES" ? "UP" : "DOWN"} ${f.status}. ${money(f.pnl)}.`, f.pnl > 0 ? "up" : "down"); }
+  const t = $("tab-practice"), name = "Practice" + (d.open.length ? ` (${d.open.length})` : ""); if (t.textContent !== name) t.textContent = name;
   renderTickets(); if (location.hash === "#practice") renderPractice();
 }
 async function loadPractice(){ try { setPractice(await get("/api/practice")); } catch (e) {} }
