@@ -956,31 +956,32 @@ async function loadProof(){
   let d; try { d = await get("/api/proof"); } catch (e) { setText("prText", "Couldn't load the proof record."); return; }
   const v = d.verdict || {};
   document.querySelector("[data-page=proof]").classList.toggle("quiet", !d.n);
-  const TITLE = {collecting: d.n ? "Still collecting" : "No proof yet", go_small: "Good enough to go small", proven: "Proven live", stop: "Stop. It isn't working live"};
-  setText("prStage", TITLE[v.stage] || v.label || "–", v.stage || ""); setText("prText", d.n ? v.text || "" : "No grade-A call has settled live yet. When one does, its result, the running average and the chart show up here, wins and losses alike.");
+  const TITLE = {collecting: d.n ? "Still collecting" : "No proof yet", go_small: "Good enough to go small", proven: "Proven live", stop: "Stop. It isn't working live", shelved: "Shelved: too few calls"};
+  setText("prStage", TITLE[v.stage] || v.label || "–", v.stage || ""); setText("prText", d.n || v.stage === "shelved" ? v.text || "" : "No grade-A call has settled live yet. When one does, its result, the running average and the chart show up here, wins and losses alike.");
   setText("prN", String(d.n || 0)); setText("prWin", d.n ? `${d.wins}, or ${Math.round(100 * d.wins / d.n)}%` : "–");
   setText("prAvg", sc(d.avg), cls(d.avg)); setText("prRange", d.lo == null ? "–" : `${sc(d.lo)} to ${sc(d.hi)}`);
-  const goal = Math.max(d.needed || 355, d.n || 0), L = d.lines || {};
+  const L = d.lines || {}, goal = L.look_n || 200, mk = d.mark || {};
+  setText("prMark", sc(mk.avg), cls(mk.avg)); setText("prBank", "$" + (d.bank == null ? 1 : d.bank).toFixed(2));
   $("prBar").style.width = Math.min(100, 100 * (d.n || 0) / goal) + "%";
-  $("prTick").style.left = Math.min(100, 100 * (L.check_n || 100) / goal) + "%";
-  setText("prProg", `${d.n || 0} of about ${goal} calls needed`);
-  setText("prNeed", (d.n || 0) < (L.check_n || 100) ? `First check at ${L.check_n || 100} calls` : "Past the first check");
+  $("prTick").style.left = 100 * (L.early_stop_n || 30) / goal + "%";
+  setText("prProg", `${Math.min(d.n || 0, goal)} of ${goal} rounds to the one look`);
+  setText("prNeed", d.pace == null ? "" : `Recent pace: about ${Math.round(d.pace)} in 8 weeks`);
   // running average chart
   const all = d.series || [], skip = all.length > 8 ? 4 : 0, pts = all.slice(skip), vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));   // the first few calls are noise: don't let them set the scale
   const ext = vis.flatMap(p => [p.avg, p.lo, p.hi]).filter(v => v != null);
   plot("prPlot", {x: pts.length, y: [Math.max(-.35, Math.min(-.06, ...ext) - .02), Math.min(.35, Math.max(.1, ...ext) + .02)], line: pts.map(p => p.avg), band: pts.map(p => p.lo == null ? null : [p.lo, p.hi]), fmt: v => sc(v),
-    refs: [{v: L.backtest || .05, text: "Test +5¢", color: "#46D79F", dash: 1}, {v: L.stop_upper || .02, text: "+2¢", color: "#F2BE5C", dash: 1}, {v: 0, text: "0¢", color: "#9A90BB"}],
-    tip: i => `After ${i + 1 + skip} calls: ${sc(pts[i].avg)}` + (pts[i].lo == null ? "" : `, range ${sc(pts[i].lo)} to ${sc(pts[i].hi)}`), empty: "The line starts once two grade-A calls settle."});
+    refs: [{v: L.backtest || .05, text: "Test +5¢", color: "#46D79F", dash: 1}, {v: 0, text: "0¢", color: "#9A90BB"}],
+    tip: i => `After ${i + 1 + skip} rounds: ${sc(pts[i].avg)}` + (pts[i].lo == null ? "" : `, range ${sc(pts[i].lo)} to ${sc(pts[i].hi)}`), empty: "The line starts once two grade-A calls settle."});
   await loadReports(); const f = fade();
   $("fadeBox").hidden = !(f && f.quiet);
-  if (f) setText("fadeText", `Only ${f.recent} of the ${f.total} grade-A calls in the full-year test came in the last 3 months. At that pace this won't reach ${L.check_n || 100} calls any time soon.`);
+  if (f) setText("fadeText", `Only ${f.recent} of the ${f.total} grade-A calls in the full-year test came in the last 3 months. At that pace this won't reach ${goal} rounds any time soon.`);
   // latest calls
   $("prRows").innerHTML = (d.recent || []).map(r => `<tr>
     <td>${esc(new Date(r.opened_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td>
     <td>${esc((r.coin || "").toUpperCase())}</td><td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td>
     <td class="num">${Math.round(r.price * 100)}¢</td><td class="num">${r.secs_left == null ? "–" : Math.round(r.secs_left / 60) + " min"}</td>
-    <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
-    || '<tr><td colspan="7" class="dim">Settled grade-A calls will be listed here.</td></tr>';
+    <td class="num">${r.ask_size == null ? "–" : Math.round(r.ask_size)}</td><td class="num ${cls(r.mark)}">${sc(r.mark)}</td><td class="num ${cls(r.pnl)}">${sc(r.pnl)}</td></tr>`).join("")
+    || '<tr><td colspan="8" class="dim">Settled grade-A calls will be listed here.</td></tr>';
   // coins
   $("prCoins").innerHTML = (d.coins || []).map(c => `<div class="kv"><span>${esc(c.name)}
       <span class="tag ${c.counts ? "yes" : "off"}">${c.counts ? "counts" : "not counted yet"}</span>
@@ -989,7 +990,7 @@ async function loadProof(){
       ${!c.counts && c.backtest ? `<div class="note" style="margin:-2px 0 4px">${esc(c.backtest.why)}</div>` : ""}
       ${c.older_rules ? `<div class="note" style="margin:-2px 0 4px">${c.older_rules} calls from older rules not counted</div>` : ""}`).join("");
   const fl = d.fills || {};
-  setText("prFillK", fl.known ? `${fl.known} of ${d.n}` : "None yet"); setText("prFillA", fl.avg_size == null ? "–" : Math.round(fl.avg_size) + " contracts");
+  setText("prFillK", fl.known ? `${fl.known} of ${d.calls}` : "None yet"); setText("prFillA", fl.avg_size == null ? "–" : Math.round(fl.avg_size) + " contracts");
   setText("prFillT", fl.known ? `${fl.thin} of ${fl.known}` : "–", fl.known && fl.thin / fl.known > .25 ? "warn" : "");
 }
 

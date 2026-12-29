@@ -306,22 +306,24 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
         <h1 id="prStage">Proof</h1>
         <p class="why" id="prText">Loading…</p>
         <div class="figs">
-          <div><span>Settled grade-A calls</span><b id="prN">–</b></div>
+          <div><span>Grade-A rounds settled</span><b id="prN">–</b></div>
           <div><span>Won</span><b id="prWin">–</b></div>
           <div><span>Average per contract</span><b id="prAvg">–</b></div>
           <div><span>95% range</span><b id="prRange">–</b></div>
+          <div><span>60 seconds later</span><b id="prMark">–</b></div>
+          <div><span>Pretend $1 is now</span><b id="prBank">–</b></div>
         </div>
         <div class="progress" aria-hidden="true"><i id="prBar"></i><span class="tick" id="prTick"></span></div>
         <div class="proglbl"><span id="prProg">–</span><span id="prNeed">–</span></div>
       </div>
       <div class="sec">
-        <div class="head"><h2>Average per contract as calls add up</h2><p>Proven when the whole shaded band is above zero.</p></div>
+        <div class="head"><h2>Average per contract as rounds add up</h2><p>The shaded band is the 95% range. It decides only the early stop.</p></div>
         <div class="plot tall" id="prPlot" role="img" aria-label="Running average per contract"></div>
       </div>
       <div class="sec">
         <div class="head"><h2>Latest grade-A calls</h2><p>Only calls made under the current rules count.</p></div>
         <div class="tbl"><table>
-          <thead><tr><th>Called</th><th>Coin</th><th>Side</th><th class="num">Price</th><th class="num">Time left</th><th class="num">For sale</th><th class="num">Result</th></tr></thead>
+          <thead><tr><th>Called</th><th>Coin</th><th>Side</th><th class="num">Price</th><th class="num">Time left</th><th class="num">For sale</th><th class="num">60 s later</th><th class="num">Result</th></tr></thead>
           <tbody id="prRows"></tbody>
         </table></div>
       </div>
@@ -329,14 +331,14 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     <div class="sidebar">
       <section id="fadeBox" hidden><h2>Grade-A calls have slowed down</h2><p class="dim" id="fadeText"></p><p style="margin-top:6px"><a href="#backtests">See it month by month</a></p></section>
       <section>
-        <h2>The rules, set Dec 19</h2>
-        <p class="note" style="margin-bottom:6px">Picked before any results came in. They don't move.</p>
-        <div class="kv"><span>Full-year backtest</span><span>+5¢</span></div>
-        <div class="kv"><span>First check</span><span>100 calls</span></div>
-        <div class="kv"><span>Stop</span><span>average under 0¢, or<br>top of range under +2¢</span></div>
-        <div class="kv"><span>Stop early (30+ calls)</span><span>whole range under 0¢</span></div>
-        <div class="kv"><span>Go small, 1 contract</span><span>average +2¢ or more</span></div>
-        <div class="kv"><span>Proven</span><span>whole range above 0¢</span></div>
+        <h2>The rules, set Dec 28</h2>
+        <p class="note" style="margin-bottom:6px">Picked before any results came in. They don't move, and the first one reached decides.</p>
+        <div class="kv"><span>Shelved</span><span>recent pace under<br>200 rounds in 8 weeks</span></div>
+        <div class="kv"><span>Stop (30+ rounds)</span><span>whole range under 0¢</span></div>
+        <div class="kv"><span>Go small, 1 contract</span><span>one look at 200 rounds</span></div>
+        <div class="kv"><span>Proven</span><span>pretend $1 reaches $20</span></div>
+        <p class="note" style="margin-top:6px"><b>The one look:</b> Kalshi's price 60 seconds after each call, minus what you'd have paid and the fee, must be above zero across its whole range, and the average result must be 0¢ or better. If not, it stops.</p>
+        <p class="note" style="margin-top:6px"><b>The pretend $1</b> grows or shrinks a little with every result. With no edge it gets to $20 at most 1 time in 20, however often you look.</p>
       </section>
       <section>
         <h2>Coins</h2>

@@ -313,6 +313,7 @@ details summary::-webkit-details-marker{display:none}
 .proofhero h1{font-size:var(--s6);font-stretch:118%;letter-spacing:-.022em;line-height:1.05;font-weight:680}
 .proofhero h1.stop{color:var(--down)}.proofhero h1.proven{color:var(--up)}.proofhero h1.go_small{color:var(--warn)}
 .proofhero .why{margin:8px 0 24px}
+@media (min-width:761px){.proofhero .figs{display:grid;grid-template-columns:repeat(3,1fr)}.proofhero .figs>div:nth-child(3n+1){padding-left:0;border:0}}
 .progress{position:relative;height:10px;margin:26px 0 8px;border-radius:var(--pill);background:var(--raise)}
 .progress i{position:absolute;inset:0 auto 0 0;border-radius:var(--pill);background:var(--bot)}
 .progress .tick{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--warn)}

@@ -53,6 +53,8 @@ class CallLog:
             self.db.execute("ALTER TABLE calls ADD COLUMN rules_sig TEXT")
         if "ask_size" not in cols:       # contracts sitting at that ask (could you really have bought?)
             self.db.execute("ALTER TABLE calls ADD COLUMN ask_size REAL")
+        if "mid60" not in cols:          # Kalshi's middle YES price about 60 s after the call (see proof.py)
+            self.db.execute("ALTER TABLE calls ADD COLUMN mid60 REAL")
         self.db.commit()
 
     def made(self, ticker: str, strategy: str) -> bool:
@@ -80,6 +82,17 @@ class CallLog:
                               [c[k] for k in cols])
         self.db.commit()
         return {**c, "id": cur.lastrowid}
+
+    def mark(self, ticker: str, now: float, yes_bid: float | None, yes_ask: float | None) -> int:
+        """Note Kalshi's middle price 60 s after a call, once. Only a real two-sided price counts (5¢ wide at most),
+        and only within 15 s of the minute: a later price would not be the same test."""
+        if yes_bid is None or yes_ask is None or not 0 <= yes_ask - yes_bid <= 0.05 + 1e-9:
+            return 0
+        n = self.db.execute("UPDATE calls SET mid60=? WHERE ticker=? AND mid60 IS NULL AND opened_ts BETWEEN ? AND ?",
+                            [(yes_bid + yes_ask) / 2, ticker, now - 75, now - 60]).rowcount
+        if n:
+            self.db.commit()
+        return n
 
     def settle(self, ticker: str, result: str) -> int:
         rows = self.db.execute("SELECT * FROM calls WHERE ticker=? AND result=''", [ticker]).fetchall()
