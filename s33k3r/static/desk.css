@@ -227,3 +227,31 @@ button.coin svg{width:11px;height:11px;fill:none;stroke:var(--text2);stroke-widt
 /* Kalshi beside Polymarket */
 .vs{width:100%;border-collapse:collapse}.vs th,.vs td{padding:5px 0;font-weight:750}.vs thead th{font-size:11px;font-weight:650;color:var(--text2)}
 .vs tbody th{text-align:left}.vs tbody td{font-size:15px}.vs tbody tr+tr>*{border-top:1px solid var(--line)}
+
+/* ================================================================= GLASS
+   Glossy panes over soft coloured light. The shine is painted, not blurred: blurring every card would slow the page down,
+   and the light behind them is already soft. Real blur is kept for things that float over text (coin list, pop-ups). */
+:root{--gloss:linear-gradient(180deg,rgba(255,255,255,.105),rgba(255,255,255,.03) 34px,rgba(255,255,255,0) 90px);
+  --edge:inset 0 1px 0 rgba(255,255,255,.24),inset 0 0 0 1px rgba(255,255,255,.025),inset 0 -14px 26px -22px rgba(176,150,255,.45);
+  --shine:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.09) 47%,rgba(255,255,255,0) 52%,rgba(255,255,255,.07))}
+body{background:none}      /* a solid body hid the light behind the panes */
+body::after{background:radial-gradient(42vw 46vh at 22% 30%,rgba(122,88,255,.30),transparent 70%),radial-gradient(38vw 46vh at 80% 46%,rgba(206,84,220,.17),transparent 70%),radial-gradient(48vw 38vh at 48% 76%,rgba(58,112,255,.19),transparent 70%)}
+header{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.01) 60%),rgba(13,10,28,.94);backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom-color:rgba(200,188,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+.card,.mc,.cp{background:radial-gradient(75% 110px at 16% 0,rgba(196,180,255,.15),transparent 72%),var(--gloss),rgba(20,16,40,.56);border-color:rgba(196,182,255,.19);
+  box-shadow:var(--edge),0 22px 44px -28px #000;backdrop-filter:none;-webkit-backdrop-filter:none}
+.card.hero{background:radial-gradient(75% 110px at 16% 0,rgba(196,180,255,.24),transparent 72%),var(--gloss),rgba(34,26,72,.56);border-color:rgba(196,182,255,.28);box-shadow:var(--edge),0 22px 44px -28px #000}
+.card.hero.take{border-color:var(--accent);box-shadow:var(--edge),0 0 38px -10px var(--accent-glow)}
+nav,.seg,.tseg,.card .tools,.tools{background:linear-gradient(180deg,rgba(0,0,0,.26),rgba(255,255,255,.035));border-color:rgba(196,182,255,.14);box-shadow:inset 0 2px 5px -2px rgba(0,0,0,.6)}
+.navind,.seg button[aria-pressed="true"],.alertbtn.on,.tools button[aria-pressed=true]:not(.ink){background:var(--shine),rgba(116,94,226,.66);color:#fff;box-shadow:inset 0 0 0 1px rgba(206,194,255,.34),0 5px 14px -7px rgba(124,98,255,.95)}
+.btn,.layers button,.coin,button.coin,.alertbtn:not(.on),.amts button,.amts label,.schip,.ladder>*{background:linear-gradient(180deg,rgba(255,255,255,.115),rgba(255,255,255,.03) 50%,rgba(255,255,255,.05));border-color:rgba(196,182,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.btn:hover,.layers button:hover,button.coin:hover{background:linear-gradient(180deg,rgba(255,255,255,.19),rgba(255,255,255,.06) 50%,rgba(255,255,255,.09))}
+.layers button[aria-pressed="true"]{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(155,135,255,.15) 50%,rgba(155,135,255,.2))}
+.amts button[aria-pressed=true]{background:var(--shine),rgba(116,94,226,.55);color:#fff}
+.grade.a{background:var(--shine),var(--accent);box-shadow:0 0 22px -5px var(--accent-glow)}
+.pill,.rchip{background-image:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,0) 55%)}
+.buy:not(:disabled){background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.08) 48%,rgba(0,0,0,.05) 52%,rgba(255,255,255,.1))}
+[data-page=live] .buy:not(:disabled){background-image:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,0) 55%)}
+.mside div{background-image:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 55%)}
+.tbar i,.strip .odds .bar i,.pbar i,.pbar{background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 60%)}
+.coinmenu,.toast,.stamp{background:var(--gloss),rgba(24,18,48,.78);border-color:rgba(196,182,255,.26);backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+@media (prefers-reduced-transparency:reduce){.card,.mc,.cp,.card.hero,.coinmenu,.toast,.stamp,header{background:#14102A}}

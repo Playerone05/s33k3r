@@ -324,3 +324,12 @@ def test_scripts_and_styles_carry_a_version():
     page = TestClient(app).get("/").text
     links = re.findall(r'"/static/(?:app|desk)\.(?:js|css)(\?v=\w+)?"', page)
     assert len(links) == 4 and all(links) and len(set(links)) == 1
+
+
+def test_fonts_ship_with_the_bot():
+    """The page must look the same offline: nothing is fetched from Google."""
+    import re
+    from s33k3r.app import STATIC
+    assert "fonts.googleapis" not in (STATIC / "app.html").read_text()
+    files = re.findall(r"url\(/static/(fonts/[\w-]+\.woff2)\)", (STATIC / "app.css").read_text())
+    assert len(files) == 2 and all((STATIC / f).stat().st_size > 10_000 for f in files)

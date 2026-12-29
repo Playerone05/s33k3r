@@ -1,6 +1,9 @@
 /* s33k3r — deep glass terminal, compact. Indigo-black depth, violet accent, mono-forward technical type.
    Up stays green, down stays red; violet is the UI frame / active / grade.
    Spacing scale: 4 / 8 / 12 / 16 px. One gap (--gap) between every panel so edges line up. */
+/* both fonts ship with the bot, so it looks the same offline (licences in static/fonts) */
+@font-face{font-family:Rubik;font-weight:300 900;font-display:swap;src:url(/static/fonts/rubik.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:100 800;font-display:swap;src:url(/static/fonts/jetbrains-mono.woff2) format("woff2")}
 :root{
   --bg:#07060E; --bg2:#0B0917;
   --glass-top:rgba(150,135,255,.065); --glass-bot:rgba(150,135,255,.02);
@@ -10,7 +13,7 @@
   --up:#42E29B; --up-glow:rgba(66,226,155,.45); --down:#FB7185; --down-glow:rgba(251,113,133,.45);
   --amber:#F6C560;
   --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
-  --sans:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;
+  --sans:Rubik,system-ui,-apple-system,Segoe UI,sans-serif;
   --gap:12px; --pad:14px 16px; --r:20px; --r2:14px;
   --side:360px; --chart-h:300px;
 }
