@@ -4,7 +4,7 @@ The morning run takes the FIRST unchecked task, does only that one, and opens a 
 Quincy changes the order whenever he likes.
 
 ## Before selling
-- [ ] Public view-only mode (first trial run)
+- [x] Public view-only mode (first trial run)
 - [ ] Paywall: check the Whop subscription (payment code: ask Quincy before writing it)
 - [ ] Each customer gets their own practice account
 - [ ] HTTPS in front of public mode only

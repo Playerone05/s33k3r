@@ -16,3 +16,4 @@ requirements.txt
 deploy/*
 .claude/*
 .github/*
+s33k3r/public.py
