@@ -685,7 +685,7 @@ async function loadMonth(){
   setText("pfErr", pf.error ? "The key in .env didn't load: " + pf.error : "");
   setText("pfTotal", pf.total == null ? "–" : dollars(pf.total));
   setText("pfCash", pf.cash == null ? "" : `${dollars(pf.cash)} cash, ${dollars(pf.value || 0)} in positions`);
-  renderPositions(pf);
+  renderPositions(pf); loadJournal();
   if (!connected){ monthRows = []; renderMonth(a, b); return; }
   try { const r = await get(`/api/portfolio/settlements?start=${a.getTime() / 1000}&end=${b.getTime() / 1000}`); monthRows = r.rows || []; }
   catch (e) { monthRows = []; }
@@ -767,6 +767,36 @@ function renderMonth(a, b){
       <path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.2" style="filter:drop-shadow(0 0 6px rgba(155,135,255,.6))"/>`;
     $("runSvg").setAttribute("aria-label", "Running profit this month, now " + money(run));
   } else $("runSvg").innerHTML = "";
+}
+
+// ================================================================= TRADE JOURNAL
+let jrDays = 30, jrAt = 0;
+document.querySelector('[data-page="portfolio"]').append($("jrTpl").content);
+document.querySelectorAll("[data-jr]").forEach(b => b.onclick = () => { jrDays = +b.dataset.jr; document.querySelectorAll("[data-jr]").forEach(x => x.setAttribute("aria-pressed", x === b)); jrAt = 0; loadJournal(); });
+const JR_WORD = {none: "", few: "too few", unclear: "could be luck", good: "good so far", bad: "losing"};
+function jrTable(title, rows){
+  rows = rows.filter(r => r.n); if (!rows.length) return "";
+  const top = Math.max(...rows.map(r => Math.abs(r.pnl)), .01);
+  return `<div><h3>${title}</h3><table class="jrt"><thead><tr><th></th><th class="num">Rounds</th><th class="num">Won</th><th class="num">Profit</th><th></th></tr></thead><tbody>` + rows.map(r =>
+    `<tr><th scope="row">${esc(r.name)}<i class="${r.pnl >= 0 ? "u" : "d"}" style="width:${(Math.abs(r.pnl) / top * 100).toFixed(1)}%"></i></th><td class="num">${r.n}</td><td class="num">${Math.round(r.wins / r.n * 100)}%</td>
+    <td class="num mono ${cls(r.pnl)}">${money(r.pnl)}</td><td class="jrv ${r.verdict === "bad" ? "down" : r.verdict === "good" ? "up" : "dim3"}">${JR_WORD[r.verdict]}</td></tr>`).join("") + "</tbody></table></div>";
+}
+async function loadJournal(){
+  if (Date.now() - jrAt < 60000) return; jrAt = Date.now();
+  const days = jrDays; let d;
+  try { d = await get(`/api/journal?days=${days}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`); }
+  catch (e) { jrAt = 0; $("jrBody").hidden = true; $("jrEmpty").hidden = false; setText("jrEmpty", "Can't read your trades from Kalshi right now. Trying again in a minute."); return; }
+  if (days !== jrDays) return;
+  const T = d.total, none = !d.connected || !T.n;
+  $("jrBody").hidden = none; $("jrEmpty").hidden = !none;
+  if (none){ setText("jrEmpty", d.connected ? "No finished trades in this period." : "Connect your Kalshi account to fill your journal."); return; }
+  setText("jrLbl", d.sample ? "made-up trades (sim mode)" : "what your own trades say");
+  setText("jrPnl", money(T.pnl), cls(T.pnl)); setText("jrN", `${T.n} rounds` + (d.all_read ? "" : ", newest only"));
+  setText("jrFees", dollars(d.fees)); setText("jrBefore", `${money(d.before_fees)} before fees`);
+  setText("jrWin", d.win == null ? "–" : pct(d.win)); setText("jrNeed", d.need == null ? "" : `needed about ${Math.ceil(d.need * 100)}%`);
+  setText("jrEach", money(T.each), cls(T.each));
+  $("jrLess").innerHTML = d.lessons.map(x => `<li>${esc(x)}</li>`).join("");
+  $("jrGrid").innerHTML = jrTable("Price you paid", d.price) + jrTable("Time of day", d.hour) + jrTable("Side", d.side) + jrTable("After a loss", d.after_loss) + jrTable("Market", d.market);
 }
 
 // ================================================================= STRATEGIES

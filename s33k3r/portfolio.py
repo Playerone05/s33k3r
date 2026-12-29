@@ -81,7 +81,7 @@ def settlement_rows(settles: list[dict]) -> list[dict]:
         rows.append({"ticker": s.get("ticker"), "result": result,
                      "ts": parse_ts(s.get("settled_time")) or 0, "cost": cost, "revenue": revenue,
                      "fees": fee, "pnl": revenue - cost - fee,
-                     "side": side, "contracts": max(yes_n, no_n)})
+                     "side": side, "contracts": max(yes_n, no_n), "both": min(yes_n, no_n) > 0})
     rows.sort(key=lambda r: r["ts"], reverse=True)
     return rows
 

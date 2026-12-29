@@ -803,8 +803,23 @@ class Engine:
         raw = await pf._all("/portfolio/settlements", "settlements",
                             {"min_ts": int(start), "max_ts": int(end)}, max_pages=25)
         out = {"connected": True, "rows": settlement_rows(raw)}
+        self._settle_cache = {k: v for k, v in self._settle_cache.items() if time.time() - v[0] < 600}
         self._settle_cache[key] = (time.time(), out)
         return out
+
+    async def journal(self, days: int, tz: str) -> dict:
+        """What your own settled trades say, over the last `days` days."""
+        from . import journal as jr
+        now = time.time()
+        if config.SIM:
+            rows, full = [r for r in jr.sample(now) if r["ts"] >= now - days * 86400], True
+        else:
+            end = (now // 60 + 1) * 60
+            got = await self.settlements(end - days * 86400, end)
+            if not got["connected"]:
+                return {"connected": False}
+            rows, full = got["rows"], len(got["rows"]) < 5000       # 25 pages of 200 is all that's read
+        return {"connected": True, "sample": config.SIM, "days": days, "all_read": full, **jr.build(rows, tz)}
 
     # dashboard chart views: how far back, candle size, seconds per point on the line
     VIEWS = {"15m": (900, 60, 5), "1H": (3600, 60, 20), "4H": (14400, 300, 300)}

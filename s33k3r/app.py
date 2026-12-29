@@ -57,6 +57,19 @@ async def settlements(start: float, end: float):
 
 # Everything that reads the bot's database is "async def" on purpose: those run on the bot's own thread. Plain "def" pages
 # run on others, and two threads sharing one SQLite connection gave broken answers (seen Dec 29, 2026).
+@app.get("/api/journal")
+async def journal(days: int = 30, tz: str = "UTC"):
+    from zoneinfo import ZoneInfo
+    try:
+        ZoneInfo(tz)
+    except Exception:  # noqa: BLE001  an unknown time zone shouldn't blank the page
+        tz = "UTC"
+    try:
+        return await engine.journal(max(1, min(days, 365)), tz)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kalshi didn't answer ({type(e).__name__}).") from None
+
+
 @app.get("/api/state")
 async def state():
     return engine.state()

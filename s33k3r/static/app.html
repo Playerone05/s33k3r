@@ -353,6 +353,24 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
   </div>
 </section>
 
+<!-- the journal sits on the Portfolio page: app.js moves it there -->
+<template id="jrTpl"><div class="card" id="jr">
+  <div class="title-row"><h2>Trade journal</h2><span class="lbl" id="jrLbl">what your own trades say</span><span class="grow"></span>
+    <div class="seg" role="group" aria-label="How far back"><button type="button" data-jr="30" aria-pressed="true">30 days</button><button type="button" data-jr="90" aria-pressed="false">90 days</button><button type="button" data-jr="365" aria-pressed="false">1 year</button></div></div>
+  <p class="empty" id="jrEmpty">Loading your trades…</p>
+  <div id="jrBody" hidden>
+    <div class="jrtop">
+      <div><span class="lbl">Profit after fees</span><b id="jrPnl">–</b><span class="note" id="jrN"></span></div>
+      <div><span class="lbl">Fees paid</span><b id="jrFees">–</b><span class="note" id="jrBefore"></span></div>
+      <div><span class="lbl">Rounds won</span><b id="jrWin">–</b><span class="note" id="jrNeed"></span></div>
+      <div><span class="lbl">Average round</span><b id="jrEach">–</b><span class="note">after fees</span></div>
+    </div>
+    <ul class="jrless" id="jrLess"></ul>
+    <div class="jrgrid" id="jrGrid"></div>
+    <p class="note">"Too few" means under 20 rounds. "Could be luck" means the result isn't clearly above or below zero.</p>
+  </div>
+</div></template>
+
 <!-- ============================================================ STRATEGIES -->
 <section class="page" data-page="strategies" aria-label="Strategies">
   <div>

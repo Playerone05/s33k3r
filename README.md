@@ -227,6 +227,19 @@ grade or Proof number uses it. `s33k poly` shows the spreads and how often a pri
 5 seconds later. Wait for at least 14 days. Keep the recordings private: Polymarket's agreement doesn't allow passing its
 data on. Turn it off with `USE_POLYMARKET=0` in `.env`.
 
+## Trade journal
+
+At the bottom of the Portfolio page: your own settled Kalshi trades by price paid, time of day, side, market and "after a
+loss", with the win rate you needed to break even. It needs your key in `.env` and stays on this computer. It only calls
+something a pattern when luck is a poor explanation.
+
+## Other markets: the scout
+
+`s33k scout` checks every Kalshi category (sports, weather, entertainment, politics…) for one thing: did resting limit
+orders at 50 to 97¢ make money in the last 60 days, after fees? The rule and the pass lines are written at the top of
+`s33k3r/scout.py` and were set before any result. Public data, no key, no orders. A pass means "test it with pretend
+orders", never "trade it".
+
 ## Get an alert when it stops recording
 
 1. Make a free account at healthchecks.io and add a check: period 5 minutes, grace 5 minutes. Pick how it should reach you.
