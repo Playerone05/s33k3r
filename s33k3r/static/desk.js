@@ -349,7 +349,7 @@ window.addEventListener("resize", () => { if (location.hash === "#practice") ren
 
 // ================================================================= RESULTS (earned grades: see earned.py)
 const RS = {grade: "", coin: "", days: "0", setup: "", n: 0, d: null}, GRADE_NAME = {A: "Proven", B: "Promising", C: "Testing", retired: "Retired"};
-const eg = g => g === "retired" ? '<span class="tag off">Retired</span>' : g ? `<span class="grade xs ${g.toLowerCase()}" title="${GRADE_NAME[g]}">${g}</span>` : '<span class="dim3" title="Made before counting started, or under older rules">–</span>';
+const eg = g => g === "retired" ? '<span class="tag off">Retired</span>' : g ? `<span class="grade xs ${g.toLowerCase()}" title="${GRADE_NAME[g]}">${g}</span>` : '<span class="dim3" title="Made before counting started">–</span>';
 const coinName = c => ({btc: "Bitcoin", eth: "Ethereum", sol: "Solana", xrp: "XRP", doge: "Dogecoin", bnb: "BNB", hype: "Hyperliquid"}[c] || String(c).toUpperCase());
 const rangeText = x => !x.n ? "–" : x.n < 30 || x.lo == null ? "too few yet" : `${sc(x.lo)} to ${sc(x.hi)}`;
 async function loadResults(){
@@ -368,7 +368,7 @@ function renderResults(){
     || '<tr><td colspan="7" class="dim">Switch on a strategy and it shows up here.</td></tr>';
   $("rsRules").innerHTML = [["A", `At least ${L.a_from} rounds and clearly ahead after fees. In our simulations, a setup with no edge got here less than 1 time in 100.`], ["B", "Ahead so far, but it could still be luck. Watch only."],
     ["C", "Where every setup starts. Too few rounds, or no clear sign yet."], ["retired", "Clearly behind after fees. New rules start a new record."]].map(([g, t]) => `<dt>${eg(g)}</dt><dd>${t}</dd>`).join("")
-    + `<dd class="full">Grades are checked at ${L.first}, 200, 400, 800 rounds and so on, never after every call. The newer half has to be ahead too. An A or B is taken away if the latest ${L.recent} rounds clearly lost. These grades are separate from the A, B and C on a live call, which only show how big the gap to Kalshi's price is. A past record doesn't promise future profit.</dd>`;
+    + `<dd class="full">Grades are checked at ${L.first}, 200, 400, 800 rounds and so on, never after every call. The newer half has to be ahead too. An A or B is taken away if the latest ${L.recent} rounds clearly lost. Even a real edge can lose its grade for a while. These grades are separate from the A, B and C on a live call, which only show how big the gap to Kalshi's price is. A past record doesn't promise future profit.</dd>`;
   const seg = $("rsCoins"), key = d.coins.join(); seg.hidden = !many;
   if (seg.dataset.h !== key){ seg.dataset.h = key; seg.innerHTML = ["", ...d.coins].map(c => `<button type="button" data-v="${esc(c)}" aria-pressed="${RS.coin === c}">${c ? esc(coinName(c)) : "All coins"}</button>`).join(""); }
   const sel = $("rsSetup"), sk = JSON.stringify(d.setups);

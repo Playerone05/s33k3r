@@ -201,7 +201,7 @@ async def proof_csv():
 @app.get("/api/results")
 def results_data(days: int = 0, coin: str = "", grade: str = "", setup: str = ""):
     coins = list(dict.fromkeys([config.COIN, *config.WATCH_COINS]))
-    if days < 0 or grade not in ("", *earned.NAMES) or (coin and coin not in coins):
+    if not 0 <= days <= 3650 or grade not in ("", *earned.NAMES) or (coin and coin not in coins):
         raise HTTPException(400, "Unknown filter.")
     return earned.results(coins, days, coin, grade, setup)
 
