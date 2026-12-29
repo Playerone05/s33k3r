@@ -261,8 +261,8 @@ document.querySelectorAll("[data-ticket]").forEach((el, i) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.side){ PT.side = b.dataset.side; quoteTicket(); }
     else if (b.dataset.amt){ PT.amt = +b.dataset.amt; document.querySelectorAll(".ticket input").forEach(x => x.value = ""); store.set("practice_amt", PT.amt); quoteTicket(); }
-    else if (b.dataset.sell) act("sell", {id: +b.dataset.sell}, d => toast(`Sold for ${dollars(d.done.paid)}. ${money(d.done.pnl)}.`, d.done.pnl >= 0 ? "up" : "down"));
-    else if (b.dataset.k === "buy"){ b.classList.remove("tear"); void b.offsetWidth; b.classList.add("tear"); const w = PT.side === "YES" ? "UP" : "DOWN"; act("buy", {side: PT.side, dollars: PT.amt}, d => toast(`Practice ticket: ${d.done.contracts} ${w} at ${cents(d.done.price)}.`)); }
+    else if (b.dataset.sell) act("sell", {id: +b.dataset.sell}, d => toast(`Sold for ${dollars(d.receipt.paid)}. ${money(d.receipt.pnl)}.`, d.receipt.pnl >= 0 ? "up" : "down"));
+    else if (b.dataset.k === "buy"){ b.classList.remove("tear"); void b.offsetWidth; b.classList.add("tear"); const w = PT.side === "YES" ? "UP" : "DOWN"; act("buy", {side: PT.side, dollars: PT.amt}, d => toast(`Practice ticket: ${d.receipt.contracts} ${w} at ${cents(d.receipt.price)}.`)); }
   });
   el.querySelector("input").addEventListener("input", e => { const v = +e.target.value; if (v > 0){ PT.amt = v; document.querySelectorAll(".ticket input").forEach(x => { if (x !== e.target) x.value = e.target.value; }); quoteTicket(); } });
 });
