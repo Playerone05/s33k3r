@@ -9,12 +9,13 @@ you may show the exchange prices it uses (Coinbase and others) to paying custome
 don't promise profit. Whop doesn't allow "lifetime" plans.
 
 ## 1. Domain
-Where your domain's DNS is managed, add an **A** record: name `app`, value = the server's IP.
+In IONOS: **Domains & SSL** → gear next to findandyouwillseek.net → **DNS** → **Add record** → **A**.
+Host name `app`, value = your server's IP (in the IONOS Cloud Panel). Leave your other records alone.
 
 ## 2. Whop
 1. Create your product and its weekly, monthly or 1-year plans. Copy the product ID (`prod_...`).
 2. In the developer dashboard, create an app. Add this redirect address exactly:
-   `https://app.YOURDOMAIN.com/auth/callback`
+   `https://app.findandyouwillseek.net/auth/callback`
 3. Copy the app's client ID (`app_...`), client secret and an API key.
 
 ## 3. Server settings
@@ -25,7 +26,7 @@ WHOP_CLIENT_ID=app_...
 WHOP_CLIENT_SECRET=...
 WHOP_API_KEY=...
 WHOP_PRODUCT_ID=prod_...
-MEMBERS_URL=https://app.YOURDOMAIN.com
+MEMBERS_URL=https://app.findandyouwillseek.net
 SESSION_SECRET=paste the output of: openssl rand -hex 32
 ```
 
@@ -58,7 +59,7 @@ As root:
 
 ```
 apt install -y caddy
-printf 'app.YOURDOMAIN.com {\n    reverse_proxy 127.0.0.1:8080\n}\n' > /etc/caddy/Caddyfile
+printf 'app.findandyouwillseek.net {\n    reverse_proxy 127.0.0.1:8080\n}\n' > /etc/caddy/Caddyfile
 ufw allow 80,443/tcp
 systemctl reload caddy
 ```
