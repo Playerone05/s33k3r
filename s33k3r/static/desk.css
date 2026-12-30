@@ -279,3 +279,6 @@ td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
   [data-page=results] .stable .why{grid-row:2;grid-column:1/3;min-width:0;color:var(--text2)}
   [data-page=results] .stable td[colspan]{grid-column:1/-1}
 }
+
+/* nine pages in the menu: tighten it on laptop screens so the bar stays on one row */
+@media (min-width:1280px) and (max-width:1500px){header{gap:10px}nav a{padding:6px 8px;gap:5px}header .status{gap:9px}}

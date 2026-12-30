@@ -219,6 +219,6 @@ def test_proof_page_works_with_several_coins(tmp_path, monkeypatch):
     c = TestClient(app_mod.app)
     assert c.get("/api/proof").status_code == 200 and c.get("/api/proof.csv").status_code == 200
 
-    for bad in (f.read_text()[:80], "[]", '{"strategies": null}', "{}"):    # caught half-written, or not ours
-        f.write_text(bad)
-        assert proof.current_sig("eth", "early_blend") is None
+    for bad in (f.read_text()[:80], "[]", '{"strategies": null}', "{}"):    # caught half-written: keep the last setup read,
+        f.write_text(bad)                                                      # or calls under older rules would slip in
+        assert proof.current_sig("eth", "early_blend") == proof.rules_sig(rules)
