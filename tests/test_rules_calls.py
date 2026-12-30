@@ -97,4 +97,7 @@ def test_grade_a_by_edge_ignores_agreement_bonus():
     cl.settle("T1", "yes"); cl.settle("T2", "no")
     a = cl.grade_a_by_edge("early_blend")
     assert a["calls"] == 1 and a["right"] == 1                 # only the genuine edge-A call counts
-    assert cl.summary("early_blend")["by_grade"]["A"]["calls"] == 2   # stored grade (with agree) counts both
+    assert cl.summary("early_blend")["by_grade"]["A"]["calls"] == 1
+    db.execute("UPDATE calls SET grade='A' WHERE ticker='T2'")  # legacy bonus
+    assert cl.summary("early_blend")["by_grade"]["B"]["calls"] == 1
+    assert {c["ticker"]: c["grade"] for c in cl.markers(0)} == {"T1": "A", "T2": "B"}

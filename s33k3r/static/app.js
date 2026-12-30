@@ -236,6 +236,8 @@ function renderLive(){
     title = `Grade A: ${word}`; dot = sig0 === "YES" ? "ok" : "bad";
     why = f && f.quiet ? `Watch only. These made +5¢ a contract over the full-year test, but only ${f.recent} of ${f.total} came in the last 3 months.`
       : "Watch only until it's proven live. These made about +5¢ a contract in the full-year test.";
+  } else if (H && firing && !H.validated){
+    title = "Watch only"; dot = "warn"; why = "Early blend has not passed validation.";
   } else if (C){
     title = `${C.grade === "A" ? "Grade A" : "Called"}: ${C.side === "YES" ? "UP" : "DOWN"}`; grade = C.grade; dot = C.side === "YES" ? "ok" : "bad";
     why = C.grade === "A" ? "This round's call. Watch only until it's proven live." : "This round's call. It isn't grade A, so the bot is only watching it.";
@@ -256,7 +258,7 @@ function renderLive(){
   }
   // a plain reason beats "waiting": only while the bot could still have called this round
   const K = S.skip;
-  if (K && !take && !C && !/^No call|^No strategy|looks good$/.test(title)){ title = `Skip: ${K.short}`; why = K.why; dot = K.short === "price is old" ? "bad" : ""; }
+  if (K && !firing && !take && !C && !/^No call|^No strategy|looks good$/.test(title)){ title = `Skip: ${K.short}`; why = K.why; dot = K.short === "price is old" ? "bad" : ""; }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
   $("takePill").hidden = !take; $("callBar").classList.toggle("take", take); $("callBar").classList.toggle("called", !!C || take);
@@ -267,9 +269,9 @@ function renderLive(){
     const w = C.side === "YES" ? "UP" : "DOWN", now = cents(C.now_ask);
     setText("cbAt", clock(C.opened_ts)); setText("cbPrice", cents(C.price)); setText("cbPays", C.pays.toFixed(2) + "x"); setText("cbChance", pct(C.chance));
     rollText("cbNow", cents(C.now_ask), C.now_ask);
-    setText("callVerdict", ({none: `Nobody is selling ${w} right now.`, late: `Too late to buy. ${w} costs ${now} now, and it only made sense at ${cents(C.max_price)} or less.`,
+    setText("callVerdict", ({watch: "Watch only. Model validation is unconfirmed for this call.", none: `Nobody is selling ${w} right now.`, late: `Too late to buy. ${w} costs ${now} now, and it only made sense at ${cents(C.max_price)} or less.`,
       open: `${w} costs ${now} now. The call still holds at ${cents(C.max_price)} or less.`,
-      passed: `The moment to buy has passed. ${w} costs ${now} now` + (C.chance == null ? "." : `, and the bot gives it a ${pct(C.chance)} chance.`)})[C.status], "cv" + (C.status === "open" ? "" : " late"));
+      passed: `The moment to buy has passed. ${w} costs ${now} now` + (C.chance == null ? "." : `, and the bot gives it a ${pct(C.chance)} chance.`)})[C.validated ? C.status : "watch"], "cv" + (C.validated && C.status === "open" ? "" : " late"));
   }
   $("takeBox").hidden = !take;
   if (take){
@@ -277,7 +279,7 @@ function renderLive(){
     setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
     setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
   }
-  const mt = $("makerTip"); mt.hidden = !(!take && !C && firing && H.maker_price != null);
+  const mt = $("makerTip"); mt.hidden = !(H && H.validated && !take && !C && firing && H.maker_price != null);
   if (!mt.hidden) mt.innerHTML = `<b>Better entry:</b> a limit order at <b>${cents(H.maker_price)}</b> has ${sc(H.maker_edge)} edge. Buying now at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
   if (take && m.ticker !== lastTakeTicker){ lastTakeTicker = m.ticker;      // alert once per round
     if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Limit about ${cents(H.maker_price != null ? H.maker_price : H.taker_price)}. Watch only until proven.`); } }

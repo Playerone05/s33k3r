@@ -68,14 +68,14 @@ def test_setups_all_registered():
         assert name in setups.SETUPS and name in setups.NAMES
 
 
-def test_grade_tracks_edge_and_agreement():
+def test_grade_ignores_agreement():
     assert R.grade(0.07) == "A"
     assert R.grade(0.045) == "B"
     assert R.grade(0.025) == "C"
     assert R.grade(0.01) == "D"
     assert R.grade(None) is None
-    assert R.grade(0.045, agree=2) == "A"        # agreeing signals bump a B up to A
-    assert R.grade(0.03, agree=0) == "C" and R.grade(0.03, agree=1) == "B"
+    assert R.grade(0.045, agree=2) == "B"
+    assert R.grade(0.03, agree=0) == "C" and R.grade(0.03, agree=1) == "C"
 
 
 def test_new_entry_runs_through_evaluate():
@@ -88,3 +88,20 @@ def test_new_entry_runs_through_evaluate():
     assert R.evaluate(r, c)[0] == "NO TRADE"                      # setup went stale
     c["setups"] = {}
     assert "no Breakout setup yet" in R.evaluate(r, c)[1][0]
+
+
+def test_headline_requires_validation_and_grade_a():
+    from s33k3r.engine import Engine
+
+    bot = Engine.__new__(Engine)
+    bot.market = None
+    bot.strategies = [{"id": Engine.HEADLINE, "name": "Early blend", "active": True}]
+    state = {"signal": "YES", "egrade": "A"}
+    bot.strat_state = {Engine.HEADLINE: state}
+    assert not bot._headline()["take"]
+    state["validated"] = False
+    assert not bot._headline()["take"]
+    state["validated"] = True
+    assert bot._headline()["take"]
+    state["egrade"] = "B"
+    assert not bot._headline()["take"]

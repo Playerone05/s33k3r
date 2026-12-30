@@ -349,17 +349,17 @@ class Engine:
                 notes = notes + ["not proven yet: watch only, don't trade on it"]
             fresh_s = sig in ("YES", "NO") and sig != self._last_sig.get(st["id"])
             self._last_sig[st["id"]] = sig
-            agree = self._agree(sig) if sig in ("YES", "NO") else 0
             edge_called = (e_y if sig == "YES" else e_n) if sig in ("YES", "NO") else None
             self.strat_state[st["id"]] = {"signal": sig, "notes": notes, "p": p_s, "edge_yes": e_y, "edge_no": e_n,
-                                          "grade": rules_mod.grade(edge_called, agree) if sig in ("YES", "NO") else None,
+                                          "validated": use_blend and passed,
+                                          "grade": rules_mod.grade(edge_called) if sig in ("YES", "NO") else None,
                                           "egrade": rules_mod.grade(edge_called) if sig in ("YES", "NO") else None,
                                           "model_used": "blend" if use_blend else "math"}
             self._log_scan(now, m["ticker"], secs_left, st, sig, notes, e_y, e_n)
             if fresh_s and st["active"]:
                 self.calls.add(m["ticker"], m["close_ts"], sig,
                                {"yes_ask": m["yes_ask"], "no_ask": m["no_ask"], "p_fair": p_s, "secs_left": secs_left,
-                                "edge_yes": e_y, "edge_no": e_n, "btc": btc, "agree": agree,
+                                "edge_yes": e_y, "edge_no": e_n, "btc": btc, "validated": use_blend and passed,
                                 "yes_ask_size": m.get("yes_ask_size"), "no_ask_size": m.get("no_ask_size"),
                                 "rules_sig": proof.rules_sig(st["rules"])}, strategy=st["id"])
             if st is primary:
@@ -427,11 +427,11 @@ class Engine:
         return levels_mod.shift(levels_mod.find_levels(candles, spot - basis if spot else None, tf), basis), basis
 
     # ----------------------------------------------------------------- strategies
-    HEADLINE = "early_blend"                             # the proven edge drives the main signal
+    HEADLINE = "early_blend"                             # the early blend drives the main signal
 
     def _headline(self) -> dict | None:
         """The one call worth acting on: the Early-blend strategy's signal, flagged `take` only when
-        it's grade A on edge alone (the setup the year of data showed clears zero). Everything else is watching."""
+        it has grade A edge and the blend passed validation. Everything else is watching."""
         st = next((s for s in self.strategies if s["id"] == self.HEADLINE and s["active"]), None)
         if not st:
             return None
@@ -465,7 +465,8 @@ class Engine:
         r = st.get("rules") or {}
         win_end = (m["close_ts"] - r.get("min_secs_left", 0)) if m and m.get("close_ts") else None
         return {"strategy": self.HEADLINE, "name": st["name"], "signal": sig, "grade": eg,
-                "take": sig in ("YES", "NO") and eg == "A", "edge": tedge,
+                "validated": bool(ss.get("validated")),
+                "take": sig in ("YES", "NO") and eg == "A" and bool(ss.get("validated")), "edge": tedge,
                 "maker_price": maker_px, "maker_edge": maker_edge, "taker_price": taker_px,
                 "max_price": max_px, "window_end_ts": win_end,
                 "model_used": ss.get("model_used"), "notes": ss.get("notes") or []}
@@ -522,7 +523,8 @@ class Engine:
         # losing must never look like a bargain
         status = ("none" if ask is None else "late" if top is not None and ask > top + 1e-9
                   else "open" if in_time and e_now is not None and e_now >= need else "passed")
-        return {"status": status, "side": c["side"], "price": c["price"], "opened_ts": c["opened_ts"], "grade": g, "edge": c["edge"],
+        return {"validated": bool(c.get("validated") and (self.strat_state.get(self.HEADLINE) or {}).get("validated")),
+                "status": status, "side": c["side"], "price": c["price"], "opened_ts": c["opened_ts"], "grade": g, "edge": c["edge"],
                 "max_price": top, "now_ask": m["yes_ask"] if yes else m["no_ask"],
                 "now_bid": m["yes_bid"] if yes else m["no_bid"], "pays": 1 / (c["price"] + c["fee"]),
                 "chance": None if p is None else p if yes else 1 - p, "others": others}
@@ -766,24 +768,6 @@ class Engine:
                 "5m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(300) or [])[:-1]]),
                 "15m": indicators.trend_of([c["c"] for c in (self.tf_candles.get(900) or [])[:-1]])}
 
-    def _agree(self, side: str) -> int:
-        """How many independent signals point the same way as the call: trend (3m/5m), MACD, order-book lean.
-        Feeds the call's grade — more agreement bumps it up a tier."""
-        want = "up" if side == "YES" else "down"
-        n = 0
-        tr = self._trends()
-        n += sum(1 for k in ("3m", "5m") if tr.get(k) == want)
-        mh = self._macd_hist()
-        if mh is not None and ((mh > 0) == (side == "YES")):
-            n += 1
-        b = self.book
-        if b and b.get("yes") and b.get("no"):
-            dy = sum(r[1] for r in b["yes"]); dn = sum(r[1] for r in b["no"])
-            share = dy / max(dy + dn, 1)
-            if (share > 0.58 and side == "YES") or (share < 0.42 and side == "NO"):
-                n += 1
-        return n
-
     def _macd_hist(self) -> float | None:
         closes = [c["c"] for c in (self.tf_candles.get(60) or [])]
         if len(closes) < 35:
@@ -888,10 +872,10 @@ class Engine:
             if c:
                 c = dict(c)
                 ga = c["edge"] is not None and rules_mod.grade(c["edge"]) == "A"
-                row.update({"decision": "take" if ga else "watch", "side": c["side"], "price": c["price"],
+                row.update({"decision": "take" if ga and c.get("validated") else "watch", "side": c["side"], "price": c["price"],
                             "grade": rules_mod.grade(c["edge"]) if c["edge"] is not None else None, "edge": c["edge"],
                             "secs_left": c["secs_left"], "pnl": c["pnl"] if c["result"] else None,
-                            "reason": "grade A, watch only" if ga else "not grade A: watched, not taken"})
+                            "reason": "grade A, validated model" if ga and c.get("validated") else "grade A, validation unconfirmed" if ga else "not grade A: watched, not taken"})
             else:
                 sc = db.execute("SELECT reason, signal FROM scans WHERE ticker=? AND strategy=? AND secs_left BETWEEN ? AND ? "
                                 "ORDER BY ts DESC LIMIT 1", [tk, hid, lo_s, hi_s]).fetchone()

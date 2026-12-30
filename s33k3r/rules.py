@@ -236,12 +236,10 @@ GRADE_CUTS = (("A", 0.06), ("B", 0.04), ("C", 0.02))
 
 
 def grade(edge: float | None, agree: int = 0) -> str | None:
-    """A/B/C grade for a call, from its edge after fees (the bot's expected cents per contract),
-    nudged up by how many other signals agree with the side. Honest: the grade tracks expected profit."""
+    """Grade estimated net edge. Legacy callers may pass agree, which has no weight."""
     if edge is None:
         return None
-    score = edge + 0.012 * max(0, agree)
     for name, cut in GRADE_CUTS:
-        if score >= cut:
+        if edge >= cut:
             return name
     return "D"

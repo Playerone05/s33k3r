@@ -145,6 +145,7 @@ def test_call_stays_all_round_and_says_when_the_price_ran_away(eng):
     add_call(eng)
     c = eng._call_now()
     assert c["side"] == "YES" and c["grade"] == "A" and c["price"] == .52 and c["status"] == "late"
+    assert not c["validated"]  # price tracking does not make an old call actionable
     assert .52 <= c["max_price"] < c["now_ask"]                 # 58¢ now: too late
     eng.market = mkt(ticker="T2")
     assert eng._call_now() is None
