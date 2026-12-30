@@ -1,77 +1,62 @@
-# Run s33k3r on a cloud server (data + backtests, 24/7)
+# Record around the clock on a small cloud server
 
-This puts the heavy, always-on parts of s33k3r — collecting trade flow around the clock,
-downloading price/trade history, and running backtests — on a cheap cloud box, so your
-laptop is free and nothing pauses when it's off.
+The server watches BTC, ETH and SOL and saves prices, Kalshi quotes, trades and order books, even when your
+laptop is off. **Your Kalshi key never goes on it.** Your laptop stays the place for training, backtests, your
+account and the official Proof record.
 
-**Safety first:** this box needs **no Kalshi key**. Candles, trades and market quotes are all
-public, and so are the backtests. Your key and your real Kalshi account stay only on your
-laptop — nothing about your account ever lives on the server.
+## 1. Your SSH key (on the laptop)
 
-## 1. Get a server (~$5/month)
-
-Any Ubuntu 24.04 VPS works. Best value right now (confirm the live price in the console):
-
-- **Hetzner Cloud — CX22**, roughly **€4.50/mo**: 2 vCPU, 4 GB RAM, ~40 GB disk. The sweet spot
-  for this. If the maker backtest over a big trade tape runs low on memory, resize up to an
-  8 GB plan (a few clicks, a few € more).
-- DigitalOcean works too, but costs more for the same specs (2 vCPU / 4 GB is about $24/mo).
-
-A ~€4.50 box is about **being always-on and freeing your laptop**, not raw speed — it won't
-out-run your laptop on cores. If you want backtests to actually run *faster* than the laptop,
-size up to more vCPUs (more money). The maker backtest's real need is RAM, not cores.
-
-When creating the server: pick **Ubuntu 24.04**, and add your SSH key so you log in without a password.
-
-## 2. Set it up
-
-SSH in (`ssh root@YOUR_SERVER_IP`), then:
+This is what lets only you log in.
 
 ```bash
-apt update && apt install -y git python3-venv tmux
-git clone https://github.com/Playerone05/s33k3r.git ~/s33k3r
-cd ~/s33k3r && ./deploy/setup.sh
+[ -f ~/.ssh/id_ed25519.pub ] || ssh-keygen -t ed25519
+cat ~/.ssh/id_ed25519.pub
 ```
 
-Leave the Kalshi key blank in `.env` — this box is data-only. The bot starts, collects trade
-flow 24/7, and auto-updates hourly just like your laptop.
+Copy the line it prints. It ends in `.pub`: that one is safe to share. Never share the file without `.pub`.
 
-## 3. Download history + run the big backtests
+## 2. Create the server (DigitalOcean)
 
-Heavy jobs should survive you closing the laptop, so run them inside `tmux`:
+Create → Droplets, then:
+
+| Setting | Pick |
+|---|---|
+| Region | New York |
+| Image | Ubuntu 24.04 (LTS) x64 |
+| Size | Basic, Regular, 1 GB / 1 CPU / 25 GB, about $6 a month |
+| Authentication | SSH Key → add the line from step 1 |
+| Additional options | Turn on **Startup scripts** and paste the lines below |
+| Backups | Off |
 
 ```bash
-tmux new -s work          # a workspace that keeps running. Detach: Ctrl-b then d.  Reattach: tmux attach -t work
-cd ~/s33k3r && source .venv/bin/activate
-python -m s33k3r.history --all        # full price history
-python -m s33k3r.tape --days 90       # trade tape for the maker backtest (slow; tmux keeps it alive)
-python -m s33k3r.maker                # the maker backtest
-python -m s33k3r.blend                # retrain / validate the model
+#!/bin/bash
+curl -fsSL https://raw.githubusercontent.com/Playerone05/s33k3r/main/deploy/server-setup.sh -o /root/setup.sh && bash /root/setup.sh
 ```
 
-Results land in `data/*.json` on the server.
+Any Ubuntu 24.04 server from another company works the same way.
 
-## 4. See the dashboard from your laptop (safe, nothing public)
-
-The bot only listens on the server's own localhost, so don't open any ports. Tunnel over SSH instead:
+## 3. Check it (wait about 5 minutes)
 
 ```bash
-ssh -L 8000:localhost:8000 root@YOUR_SERVER_IP
+ssh s33k@SERVER_IP s33k-check
 ```
 
-Leave that open, then browse to **http://localhost:8000** on your laptop — you're viewing the
-server's dashboard through the encrypted tunnel. To copy a report back:
+`Setup: done`, `Kalshi ... HTTP 200` and `Result: all good` mean it's recording. If `s33k` can't log in yet, setup
+is still running. To see why it's stuck: `ssh root@SERVER_IP tail -30 /var/log/s33k3r-setup.log`
+
+## 4. Give it your trained model
 
 ```bash
-scp root@YOUR_SERVER_IP:~/s33k3r/data/grading_report.json .
+scp ~/s33k3r/data/blend.json s33k@SERVER_IP:s33k3r/data/
 ```
 
-## Notes
+Do this again after a retrain you want it to use. The server never retrains by itself, because a server with only
+recent data would make a worse model. Without your key it has no official index, so its calls can differ a little.
 
-- **Lock it down:** only SSH (port 22) needs to be open. The bot binds to localhost, so there's
-  nothing public to attack. Use SSH keys, not passwords.
-- **Two roles:** the server collects data + runs research 24/7 (no key); your laptop runs the
-  live dashboard with your Kalshi account (your key). Copy the server's `data/s33k3r.db` to your
-  laptop if you want its richer flow history for local backtests.
-- **Cost control:** a *stopped* VPS still bills. To actually stop paying you **destroy** it
-  (take a snapshot first if you want to keep the disk).
+## Day to day
+
+- **See its dashboard:** `ssh -L 9000:localhost:8000 s33k@SERVER_IP`, leave it open, go to http://localhost:9000
+- **Bring the recordings home:** `ssh s33k@SERVER_IP s33k-snapshot`, then `scp s33k@SERVER_IP:s33k3r-snapshot.tar .`
+  Do it about once a month. The disk should last a few months; `s33k-check` shows what's left.
+- **Updates:** it takes whatever is merged to main within the hour, and restarts itself.
+- **Stop paying:** a switched-off server still costs money. Copy the recordings home, then **Destroy** it.
