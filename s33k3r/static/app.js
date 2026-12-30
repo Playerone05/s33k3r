@@ -594,6 +594,7 @@ async function pollChart(){
   const want = tf, type = ctype, candles = want === "4H" || type === "candles"; paintType();
   let d, fine; try { [d, fine] = await Promise.all([get("/api/chart?view=" + want), candles && want === "15m" ? get(`/api/candles?tf=15&coin=${(S && S.coin) || ""}`).catch(() => null) : null]); } catch (e) { return; }
   if (want !== tf || type !== ctype || !d.bars) return;
+  if (window.oddsAdd) oddsAdd(d.odds);
   if (fine && (fine.bars || []).filter(b => b.time >= d.from).length > 1){ d.bars = fine.bars; d.period = 15; }      // 15-second candles; 1-minute ones if the exchange has none
   if (candles){                                                      // one candle per grid step, so the odds pane underneath keeps the same grid
     d.step = d.period; const by = new Map(); for (const o of d.odds || []){ const t = d.from + Math.floor((o.time - d.from) / d.step) * d.step; by.set(t, {...o, time: t}); } d.odds = [...by.values()];

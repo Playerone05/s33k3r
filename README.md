@@ -240,8 +240,9 @@ data on. Turn it off with `USE_POLYMARKET=0` in `.env`.
 ## Other markets: the scout
 
 `s33k scout` checks every Kalshi category (sports, weather, entertainment, politics…) for one thing: did resting limit
-orders at 50 to 97¢ make money in the last 60 days, after fees? The rule and the pass lines are written at the top of
-`s33k3r/scout.py` and were set before any result. Public data, no key, no orders. A pass means "test it with pretend
+orders at 50 to 97¢ make money in the last 60 days, after fees? It places one pretend order per event at a random moment
+and counts what it would have made. The rule and the pass lines are at the top of `s33k3r/scout.py`; the pass lines were
+set before any result. Tables headed "Resting buys" came from a first version that counted wrong: ignore them. Public data, no key, no orders. A pass means "test it with pretend
 orders", never "trade it".
 
 ## Get an alert when it stops recording

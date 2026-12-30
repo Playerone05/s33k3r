@@ -392,7 +392,53 @@ setInterval(() => { if (location.hash === "#results" && !document.hidden) loadRe
 window.addEventListener("resize", () => { if (location.hash === "#results") renderResults(); });
 
 // ================================================================= LIVE EXTRAS (runs after every state update)
+// how both sides' odds moved this round, on the call card. Starts from what the bot saved, then follows every update
+const ODDS = {id: null, by: new Map()};
+function oddsRound(){
+  const m = S && S.market; if (!m || !m.open_ts) return null;
+  if (ODDS.id !== m.ticker){ ODDS.id = m.ticker; ODDS.by.clear(); }
+  return m;
+}
+function oddsAdd(rows){
+  const m = oddsRound(); if (!m) return;
+  for (const o of rows || []) if (o.time >= m.open_ts - 1 && o.time < m.close_ts && (o.ticker == null || o.ticker === m.ticker)) ODDS.by.set(Math.floor(o.time / 5) * 5, {k: o.mid, b: o.p});
+  drawOdds();
+}
+const pc = v => v == null ? "–" : v > .995 ? ">99%" : v < .005 ? "<1%" : Math.round(v * 100) + "%";
+function drawOdds(){
+  const m = oddsRound(), box = $("oddsBox"); if (!m || !box) return;
+  const L = [...ODDS.by].filter(([, o]) => o.k != null || o.b != null).sort((a, b) => a[0] - b[0]), el = $("oddsPlot"); box.hidden = L.length < 2; if (box.hidden) return;
+  const W = Math.max(160, el.clientWidth), H = el.clientHeight || 92, T = m.close_ts - m.open_ts, X = t => Math.max(0, Math.min(W, (t - m.open_ts) / T * W)), Y = v => 4 + (1 - v) * (H - 8);
+  // a gap of over a minute means the bot wasn't recording: leave it open instead of drawing a line it never saw
+  const path = f => { let s = "", last = null; for (const [t, o] of L){ if (o[f] == null) continue; s += (last == null || t - last > 60 ? "M" : "L") + X(t).toFixed(1) + " " + Y(o[f]).toFixed(1); last = t; } return s; };
+  const newest = f => { for (let i = L.length - 1; i >= 0; i--) if (L[i][1][f] != null) return [L[i][0], L[i][1][f]]; return null; }, k = newest("k"), b = newest("b");
+  const c = S.call && S.call.side ? S.call : null; let mark = "";
+  if (c){ const near = L.filter(([, o]) => o.k != null).reduce((a, x) => !a || Math.abs(x[0] - c.opened_ts) < Math.abs(a[0] - c.opened_ts) ? x : a, null);
+    if (near){ const x = X(c.opened_ts), col = c.side === "YES" ? "var(--up)" : "var(--down)"; mark = `<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="${col}" stroke-dasharray="3 3" opacity=".7"/><circle cx="${x}" cy="${Y(near[1].k)}" r="4.5" fill="#14102A" stroke="${col}" stroke-width="2.5"/>`; } }
+  const dot = (p, col) => p ? `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.5" fill="${col}"/>` : "";
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="rgba(196,182,255,.22)" stroke-dasharray="4 4"/>`
+    + `<path d="${path("k")}" fill="none" stroke="#C3C0E2" stroke-width="1.8" stroke-linejoin="round"/><path d="${path("b")}" fill="none" stroke="#9B87FF" stroke-width="2.2" stroke-linejoin="round"/>${mark}${dot(k, "#C3C0E2")}${dot(b, "#9B87FF")}</svg><span class="mid50">50%</span>`;
+  setText("oKal", pc(k && k[1])); setText("oBot", pc(b && b[1]));
+  const first = L.find(([, o]) => o.k != null), d = first && k ? Math.round(k[1] * 100) - Math.round(first[1].k * 100) : 0;
+  const from = first && first[0] - m.open_ts > 60 ? `since ${clock(first[0])}` : "since the start";
+  setText("oddsNote", !first ? "" : Math.abs(d) < 3 ? `Kalshi is about where it was ${from}.` : `Kalshi moved ${Math.abs(d)} points toward ${d > 0 ? "UP" : "DOWN"} ${from}.`);
+  el.setAttribute("aria-label", `Chance of UP this round. Kalshi ${pc(k && k[1])}, s33k3r ${pc(b && b[1])}. ${$("oddsNote").textContent}`);
+  el.onpointermove = e => {
+    const x = e.clientX - el.getBoundingClientRect().left, t = m.open_ts + x / W * T, [at, o] = L.reduce((a, q) => Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a);
+    ODDS.tip = `<i class="cur" style="left:${X(at)}px"></i><span class="tip" style="${X(at) > W / 2 ? `right:${W - X(at) + 8}px` : `left:${X(at) + 8}px`}">${mmss(m.close_ts - at)} left: Kalshi ${pc(o.k)}, s33k3r ${pc(o.b)}</span>`;
+    el.querySelectorAll(".cur,.tip").forEach(q => q.remove()); el.insertAdjacentHTML("beforeend", ODDS.tip);
+  };
+  el.onpointerleave = () => { ODDS.tip = null; el.querySelectorAll(".cur,.tip").forEach(q => q.remove()); };
+  if (ODDS.tip) el.insertAdjacentHTML("beforeend", ODDS.tip);      // keep the pop-up while the line keeps moving
+}
+function liveOdds(){
+  const m = oddsRound(); if (!m || !S.tick || S.kalshi_age > 10) return;
+  if (S.now >= m.open_ts && S.now < m.close_ts && (S.mid != null || S.tick.p_fair != null)) ODDS.by.set(Math.floor(S.now / 5) * 5, {k: S.mid, b: S.tick.p_fair});
+  if (!location.hash || location.hash === "#live") drawOdds();
+}
+window.addEventListener("resize", drawOdds);
 function deskState(){
+  liveOdds();
   const p = S.pressure, sh = p && p.share, bar = $("pBar");
   if (sh == null){ setText("pTitle", "Quiet right now", "pt dim"); setText("pUp", "–"); setText("pDn", "–"); setText("pNote", "No trades on Kalshi in the last minute."); bar.style.setProperty("--s", "50%"); bar.className = "pbar off"; }
   else { const u = sh > .6, d = sh < .4; setText("pTitle", u ? "UP buyers pushing" : d ? "DOWN buyers pushing" : "Evenly split", "pt " + (u ? "up" : d ? "down" : "")); rollText("pUp", pct(sh), sh); rollText("pDn", pct(1 - sh), 1 - sh); bar.style.setProperty("--s", Math.max(3, Math.min(97, sh * 100)) + "%"); bar.className = "pbar " + (u ? "u" : d ? "d" : "");
