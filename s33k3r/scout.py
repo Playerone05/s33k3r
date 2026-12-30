@@ -1,6 +1,6 @@
 """Market scout: is there any kind of Kalshi market where patient limit orders really made money lately?
 
-    python -m s33k3r.scout                 # every category, last 60 days (public data, no key, 30 to 60 minutes)
+    python -m s33k3r.scout                 # every category, last 60 days (public data, no key, about an hour)
     python -m s33k3r.scout --no-download   # only the answer, from what's already saved
 
 Why this question: buying at the asking price lost in Bitcoin, and public tests of weather models lost too. The one
@@ -8,12 +8,14 @@ thing two independent studies found was that resting limit orders did better tha
 entertainment, media and world events, and that limit buys at 50¢ or more did best. Their data is mostly older, and one
 of them ignored fees. So: does it still hold, now, after fees?
 
-The rule was fixed on Dec 29, 2026, BEFORE seeing any result. Don't change it after looking:
-  * settled markets from the last 60 days, the 8 busiest series in each category, up to 60 random events in
-    each series and 2 random markets in each event
-  * every real trade had somebody's resting order on the other side. We score that order: it bought at 50¢ to 97¢, pays
-    Kalshi's maker fee (at 10 contracts) where that series has one, and is held to the end
-  * each EVENT counts once (its trades and its markets are averaged), because they win and lose together
+The pass lines were fixed on Dec 29, 2026, before any result. The first version COUNTED wrong: on made-up fair markets,
+where nobody can have an edge, it still showed +3 to +8¢ and often said PASS. So on Dec 30 the counting was replaced,
+before the new version ever saw real data. The pass lines are the same. Don't change any of it after looking:
+  * the 8 busiest series in each category, up to 400 random events in each, one random market in each event
+  * one pretend order per event, placed at a random moment that's picked without looking at how things went. The next
+    real trade where a resting order bought at 50¢ to 97¢ fills it. No such trade: no order
+  * it pays Kalshi's maker fee (at 10 contracts) where that series has one, and is held to the end
+  * markets that haven't finished count too, at today's price. Leaving them out would only show the quick endings
   * PASS for a category: 200+ events, the range above zero even after allowing for looking at many categories
     (99.7%, not 95%), and both the older and the newer half positive
   * more than 5¢ each is treated as a bug, not a win
@@ -30,6 +32,7 @@ import json
 import math
 import random
 import sqlite3
+import statistics
 import time
 from collections import defaultdict
 
@@ -38,13 +41,13 @@ from .feeds import _num, parse_ts, parse_trade
 from .history import Client, fetch_cutoff, progress
 
 LOW, HIGH = .50, .97
-DAYS, SERIES, EVENTS, EACH, PAGES = 60, 8, 60, 2, 5        # series a category, events a series, markets an event, pages of 1,000 trades
+DAYS, SERIES, EVENTS, PAGES, TRIES = 60, 8, 400, 30, 60   # series a category, events a series, pages of 1,000 markets, reads before an order is cancelled
 NEED, Z, TOO_GOOD = 200, 3.0, .05
 MAKER = {"quadratic_with_maker_fees": .0175, "quadratic_with_combo_maker_fees": .035}
-SCHEMA = """CREATE TABLE IF NOT EXISTS scout (
-    ticker TEXT PRIMARY KEY, category TEXT, series TEXT, event TEXT, settled REAL, trades INTEGER,
-    maker_n INTEGER, maker_each REAL,         -- resting buys at 50-97c: how many, average result after fees
-    taker_n INTEGER, taker_each REAL);        -- the people who took those orders, after their fee
+SCHEMA = """CREATE TABLE IF NOT EXISTS orders (           -- (the first version's numbers are in a table called scout: wrong, not used)
+    event TEXT PRIMARY KEY, category TEXT, series TEXT, ticker TEXT,
+    placed REAL, filled REAL, side TEXT, price REAL,       -- filled is empty when nobody traded with it
+    open INTEGER, maker_each REAL, taker_each REAL);       -- open=1: not finished, counted at that day's price
 """
 
 
@@ -55,30 +58,60 @@ def fee(price: float, rate: float, contracts: float = config.FEE_CONTRACTS) -> f
     return math.ceil(rate * contracts * price * (1 - price) * 100 - 1e-9) / 100 / contracts
 
 
-def score(trades: list[dict], result: str, maker_rate: float, taker_rate: float) -> dict:
-    """The resting side of every trade. If the taker bought YES at 40c, somebody's order bought NO at 60c."""
-    mk, tk = [], []
-    for t in trades:
-        side = "no" if t["side"] == "yes" else "yes"
-        price = t["yes_price"] if side == "yes" else 1 - t["yes_price"]
-        if not LOW - 1e-9 <= price <= HIGH + 1e-9:
-            continue
-        won = side == result
-        mk.append(won - price - fee(price, maker_rate))
-        tk.append((not won) - (1 - price) - fee(price, taker_rate))
-    avg = lambda x: sum(x) / len(x) if x else None                              # noqa: E731
-    return {"maker_n": len(mk), "maker_each": avg(mk), "taker_n": len(tk), "taker_each": avg(tk)}
+def resting(t: dict) -> tuple[str, float] | None:
+    """The order on the other side of a trade, if it's one we look at. Taker bought YES at 40c = somebody's order bought NO at 60c."""
+    side = "no" if t["side"] == "yes" else "yes"
+    price = t["yes_price"] if side == "yes" else 1 - t["yes_price"]
+    return (side, price) if LOW - 1e-9 <= price <= HIGH + 1e-9 else None
 
 
-async def pages(c: Client, path: str, key: str, params: dict, most: int) -> list[dict]:
+def score(side: str, price: float, yes_worth: float, maker_rate: float, taker_rate: float) -> tuple[float, float]:
+    """(the resting order, the person who took it), after fees."""
+    worth = yes_worth if side == "yes" else 1 - yes_worth
+    return worth - price - fee(price, maker_rate), price - worth - fee(price, taker_rate)
+
+
+def yes_worth(m: dict) -> tuple[float, bool] | None:
+    """What YES paid, or what it's worth today if the market isn't finished: (value, still open)."""
+    if m.get("result") in ("yes", "no"):
+        return float(m["result"] == "yes"), False
+    paid = _num(m.get("settlement_value_dollars"))
+    if m.get("result") and paid is not None:
+        return paid, False
+    bid, ask, last = (_num(m.get(k)) for k in ("yes_bid_dollars", "yes_ask_dollars", "last_price_dollars"))
+    if bid and ask and 0 < bid <= ask < 1:
+        return (bid + ask) / 2, True
+    return (last, True) if last else None
+
+
+async def pages(c: Client, path: str, key: str, params: dict, most: int) -> tuple[list[dict], bool]:
+    """(rows, whether that was all of them)."""
     out, cursor = [], None
     for _ in range(most):
         j = await c.get(f"{config.KALSHI_API}{path}", {**params, **({"cursor": cursor} if cursor else {})}, ok404=True) or {}
         out += j.get(key) or []
         cursor = j.get("cursor")
         if not cursor or not j.get(key):
-            break
-    return out
+            return out, True
+    return out, False
+
+
+async def list_markets(c: Client, series: str, since: float, now: float) -> tuple[list[dict], float] | None:
+    """Every market of a series that ended since `since`, plus the unfinished ones. A series with too many markets
+    gets a shorter time window, never a random part of the list. Returns (markets, the since that was used)."""
+    rest = []
+    for status in ("closed", "open"):
+        ms, whole = await pages(c, "/markets", "markets", {"series_ticker": series, "status": status, "limit": 1000}, PAGES)
+        if not whole:
+            return None
+        rest += ms
+    for _ in range(6):
+        ms, whole = await pages(c, "/markets", "markets", {"series_ticker": series, "status": "settled", "min_settled_ts": int(since),
+                                                          "max_settled_ts": int(now), "limit": 1000}, PAGES)
+        if whole:
+            return list({m["ticker"]: m for m in rest + ms}.values()), since     # settled last: it wins if a market moved meanwhile
+        since = now - (now - since) / 2
+    return None
 
 
 def pick_series(series: list[dict]) -> dict[str, list[dict]]:
@@ -90,45 +123,90 @@ def pick_series(series: list[dict]) -> dict[str, list[dict]]:
     return {k: sorted(v, key=lambda s: -(_num(s.get("volume_fp")) or 0))[:SERIES] for k, v in by.items()}
 
 
-def sample(ms: list[dict], seed: str) -> list[dict]:
-    """Random events, then random markets inside each. Seeded, so a second run picks the same ones."""
-    rnd, by = random.Random(seed), defaultdict(list)
+def plan(ms: list[dict], series: str, since: float, now: float) -> list[tuple[dict, float]]:
+    """(market, when the order goes in) for random events. Everything here could have been decided at that moment: the wait
+    after opening is random, up to how long markets in this series usually last, never based on how long THIS one lasted."""
+    rnd, by, lasts = random.Random(series), defaultdict(list), []
     for m in ms:
-        by[m.get("event_ticker") or m["ticker"]].append(m)
-    events = rnd.sample(sorted(by), min(EVENTS, len(by)))
-    return [m for e in events for m in rnd.sample(by[e], min(EACH, len(by[e])))]
+        o, e = parse_ts(m.get("open_time")), parse_ts(m.get("close_time"))
+        if o and e and e > o:
+            by[m.get("event_ticker") or m["ticker"]].append((m, o, e))
+            if m.get("result"):
+                lasts.append(e - o)
+    if not lasts:
+        return []
+    usual, out = statistics.median(lasts), []
+    for event in sorted(by):
+        r = random.Random(event)                                    # the same event always gets the same order
+        m, o, e = r.choice(sorted(by[event], key=lambda x: x[0]["ticker"]))
+        at = math.ceil(o + r.random() * usual)
+        # Before `since` we'd only see the markets that lasted. No volume means nobody could have filled it.
+        if since <= at < min(e, now) and (_num(m.get("volume_fp")) or 0) > 0:
+            out.append((m, at))
+    return rnd.sample(out, min(EVENTS, len(out)))
+
+
+async def first_fill(c: Client, ticker: str, at: float, end: float) -> tuple[float, str, float] | None:
+    """The first trade from `at` on that fills the order: (when, side, price). Kalshi lists newest first, so walk forward in steps."""
+    lo, step = at, max(60.0, (end - at) / 16)
+    for _ in range(TRIES):
+        if lo > end:
+            return None
+        hi = min(end, lo + step)
+        p = {"ticker": ticker, "limit": 1000, "min_ts": int(lo) - 1, "max_ts": int(hi) + 2}
+        raw, whole = await pages(c, "/markets/trades", "trades", p, 1 if step > 2 else 50)
+        if not whole and step > 2:                                  # too busy: the oldest ones are cut off, so take a smaller step
+            step = max(2.0, step / 8)
+            continue
+        ts = [t for t in (parse_trade(x) for x in reversed(raw) if not x.get("is_block_trade")) if t and lo <= t["ts"] <= hi]
+        for t in sorted(ts, key=lambda t: t["ts"]):
+            if r := resting(t):
+                return t["ts"], *r
+        if hi >= end:
+            return None
+        lo, step = hi, step * 4
+    return None                                                     # waited too long: cancelled
+
+
+async def start_of_data(c: Client, since: float) -> float:
+    """Kalshi moves old markets and old trades to an archive on their own dates. Use the later one."""
+    j = await c.get(f"{config.KALSHI_API}/historical/cutoff", ok404=True) or {}
+    return max([since] + [t for t in (parse_ts(j.get(k)) for k in ("market_settled_ts", "trades_created_ts")) if t])
 
 
 async def download(db: sqlite3.Connection, transport=None, now: float | None = None) -> None:
     now = now or time.time()
-    since, c = now - DAYS * 86400, Client(transport)
+    c = Client(transport)
     try:
-        cutoff = await fetch_cutoff(c) or 0
-        if cutoff > since:
-            print(f"Kalshi moved older trades to its archive: using the last {(now - cutoff) / 86400:.0f} days.")
-            since = cutoff
+        since = await start_of_data(c, now - DAYS * 86400)
+        if since > now - DAYS * 86400:
+            print(f"Kalshi moved older trades to its archive: using the last {(now - since) / 86400:.0f} days.")
         got = await c.get(f"{config.KALSHI_API}/series", {"include_volume": "true"})
-        have = {r[0] for r in db.execute("SELECT ticker FROM scout")}
-        todo = []
-        for cat, ss in sorted(pick_series(got.get("series") or []).items()):
-            for s in ss:
-                ms = await pages(c, "/markets", "markets", {"series_ticker": s["ticker"], "status": "settled",
-                                 "min_settled_ts": int(since), "max_settled_ts": int(now), "limit": 1000}, 5)
-                ms = [m for m in ms if m.get("result") in ("yes", "no") and (_num(m.get("volume_fp")) or 0) > 0]
-                ms.sort(key=lambda m: m["ticker"])
-                ms = sample(ms, s["ticker"])
-                todo += [(cat, s, m) for m in ms if m["ticker"] not in have]
-        print(f"Reading the trades of {len(todo):,} settled markets…")
+        have = {r[0] for r in db.execute("SELECT event FROM orders")}
+        picked = [(cat, s) for cat, ss in sorted(pick_series(got.get("series") or []).items()) for s in ss]
+        todo, skipped = [], []
+        for i, (cat, s) in enumerate(picked):
+            found = await list_markets(c, s["ticker"], since, now)
+            if not found:
+                skipped.append(s["ticker"])
+            else:
+                todo += [(cat, s, m, at) for m, at in plan(found[0], s["ticker"], found[1], now)
+                         if (m.get("event_ticker") or m["ticker"]) not in have]
+            progress("lists", i + 1, len(picked))
+        if skipped:
+            print("Too many markets to list, left out: " + ", ".join(skipped))
+        random.Random(1).shuffle(todo)                              # stopping early then leaves a fair part of everything
+        print(f"Placing {len(todo):,} pretend orders in past markets…")
 
-        async def one(cat, s, m):
-            raw = await pages(c, "/markets/trades", "trades", {"ticker": m["ticker"], "limit": 1000}, PAGES)
-            trades = [t for t in (parse_trade(x) for x in raw if not x.get("is_block_trade")) if t]
+        async def one(cat, s, m, at):
+            row = (m.get("event_ticker") or m["ticker"], cat, s["ticker"], m["ticker"], at)
+            worth = yes_worth(m)
+            f = await first_fill(c, m["ticker"], at, min(parse_ts(m["close_time"]), now)) if worth else None
+            if not f:
+                return (*row, None, None, None, None, None, None)
             mult = _num(s.get("fee_multiplier"))
             mult = 1.0 if mult is None else mult
-            r = score(trades, m["result"], MAKER.get(s["fee_type"], 0) * mult, .07 * mult)
-            return (m["ticker"], cat, s["ticker"], m.get("event_ticker") or m["ticker"],
-                    parse_ts(m.get("settlement_ts") or m.get("close_time")) or now, len(trades),
-                    r["maker_n"], r["maker_each"], r["taker_n"], r["taker_each"])
+            return (*row, *f, int(worth[1]), *score(f[1], f[2], worth[0], MAKER.get(s["fee_type"], 0) * mult, .07 * mult))
 
         failed = 0
         for i in range(0, len(todo), 20):
@@ -136,9 +214,9 @@ async def download(db: sqlite3.Connection, transport=None, now: float | None = N
                 if isinstance(r, Exception):
                     failed += 1
                 else:
-                    db.execute("INSERT OR REPLACE INTO scout VALUES (?,?,?,?,?,?,?,?,?,?)", r)
+                    db.execute("INSERT OR REPLACE INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?)", r)
             db.commit()
-            progress("markets", min(i + 20, len(todo)), len(todo))
+            progress("orders", min(i + 20, len(todo)), len(todo))
         if failed:
             print(f"{failed} markets couldn't be read. Run it again to fill them in.")
     finally:
@@ -162,14 +240,11 @@ def summary(xs: list[tuple[float, float]]) -> dict:
 
 def report(db: sqlite3.Connection) -> dict:
     db.row_factory = sqlite3.Row
-    ev: dict = defaultdict(lambda: defaultdict(list))
-    for r in db.execute("SELECT * FROM scout WHERE maker_n > 0"):
-        ev[r["category"]][r["event"]].append(r)
-    out = []
-    for cat, events in ev.items():
-        avg = lambda k: [(max(m["settled"] for m in ms), sum(m[k] for m in ms) / len(ms)) for ms in events.values()]   # noqa: B023,E731
-        t = summary(avg("taker_each"))
-        out.append({"category": cat, "markets": sum(len(m) for m in events.values()), **summary(avg("maker_each")), "taker": t["each"]})
+    by = defaultdict(list)
+    for r in db.execute("SELECT * FROM orders WHERE filled IS NOT NULL"):
+        by[r["category"]].append(r)
+    out = [{"category": cat, **summary([(r["placed"], r["maker_each"]) for r in rs]), "open": sum(r["open"] for r in rs),
+            "taker": sum(r["taker_each"] for r in rs) / len(rs)} for cat, rs in by.items()]
     return {"made": time.time(), "days": DAYS, "rows": sorted(out, key=lambda r: -(r["each"] or 0))}
 
 
@@ -177,15 +252,16 @@ def show(rep: dict) -> str:
     if not rep["rows"]:
         return "Nothing saved yet. Run it without --no-download first."
     c = lambda v: "–" if v is None else f"{v * 100:+.1f}¢"                       # noqa: E731
-    out = [f"Resting buys at 50 to 97¢, last {rep['days']} days, after fees (per contract, each event counted once)", "",
-           f"{'Category':<26}{'Events':>7}{'Each':>8}{'Range':>18}{'Older/newer half':>19}{'Takers':>9}  Verdict"]
+    out = ["One pretend resting buy per event at 50 to 97¢, after fees (per contract)", "",
+           f"{'Category':<26}{'Orders':>7}{'Open':>6}{'Each':>8}{'Range':>18}{'Older/newer half':>19}{'Takers':>9}  Verdict"]
     for r in rep["rows"]:
         rng = f"{c(r['low'])} to {c(r['high'])}" if r["low"] is not None else "–"
         hv = " / ".join(c(x) for x in r["halves"]) if r["halves"] else "–"
-        out.append(f"{r['category'][:25]:<26}{r['events']:>7,}{c(r['each']):>8}{rng:>18}{hv:>19}{c(r['taker']):>9}  {r['verdict']}")
+        out.append(f"{r['category'][:25]:<26}{r['events']:>7,}{r['open']:>6,}{c(r['each']):>8}{rng:>18}{hv:>19}{c(r['taker']):>9}  {r['verdict']}")
     won = [r["category"] for r in rep["rows"] if r["verdict"] == "PASS"]
     out += ["", ("Passed: " + ", ".join(won) + ". Next step: pretend orders on live markets. Not money yet.") if won else
             "Nothing passed. That's an answer too: don't build a bot for these from this idea."]
+    out.append("Open = not finished yet, counted at today's price. Range = where the true number probably is.")
     out.append("These are average resting orders. Yours would wait in line behind others, so expect less.")
     return "\n".join(out)
 
