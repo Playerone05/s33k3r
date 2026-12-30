@@ -113,7 +113,9 @@ def practice_quote(side: str, dollars: float):
 async def practice_do(action: str, body: dict = Body(default={})):
     """Pretend money only. Nothing here can reach your Kalshi account."""
     try:
-        if action == "buy":
+        if action == "limits":
+            done = engine.practice.set_limits(body.get("max_buys"), body.get("loss_cents"))
+        elif action == "buy":
             done = engine.practice.buy(engine.market, engine.fresh_book(), body.get("side"), body.get("dollars"), config.COIN)
         elif action == "sell":
             done = engine.practice.sell(int(body.get("id") or 0), engine.market, engine.fresh_book())

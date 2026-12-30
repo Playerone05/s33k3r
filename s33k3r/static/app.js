@@ -8,7 +8,8 @@ const NAMES = {btc: "Bitcoin", eth: "Ethereum", sol: "Solana", xrp: "XRP", doge:
 
 // ---------------------------------------------------------------- grade-A alerts
 let alertsOn = localStorage.getItem("s33k3r_alerts") === "1";
-let lastTakeTicker = null;
+let alertRound = null;
+const alerted = new Set();
 function beep(){
   try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
     o.connect(g); g.connect(a.destination); o.type = "sine"; o.frequency.value = 880;
@@ -154,7 +155,7 @@ async function pollState(){
   lastOk = Date.now() / 1000;
   if (S.tick && S.tick.btc) PDP = priceDp(S.tick.btc);
   clockBase = S.market ? {close: S.market.close_ts, open: S.market.open_ts, at: Date.now() / 1000, now: S.now} : null;
-  renderHeader(); renderLive(); renderSetup(); renderMoments(); liveCandle(); if (window.deskState) deskState();
+  showCondition(S.condition); renderHeader(); renderLive(); renderSetup(); renderMoments(); liveCandle(); if (window.deskState) deskState();
   if (document.body.classList.contains("loading")){ document.body.classList.remove("loading"); hideSplash(); }
 }
 function setDot(id, kind){ $(id).className = "dot " + (kind || ""); }
@@ -301,8 +302,13 @@ function renderLive(){
   }
   const mt = $("makerTip"); mt.hidden = !(H && H.validated && !take && !C && firing && H.maker_price != null);
   if (!mt.hidden) mt.innerHTML = `<b>Limit scenario:</b> an order at <b>${cents(H.maker_price)}</b> has ${sc(H.maker_edge)} edge. The ask at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
-  if (take && m.ticker !== lastTakeTicker){ lastTakeTicker = m.ticker;      // alert once per round
-    if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Simulated ask ${cents(H.taker_price)}. Watch only.`); } }
+  if (alertRound !== m.ticker){ alertRound = m.ticker; alerted.clear(); }
+  if (alertsOn && firing && H.validated && !S.signal_expired && selectedGrades.has(H.grade)
+      && !alerted.has(H.grade) && !document.body.classList.contains("stale")){
+    alerted.add(H.grade);
+    beep();
+    notify("s33k3r: grade " + H.grade + " · " + word, "Simulated ask " + cents(H.taker_price) + ". Watch only.");
+  }
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
   setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
@@ -398,6 +404,7 @@ function tickClock(){
 
 async function pollCalls(){
   try { calls = await get("/api/calls"); } catch (e) { return; }
+  showGrades();
   const d = calls.today || {};
   setText("cdResult", d.calls ? money(d.total_per_contract) : "None yet", d.calls ? "mono " + cls(d.total_per_contract) : "empty-val");
 
@@ -1129,3 +1136,123 @@ setInterval(pollCalls, 5000);
 setInterval(() => { if (location.hash === "#strategies") loadStrategies(); }, 15000);
 setInterval(() => { if (location.hash === "#portfolio") loadMonth(); }, 60000);
 setInterval(() => { if (location.hash === "#proof") loadProof(); }, 30000);
+
+// Personal display preferences stay in this browser.
+function readPref(key, fallback){
+  try { return JSON.parse(localStorage.getItem("s33k3r_" + key) || "null") ?? fallback; }
+  catch { return fallback; }
+}
+function savePref(key, value){
+  try { localStorage.setItem("s33k3r_" + key, JSON.stringify(value)); } catch {}
+}
+function showCondition(c){
+  setText("conditionLabel", c?.label || "Waiting");
+  setText("conditionDetail", c?.chop == null ? "Descriptive only" :
+    "CHOP " + c.chop.toFixed(1) + " · EMA 9/21 " + c.trend + " · descriptive only");
+}
+function showGrades(){
+  const groups = calls?.grade_stats?.[$("gradeRange").value];
+  $("gradeRows").replaceChildren();
+  let count = 0;
+  for (const grade of "ABCD"){
+    const g = groups?.[grade] || {};
+    count += g.n || 0;
+    const row = $("gradeRows").insertRow();
+    for (const v of [grade, g.n ?? "–", pct(g.win), cents(g.price), sc(g.edge), sc(g.net)])
+      row.insertCell().textContent = v;
+    if (g.n) row.lastChild.className = cls(g.net);
+  }
+  setText("gradeCaption", (count ? count + " settled Early Blend calls. " : "No qualifying calls yet. ") +
+    "One simulated contract per call, including watch-only signals. Net includes fees. Order book quotes only.");
+}
+$("gradeRange").onchange = showGrades;
+const selectedGrades = new Set([..."ABCD"].filter(g => String(readPref("alertGrades", "A")).includes(g)));
+for (const grade of "ABCD"){
+  const label = document.createElement("label"), box = document.createElement("input");
+  box.type = "checkbox"; box.checked = selectedGrades.has(grade);
+  box.onchange = () => {
+    if (box.checked) selectedGrades.add(grade); else selectedGrades.delete(grade);
+    savePref("alertGrades", [...selectedGrades].join(""));
+  };
+  label.append(box, " " + grade); $("alertGrades").append(label);
+}
+function syncSound(){
+  $("toggleSound").textContent = alertsOn ? "Alerts on" : "Alerts off";
+  $("toggleSound").setAttribute("aria-pressed", String(alertsOn));
+}
+$("toggleSound").onclick = () => { $("alertBtn").click(); syncSound(); };
+$("palette").value = readPref("palette", "royal");
+function theme(){ document.documentElement.dataset.palette = $("palette").value || "royal"; }
+theme();
+$("palette").onchange = () => { theme(); savePref("palette", $("palette").value); };
+
+// Keep the signal, market strip and chart anchored. Move DOM nodes, preserving listeners.
+const panelGroups = [
+  ["Main column", {gradeReport:"Grade performance", sGrid:"Strategies", dlRows:"Decision log", cdGrades:"Daily results & streaks"}],
+  ["Side column", {callCard:"Signal details", flowHeading:"Buying pressure", vsCard:"Market comparison", mmMore:"Moments", dBook:"Signals", ptOpen:"Practice trade"}]
+];
+const panels = new Map();
+for (const [, names] of panelGroups) for (const id of Object.keys(names)){
+  const node = $(id).closest(".live-grid > .col > *");
+  panels.set(id, node);
+}
+const savedLayout = readPref("layoutV1", {});
+const layout = typeof savedLayout === "object" && !Array.isArray(savedLayout) ? savedLayout : {};
+function arrange(){
+  for (const [name, names] of panelGroups){
+    const keys = Object.keys(names);
+    const saved = Array.isArray(layout[name]) ? layout[name] : [];
+    const order = [...new Set([...saved.filter(k => keys.includes(k)), ...keys])];
+    layout[name] = order;
+    for (const id of order){
+      const el = panels.get(id);
+      el.style.order = String(order.indexOf(id) + 1);
+      el.classList.toggle("user-hidden", Array.isArray(layout.hidden) && layout.hidden.includes(id));
+    }
+  }
+  window.dispatchEvent(new Event("resize"));
+}
+function drawPanels(){
+  $("panelList").replaceChildren();
+  for (const [name, names] of panelGroups){
+    const title = document.createElement("h3"); title.textContent = name; $("panelList").append(title);
+    const order = layout[name];
+    function move(from, to){
+      if (from < 0 || to < 0 || to >= order.length) return;
+      const [key] = order.splice(from,1); order.splice(to,0,key);
+      arrange(); savePref("layoutV1", layout); drawPanels();
+      $("panel-" + key).focus();
+    }
+    order.forEach((id, i) => {
+      const row = document.createElement("div"), label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox"; check.id = "panel-" + id;
+      check.checked = !panels.get(id).classList.contains("user-hidden");
+      check.onchange = () => {
+        panels.get(id).classList.toggle("user-hidden", !check.checked);
+        layout.hidden = [...panels.keys()].filter(k => panels.get(k).classList.contains("user-hidden"));
+        savePref("layoutV1", layout); window.dispatchEvent(new Event("resize"));
+      };
+      label.append(check, " " + names[id]); row.append(label);
+      row.className = "panel-choice"; row.draggable = true;
+      row.ondragstart = ev => ev.dataTransfer.setData("text/plain", id);
+      row.ondragover = ev => { ev.preventDefault(); row.classList.add("over"); };
+      row.ondragleave = () => row.classList.remove("over");
+      row.ondrop = ev => { ev.preventDefault(); row.classList.remove("over"); move(order.indexOf(ev.dataTransfer.getData("text/plain")), i); };
+      for (const delta of [-1, 1]){
+        const btn = document.createElement("button");
+        btn.textContent = delta < 0 ? "↑" : "↓"; btn.className = "alertbtn";
+        btn.setAttribute("aria-label", "Move " + names[id] + (delta < 0 ? " up" : " down"));
+        btn.disabled = !order[i+delta]; btn.onclick = () => move(i,i+delta); row.append(btn);
+      }
+      $("panelList").append(row);
+    });
+  }
+}
+arrange();
+$("customize").onclick = () => { syncSound(); drawPanels(); $("preferences").showModal(); };
+$("prefsClose").onclick = () => $("preferences").close();
+$("resetPanels").onclick = () => {
+  for (const key of Object.keys(layout)) delete layout[key];
+  arrange(); savePref("layoutV1", layout); drawPanels();
+};

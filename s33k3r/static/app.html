@@ -55,8 +55,21 @@
     <h1 id="callTitle">Loading…</h1>
     <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
     <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
-    <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button>
+    <span class="live-actions"><button type="button" class="alertbtn" id="customize" aria-haspopup="dialog">Customize</button>
+    <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button></span>
   </div>
+  <dialog id="preferences" aria-labelledby="prefsTitle">
+    <div class="title-row"><h2 id="prefsTitle">Customize dashboard</h2><span class="grow"></span><button class="btn" id="prefsClose">Done</button></div>
+    <div class="pref-line"><label for="palette">Theme</label>
+      <select id="palette"><option value="royal">Royal violet</option><option value="ocean">Midnight teal</option><option value="gold">Black &amp; gold</option></select>
+    </div>
+    <div class="pref-line"><span>Grade alerts</span><button id="toggleSound" class="alertbtn" type="button">Alerts off</button></div>
+    <div id="alertGrades"></div>
+    <p class="note">Validated Early Blend signals only. Once per selected grade per round while this tab is open. Lower grades appear only if the strategy allows them.</p>
+    <div class="pref-line"><strong>Live panels</strong><button class="linkbtn" id="resetPanels">Restore layout</button></div>
+    <p class="note">Drag within a column or use the arrows. Uncheck a panel to hide it. Focus view temporarily hides extra panels. Changes save in this browser.</p>
+    <div id="panelList"></div>
+  </dialog>
   <!-- primary: the market strip -->
   <div class="card strip" aria-label="This round">
     <div class="cell round">
@@ -138,6 +151,13 @@
       <div class="legend" id="tvLegend" hidden><span class="dim3">Coinbase BTC/USD from TradingView, for context only. The bot settles on the BRTI index.</span></div>
     </div>
 
+    <div class="card" id="gradeReport">
+      <div class="title-row"><h2>Grade performance</h2><span class="grow"></span>
+        <select id="gradeRange" aria-label="Grade history"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Grade</th><th>Calls</th><th>Won</th><th>Avg ask</th><th>Est. edge</th><th>Avg net</th></tr></thead><tbody id="gradeRows"></tbody></table></div>
+      <p class="note" id="gradeCaption">Waiting for results…</p>
+    </div>
     <div class="card">
       <div class="title-row"><h2>Strategies</h2><span class="lbl" id="sCount"></span><span class="grow"></span><a href="#strategies" class="small">Manage →</a></div>
       <div class="tbl"><table class="stable">
@@ -182,6 +202,8 @@
 
   <div class="col side">
     <div class="card hero" id="callCard" aria-label="More about the bot's call">
+      <div class="kv" title="Completed 1-minute candles. CHOP ≥ 62 indicates sideways conditions. CHOP ≤ 38 and EMA 9/21 direction indicate a trend. No effect on grades."><span class="dim">Market · 1m</span><strong id="conditionLabel">Waiting</strong></div>
+      <div class="note" id="conditionDetail"></div>
       <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
       <div id="callBox" class="tb-grid four" hidden>
         <div><span>Called</span><b class="mono" id="cbAt">–</b></div><div><span>Then</span><b class="mono" id="cbPrice">–</b></div>
@@ -216,13 +238,13 @@
         <div class="small dim" id="wNote"></div>
         <div class="wrow" style="margin-top:2px">
           <a href="#proof" class="small">Proof tracker →</a><span class="grow"></span>
-          <button id="alertBtn" type="button" class="alertbtn" aria-pressed="false" title="Beep + notification when a grade-A call fires">Alerts off</button>
+          <button id="alertBtn" type="button" class="alertbtn" aria-pressed="false" title="Toggle selected grade alerts">Alerts off</button>
         </div>
       </div>
     </div>
 
     <div class="card live-extra">
-      <div class="title-row"><h2>Who's buying</h2><span class="lbl">last minute on Kalshi</span></div>
+      <div class="title-row"><h2 id="flowHeading">Who's buying</h2><span class="lbl">last minute on Kalshi</span></div>
       <p class="pt" id="pTitle">–</p>
       <div class="pnums mono"><span class="up">UP <b id="pUp">–</b></span><span class="down"><b id="pDn">–</b> DOWN</span></div>
       <div class="pbar" id="pBar" aria-hidden="true"><i></i><u></u></div>
@@ -291,6 +313,16 @@
 <!-- ============================================================ PRACTICE -->
 <section class="page" data-page="practice" aria-label="Practice">
   <div class="phead"><h1 class="ptitle">Practice</h1><span class="dim">Pretend money at real Kalshi prices, fees included. Your picks stay out of the bot's record and your real account.</span><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
+  <form id="dailyLimits" class="card">
+    <div class="title-row"><h2>Daily practice limits</h2><span class="lbl">Resets at 00:00 UTC · this coin only</span></div>
+    <div class="limitFields">
+      <label>Maximum buys <input id="buyCap" type="number" min="0" max="1000000" step="1" required></label>
+      <label>Loss budget ($) <input id="lossCap" type="number" min="0" max="10000" step="0.01" required></label>
+      <button class="btn" id="saveLimits" disabled>Save limits</button>
+    </div>
+    <div id="riskUsage" class="small" role="status"></div>
+    <p class="note">Zero disables a limit. Losses and open costs including fees count against the budget. Wins and account resets do not restore it. You can still sell. Practice only.</p>
+  </form>
   <div class="split">
     <div class="stack">
       <div class="sumgrid">

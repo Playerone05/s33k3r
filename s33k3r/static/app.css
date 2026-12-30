@@ -595,3 +595,37 @@ main.wipe .page.on{animation:pageWipe .55s cubic-bezier(.5,0,.2,1) both}
 #focusView[aria-pressed=true]{color:var(--gold,#f7d88b);border-color:currentColor}
 body.focus-live [data-page="live"] :is(.live-extra,[data-secondary]){display:none!important}
 body.stale :is(#takeBox,#makerTip,#callBox,#callVerdict,#callGrade,#takePill){display:none!important}
+
+/* Live dashboard controls */
+:root[data-palette=ocean]{--bg:#041219;--bg2:#08212a;--accent:#60e5df;--accent-deep:#137b88;--accent-glow:#28bacc55;--glass-top:#39d9c919;--glass-bot:#19759014;--glass2:#2cddd511;--line:#76dce338;--text2:#c0dce6}
+:root[data-palette=gold]{--bg:#0f0e0c;--bg2:#201c12;--accent:#f6ca73;--accent-deep:#977240;--accent-glow:#d4a74a55;--glass-top:#ffcf7015;--glass-bot:#88641c0b;--glass2:#ffdb8211;--line:#fcce7436;--text2:#e5d8c1}
+:root[data-palette=ocean] body,:root[data-palette=gold] body{background:linear-gradient(150deg,var(--bg2),var(--bg) 55%) fixed}
+:root:is([data-palette=ocean],[data-palette=gold]) :is(header,.card,#preferences){background:linear-gradient(160deg,var(--bg2),var(--bg));border-color:var(--line)}
+.live-actions,.pref-line,.panel-choice,.limitFields,#alertGrades{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.live-actions{margin-left:auto}
+.user-hidden{display:none!important}
+#preferences{margin:auto;width:min(460px,95vw);max-height:88dvh;background:#121023;border:1px solid var(--line);color:var(--text);padding:20px;border-radius:20px;box-shadow:0 28px 90px #0009;overflow:auto}
+#preferences::backdrop{background:#03040dcc;backdrop-filter:blur(5px)}
+#preferences .title-row{position:sticky;top:-20px;background:var(--bg2);z-index:1;margin:-20px -20px 12px;padding:16px 20px}
+.pref-line{justify-content:space-between;padding:10px 0}
+#preferences h3{font-size:13px;color:var(--accent);margin:18px 0 6px}
+.panel-choice{padding:7px 0;border-bottom:1px solid var(--line);cursor:grab}
+.panel-choice::before{content:"⠿";color:var(--text3)}
+.panel-choice label{flex:1}
+#preferences label{cursor:pointer}
+#preferences input{accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}
+#preferences button:disabled{opacity:.35}
+#alertGrades{margin-bottom:10px;gap:20px}
+#conditionDetail{margin:0 0 12px}
+#dailyLimits{margin-bottom:var(--gap)}
+.limitFields{margin:12px 0;gap:16px}
+.limitFields input,#preferences select,#gradeRange{background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:8px;font-size:13px;padding:8px}
+.limitFields input{width:100px;margin-left:5px}
+#gradeReport table{width:100%;white-space:nowrap}
+#gradeReport :is(td,th){text-align:right;padding:9px 8px}
+#gradeReport :is(td,th):first-child{text-align:left;color:var(--accent)}
+#gradeReport td{font-family:var(--mono);border-top:1px solid var(--line)}
+@media(max-width:700px){.live-actions{margin-left:0}.panel-choice{gap:5px}.panel-choice label{font-size:13px}}
+
+.panel-choice.over{box-shadow:inset 0 -2px var(--accent);background:var(--glass2)}
+:root:is([data-palette=ocean],[data-palette=gold]) :is(.navind,.seg button[aria-pressed=true],.alertbtn.on){background:var(--glass-top);box-shadow:inset 0 0 0 1px var(--accent)}
