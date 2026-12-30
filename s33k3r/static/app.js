@@ -170,14 +170,32 @@ function renderHeader(){
   checkStale();
 }
 // A trading screen must never quietly show old numbers: dim everything and say why.
+function setFocusView(on){
+  document.body.classList.toggle("focus-live", on);
+  $("focusView").setAttribute("aria-pressed", String(on));
+  $("focusView").textContent = on ? "Show all panels" : "Focus view";
+}
+try { setFocusView(localStorage.getItem("s33k3r_focus") === "1"); } catch {}
+$("focusView").addEventListener("click", () => {
+  const on = !document.body.classList.contains("focus-live");
+  setFocusView(on);
+  try { localStorage.setItem("s33k3r_focus", on ? "1" : "0"); } catch {}
+  window.dispatchEvent(new Event("resize"));
+});
+
 function checkStale(){
   const now = Date.now() / 1000, gone = lastOk && now - lastOk > 10;
   let msg = "";
   if (!lastOk && S === null) msg = "";
   else if (gone) msg = `Can't reach the bot — last update ${age(now - lastOk)} ago. Is it running? (s33k status)`;
-  else if (S && S.price_age != null && S.price_age > 15) msg = `Prices are stale — last exchange price ${age(S.price_age)} ago. Numbers below may be out of date.`;
+  else if (S && S.signal_expired) msg = "Signal paused. Waiting for fresh prices and quotes for this round.";
+  else if (S && S.tick?.price_source !== "cf index" && S.price_age != null && S.price_age > 15) msg = `Prices are stale — last exchange price ${age(S.price_age)} ago. Numbers below may be out of date.`;
   else if (S && S.kalshi_age != null && S.kalshi_age > 30) msg = `Kalshi quotes are stale — last quote ${age(S.kalshi_age)} ago. Odds and edges may be out of date.`;
   document.body.classList.toggle("stale", !!msg);
+  if (gone){
+    setText("callTitle", "Disconnected");
+    setText("callWhy", "Signals paused until the bot reconnects.");
+  }
   const el = $("staleBar"); if (!el) return;
   el.hidden = !msg; if (msg && el.textContent !== msg) el.textContent = msg;
 }
@@ -205,6 +223,9 @@ function renderLive(){
   setText("chartTitle", coin + " price");
   if (!m || t.strike == null){
     setText("tgRound", m ? "Waiting for this round's start price…" : "Waiting for Kalshi's current round…");
+    for (const id of ["takeBox","makerTip","callBox","callVerdict","callGrade","takePill"]) $(id).hidden = true;
+    $("callBar").classList.remove("take","called");
+    setDot("callDot", "");
     setText("callTitle", "Waiting"); setText("callWhy", "The bot is starting up or Kalshi has no open round right now.");
     return;
   }
@@ -229,13 +250,12 @@ function renderLive(){
   }
   // the call: the Early blend "headline" drives it. A call stays on the card until the round ends.
   const H = S.headline, sig0 = H && H.signal, firing = sig0 === "YES" || sig0 === "NO", take = !!(H && H.take), word = sig0 === "YES" ? "UP" : "DOWN";
-  const f = fade(), C = S.call && S.call.side ? S.call : null;
+  const C = S.call && S.call.side ? S.call : null;
   let title, dot = "", why = "", grade = H ? H.grade : null;
   setText("callEyebrow", H ? "Early blend · main signal" : "The bot's call");
   if (take){
     title = `Grade A: ${word}`; dot = sig0 === "YES" ? "ok" : "bad";
-    why = f && f.quiet ? `Watch only. These made +5¢ a contract over the full-year test, but only ${f.recent} of ${f.total} came in the last 3 months.`
-      : "Watch only until it's proven live. These made about +5¢ a contract in the full-year test.";
+    why = `Estimated edge after fees ${sc(H.edge)} per contract. Model check passed. Watch only.`;
   } else if (H && firing && !H.validated){
     title = "Watch only"; dot = "warn"; why = "Early blend has not passed validation.";
   } else if (C){
@@ -275,14 +295,14 @@ function renderLive(){
   }
   $("takeBox").hidden = !take;
   if (take){
-    $("tbSide").innerHTML = `<span class="eyebrow">How to enter · ${word} side</span>`;
+    $("tbSide").innerHTML = `<span class="eyebrow">Simulated prices · ${word} side</span>`;
     setText("tbMax", cents(H.max_price)); setText("tbLimit", cents(H.maker_price)); setText("tbAsk", cents(H.taker_price));
     setText("tbLimitEdge", H.maker_edge == null ? "maker" : sc(H.maker_edge) + " edge", "small " + cls(H.maker_edge)); setText("tbAskEdge", H.edge == null ? "taker" : sc(H.edge) + " edge", "small " + cls(H.edge));
   }
   const mt = $("makerTip"); mt.hidden = !(H && H.validated && !take && !C && firing && H.maker_price != null);
-  if (!mt.hidden) mt.innerHTML = `<b>Better entry:</b> a limit order at <b>${cents(H.maker_price)}</b> has ${sc(H.maker_edge)} edge. Buying now at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
+  if (!mt.hidden) mt.innerHTML = `<b>Limit scenario:</b> an order at <b>${cents(H.maker_price)}</b> has ${sc(H.maker_edge)} edge. The ask at ${cents(H.taker_price)} has ${sc(H.edge)}. A limit order may not fill.`;
   if (take && m.ticker !== lastTakeTicker){ lastTakeTicker = m.ticker;      // alert once per round
-    if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Limit about ${cents(H.maker_price != null ? H.maker_price : H.taker_price)}. Watch only until proven.`); } }
+    if (alertsOn){ beep(); notify(`s33k3r: grade-A call, ${word}`, `Simulated ask ${cents(H.taker_price)}. Watch only.`); } }
   const k = S.mid, o = t.p_fair;
   setText("kTxt", k == null ? "–" : pct(k) + " UP"); $("kBar").style.width = k == null ? "0" : (k * 100) + "%";
   setText("oTxt", o == null ? "–" : pct(o) + " UP"); $("oBar").style.width = o == null ? "0" : (o * 100) + "%";
@@ -389,8 +409,8 @@ async function pollCalls(){
     const b = bg[g] || {}; if (!b.calls) return "";
     return `<span><span class="grade xs ${g.toLowerCase()}">${g}</span>&nbsp; ${b.right}/${b.calls} · <span class="${cls(b.total_per_contract)}">${sc(b.per_contract)}</span></span>`;
   }).join("") || '<span class="dim3 small">Grades show here once today\'s calls settle.</span>';
-  // grade-A watch: live vs the backtest's +5¢
-  const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {}, tgt = wa.target_per_contract || 0.05;
+  // Grade-A paper outcomes for the selected market.
+  const wa = (calls.watch || {}), w = wa.all || {}, wt = wa.today || {};
   const wb = $("watchBox");
   if (wb){
     wb.hidden = false;
@@ -399,8 +419,7 @@ async function pollCalls(){
     setText("wPc", w.per_contract == null ? "–" : sc(w.per_contract), "mono " + (w.per_contract == null ? "" : cls(w.per_contract)));
     let note;
     if (!w.calls) note = "No grade-A early calls settled yet — the bot logs them around the clock as they happen.";
-    else { const cmp = w.per_contract >= tgt ? "matching or beating the backtest" : w.per_contract > 0 ? "positive but under the backtest" : "below zero";
-      note = `${w.calls} settled, live ${sc(w.per_contract)}/contract vs ${sc(tgt)} in the backtest — ${cmp}.${wt.calls ? " " + wt.calls + " today." : ""} Watch only until it clears zero live.`; }
+    else note = `${w.calls} settled · ${wt.calls || 0} in the last 24h. One simulated contract per call, after fees. Includes watch-only calls.`;
     setText("wNote", note);
   }
 }
@@ -1101,6 +1120,7 @@ async function loadProof(){
 
 loadReports();
 setInterval(pollState, 1000);
+setInterval(checkStale, 1000); // Also expire the display if a request hangs.
 setInterval(() => { if (!location.hash || location.hash === "#live") loadDecisions(); }, 15000);
 loadDecisions();
 setInterval(tickClock, 250);

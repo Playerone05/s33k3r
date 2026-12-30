@@ -334,3 +334,23 @@ def test_fonts_ship_with_the_bot():
     assert "fonts.googleapis" not in (STATIC / "app.html").read_text()
     files = re.findall(r"url\(/static/(fonts/[\w-]+\.woff2)\)", (STATIC / "app.css").read_text())
     assert len(files) == 2 and all((STATIC / f).stat().st_size > 10_000 for f in files)
+
+
+def test_cached_signal_expires_and_recovers(eng):
+    now = time.time()
+    eng.market = mkt()
+    eng.book_ticker = "T1"
+    eng.book_ts = eng.price_ts = now
+    eng.last_tick = {"ts": now, "ticker": "T1", "signal": "YES", "edge_yes": .08}
+    eng.strat_state[eng.HEADLINE] = {"signal": "YES", "validated": True, "egrade": "A"}
+    assert eng.state()["headline"]["take"]
+    for field in ("book_ts", "price_ts"):
+        setattr(eng, field, now - config.STALE_SECS - 1)
+        state = eng.state()
+        assert state["signal_expired"] and not state["headline"]["take"]
+        assert state["tick"]["edge_yes"] is None
+        assert all(s["signal"] == "STALE" for s in state["strategies"])
+        setattr(eng, field, now)
+    assert eng.state()["headline"]["take"]
+    eng.market = mkt(ticker="T2")
+    assert eng.state()["signal_expired"]
