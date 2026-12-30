@@ -699,6 +699,8 @@ function renderPositions(pf){
     : `<div class="empty">${pf.connected ? "No open positions." : "Connect your Kalshi account to see positions."}</div>`;
 }
 function dayKey(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+// a phone's day box is narrow: no cents from $10 up, thousands as k. The full amount is in the day's details.
+const shortMoney = v => { const n = Math.abs(v); return (v < 0 ? "−" : "+") + "$" + (n >= 999.5 ? (n / 1000).toFixed(n >= 9950 ? 0 : 1) + "k" : n >= 9.95 ? Math.round(n) : n.toFixed(1)); };
 function renderMonth(a, b){
   const byDay = {};
   for (const r of monthRows){ const k = dayKey(new Date(r.ts * 1000)); (byDay[k] = byDay[k] || []).push(r); }
@@ -723,7 +725,7 @@ function renderMonth(a, b){
       const label = d.toLocaleDateString([], {month: "long", day: "numeric"}) + (has ? `, ${money(pnl)}` : ", no trades");
       html += `<button type="button" class="day${future ? " future" : ""}${k === todayK ? " today" : ""}${k === selDay ? " sel" : ""}" style="${bg}"
         data-day="${k}" ${future ? "disabled" : ""} aria-label="${esc(label)}"><span class="n">${d.getDate()}</span>
-        ${future ? "" : `<span class="p ${has ? (pnl >= 0 ? "up" : "down") : "dim3"}" style="${has ? "" : "font:12px var(--sans)"}">${has ? money(pnl) : "No trades"}</span>
+        ${future ? "" : `<span class="p ${has ? (pnl >= 0 ? "up" : "down") : "dim3"}" style="${has ? "" : "font:12px var(--sans)"}">${has ? `<span class="full">${money(pnl)}</span><span class="short" aria-hidden="true">${shortMoney(pnl)}</span>` : "No trades"}</span>
         <span class="small dim3">${has ? rs.length + (rs.length === 1 ? " round" : " rounds") : ""}</span>`}</button>`;
     }
     html += `<div class="week"><span class="mono ${wn ? cls(ws) : "dim3"}" style="font-weight:600">${wn ? money(ws) : "–"}</span><span class="small dim3">${wn ? wn + " rounds" : ""}</span></div></div>`;
@@ -1053,7 +1055,9 @@ async function loadProof(){
   setText("prProg", `${Math.min(d.n || 0, goal)} of ${goal} rounds to the one look`);
   setText("prNeed", d.pace == null ? "" : `recent pace: about ${Math.round(d.pace)} in 8 weeks`);
   // running average chart
-  const svg = $("prChart"), W = 1000, H = 220, pts = d.series || [];
+  const svg = $("prChart"), H = 220, pts = d.series || [];
+  const W = svg.clientWidth || 1000;                               // draw at the real width, so words aren't squeezed on a phone
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const vis = pts.slice(Math.min(10, Math.max(0, pts.length - 2)));      // first few calls are pure noise: don't let them set the scale
   const ext = vis.flatMap(p => [p.avg, p.lo, p.hi]).filter(v => v != null);
   const lo = Math.max(-0.35, Math.min(-0.06, ...ext) - 0.02), hi = Math.min(0.35, Math.max(0.1, ...ext) + 0.02);
@@ -1071,7 +1075,7 @@ async function loadProof(){
     }
     body += `<path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
   } else {
-    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="15" font-family="JetBrains Mono, monospace">The line starts once grade-A calls settle</text>`;
+    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="${W < 500 ? 11 : 15}" font-family="JetBrains Mono, monospace">The line starts once grade-A calls settle</text>`;
   }
   svg.innerHTML = body;
   await loadReports(); const fd = fade(); $("fadeBox").hidden = !(fd && fd.quiet);
