@@ -11,7 +11,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import bars, config, earned, practice
+from . import bars, config, earned, practice, shadow
 from . import rules as rules_mod
 from . import strategies as strat_mod
 from .engine import Engine
@@ -54,7 +54,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 def index():
     """The page, with a version on each script and style so a browser can never pair a new page with an old script."""
     v = _stamp(STATIC, "*.*")
-    page = re.sub(r'((?:src|href)="/static/(?:app|desk)\.(?:js|css))"', rf'\1?v={v}"', (STATIC / "app.html").read_text())
+    page = re.sub(r'((?:src|href)="/static/(?:app|desk|shadow)\.(?:js|css))"', rf'\1?v={v}"', (STATIC / "app.html").read_text())
     return HTMLResponse(page)
 
 
@@ -90,6 +90,11 @@ async def candles(coin: str = "", tf: int = 60, since: float = 0):
         return await engine.candles_view(coin, tf, since)
     except Exception:  # noqa: BLE001
         raise HTTPException(502, "The exchange didn't answer. Trying again.") from None
+
+
+@app.get("/api/shadow")
+def shadow_report():
+    return shadow.read_report(config.DB_PATH)
 
 
 @app.get("/api/markets")

@@ -629,3 +629,18 @@ body.stale :is(#takeBox,#makerTip,#callBox,#callVerdict,#callGrade,#takePill){di
 
 .panel-choice.over{box-shadow:inset 0 -2px var(--accent);background:var(--glass2)}
 :root:is([data-palette=ocean],[data-palette=gold]) :is(.navind,.seg button[aria-pressed=true],.alertbtn.on){background:var(--glass-top);box-shadow:inset 0 0 0 1px var(--accent)}
+
+#shadowLab summary{font-size:17px;font-weight:650;cursor:pointer}
+#shadowLab summary span{margin-left:8px}
+#shadowLab h3{font-size:15px;margin:20px 0 8px}
+#shadowLab .note{margin:9px 0;line-height:1.5}
+#shadowLab table{white-space:nowrap;width:100%}
+#shadowLab td,#shadowLab th{text-align:right;padding:9px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line)}
+#shadowLab :is(td,th):first-child{text-align:left}
+#shadowLab .sh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+#shadowLab .sh-box{background:var(--glass2);border:1px solid var(--line);padding:14px;border-radius:12px;overflow-wrap:anywhere}
+#shadowLab .sh-score{font:600 22px var(--mono);color:var(--accent);margin:8px 0}
+#shadowLab .sh-label{font-size:12px;color:var(--text2);line-height:1.65}
+#shadowLab .sh-warn{color:var(--amber)}
+#shadowLab .sh-points{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+#shadowLab .sh-points span{font-size:12px;background:var(--bg2);padding:4px 7px;border-radius:6px}
