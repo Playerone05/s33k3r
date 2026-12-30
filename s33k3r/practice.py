@@ -12,6 +12,9 @@ import time
 
 START = 100.0
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS practice_limits (
+    id INTEGER PRIMARY KEY CHECK(id=1), max_buys INTEGER NOT NULL, loss_cents INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS practice (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ticker TEXT, coin TEXT, opened_ts REAL, close_ts REAL,
@@ -113,6 +116,26 @@ class Practice:
                             [self.account()["id"]]).fetchone()
         return round(self.account()["start"] + r[0], 2)
 
+    def set_limits(self, buys, cents) -> dict:
+        if any(type(v) is not int or not 0 <= v <= 1000000 for v in (buys, cents)):
+            raise PracticeError("Enter whole numbers from 0 to 1,000,000 for buys and cents.")
+        self.db.execute("INSERT OR REPLACE INTO practice_limits VALUES (1,?,?)", (buys, cents))
+        self.db.commit()
+        return self.limits()
+
+    def limits(self) -> dict:
+        # Per coin database. Resets cannot erase today's losses or orphan open risk.
+        start = int(time.time()) // 86400 * 86400
+        buys, cents = self.db.execute("SELECT max_buys, loss_cents FROM practice_limits").fetchone() or (0, 0)
+        used, lost, held = self.db.execute("""
+            SELECT COUNT(CASE WHEN opened_ts >= ? THEN 1 END),
+                   COALESCE(SUM(CASE WHEN closed_ts >= ? AND pnl < 0 THEN -pnl END), 0),
+                   COALESCE(SUM(CASE WHEN status='open' THEN cost END), 0)
+            FROM practice WHERE opened_ts >= ? OR closed_ts >= ? OR status='open'
+        """, (start, start, start, start)).fetchone()
+        return {"max_buys": buys, "loss_cents": cents, "used": used,
+                "lost": round(lost * 100), "held": round(held * 100), "reset": start + 86400}
+
     def buy(self, market: dict | None, book: dict | None, side: str, dollars: float, coin: str) -> dict:
         if side not in ("YES", "NO"):
             raise PracticeError("Pick UP or DOWN.")
@@ -127,6 +150,12 @@ class Practice:
         q = quote(book, side, float(dollars), self.rate)
         if not q["contracts"]:
             raise PracticeError("Nobody is selling that side at a price this amount can buy.")
+        limits = self.limits()
+        if limits["max_buys"] and limits["used"] >= limits["max_buys"]:
+            raise PracticeError("Daily practice buy limit reached. Resets at midnight UTC.")
+        exposure = limits["lost"] + limits["held"] + round(q["cost"] * 100)
+        if limits["loss_cents"] and exposure > limits["loss_cents"]:
+            raise PracticeError("Daily practice loss budget exceeded, including open trades and fees.")
         self.db.execute(
             "INSERT INTO practice (ticker,coin,opened_ts,close_ts,side,contracts,price,cost,account) VALUES (?,?,?,?,?,?,?,?,?)",
             [market["ticker"], coin, time.time(), market["close_ts"], side, q["contracts"], q["price"], q["cost"],
@@ -170,7 +199,7 @@ class Practice:
             got = fill(bids(book, r["side"]), r["contracts"]) if same else None
             r["worth"] = round(got - fee(r["contracts"], got / r["contracts"], self.rate), 2) if got else None
         wins = [r["pnl"] > 0 for r in reversed(done)]
-        return {"start": self.account()["start"], "balance": self.balance(), "open": live, "done": done[:50],
+        return {"limits": self.limits(), "start": self.account()["start"], "balance": self.balance(), "open": live, "done": done[:50],
                 "n": len(done), "wins": sum(wins), "pnl": round(sum(r["pnl"] for r in done), 2),
                 "fees": round(sum(fee(r["contracts"], r["price"], self.rate) for r in done), 2),
                 "streak": streak(wins),

@@ -312,7 +312,25 @@ async function act(what, body, then){
 }
 $("ptReset").onclick = () => { const b = $("ptReset"); if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = "Yes, reset to $100"; setTimeout(() => { delete b.dataset.sure; b.textContent = "Start over"; }, 4000); return; } delete b.dataset.sure; b.textContent = "Start over"; act("reset", {}, () => toast("Fresh start with $100 of practice money.")); };
 async function quoteTicket(){ const side = PT.side, amt = PT.amt; try { const q = await get(`/api/practice/quote?side=${side}&dollars=${amt}`); if (side === PT.side && amt === PT.amt) PT.q = q; } catch (e) { PT.q = null; } renderTickets(); }
+$("dailyLimits").onsubmit = e => {
+  e.preventDefault();
+  act("limits", {max_buys: $("buyCap").valueAsNumber, loss_cents: Math.round($("lossCap").valueAsNumber * 100)},
+      () => toast("Practice limits saved."));
+};
 function setPractice(d){
+  const limits = d.limits;
+  if (limits){
+    if ($("saveLimits").disabled){
+      $("buyCap").value = limits.max_buys;
+      $("lossCap").value = (limits.loss_cents / 100).toFixed(2);
+      $("saveLimits").disabled = false;
+    }
+    const cash = cents => "$" + (cents / 100).toFixed(2);
+    const remaining = limits.loss_cents - limits.held - limits.lost;
+    setText("riskUsage", limits.used + " buys" + (limits.max_buys ? " / " + limits.max_buys : " · no cap") +
+      " · " + cash(limits.lost) + " lost · " + cash(limits.held) + " open · " +
+      (limits.loss_cents ? cash(Math.max(0, remaining)) + " remaining" : "no loss cap"));
+  }
   const old = PT.st; PT.st = d;
   if (old) for (const o of old.open){ const f = d.done.find(x => x.id === o.id); if (f && f.status !== "sold") toast(`Practice: ${f.side === "YES" ? "UP" : "DOWN"} ${f.status}. ${money(f.pnl)}.`, f.pnl > 0 ? "up" : "down"); }
   setText("ptOpen", d.open.length ? `${d.open.length} open` : `${dollars(d.balance)} to play with`);

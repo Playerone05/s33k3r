@@ -733,6 +733,7 @@ class Engine:
             headline = {"strategy": headline["strategy"], "name": headline["name"], "take": False, **stale_signal}
         return {
             "signal_expired": expired,
+            "condition": self._condition(now) if m and not expired else {"label": "Paused"},
             "mode": "SIM" if config.SIM else "WATCH",
             "coin": config.COIN, "series_ticker": config.SERIES,
             "now": now,
@@ -774,6 +775,21 @@ class Engine:
             "blend": {"trained": self.blend_model.get("trained"), "windows": self.blend_model.get("windows"),
                       "passed": bool(self.blend_model.get("gate", {}).get("passed"))} if self.blend_model else None,
         }
+
+    def _condition(self, now: float) -> dict:
+        """Descriptive only. Require a continuous series of completed 1m candles."""
+        bars = (self.tf_candles.get(60) or [])[:-1][-60:]
+        if (len(bars) < 21 or not 60 <= now - bars[-1]["t"] < 180
+                or any(b["t"] - a["t"] != 60 for a, b in zip(bars, bars[1:]))):
+            return {"label": "Waiting for candles"}
+        chop = indicators.chop_series(bars)[-1]
+        trend = indicators.trend_of([b["c"] for b in bars])
+        label = "Mixed"
+        if chop is None or chop >= 62:
+            label = "Sideways"
+        elif chop <= 38 and trend in ("up", "down"):
+            label = "Uptrend" if trend == "up" else "Downtrend"
+        return {"label": label, "chop": chop, "trend": trend}
 
     def _trends(self) -> dict:
         """Trend (EMA 9 vs 21) on 1, 3, 5 and 15-minute candles, finished bars only."""
@@ -852,10 +868,32 @@ class Engine:
             by_sec[t] = v                       # one point per second, last value wins
         return [{"time": t, "value": round(v, 2)} for t, v in sorted(by_sec.items())]
 
+    def _grade_stats(self, since: float) -> dict:
+        """One simulated contract per settled headline call using order book prices."""
+        groups = {g: [] for g in "ABCD"}
+        rows = self.store.db.execute(
+            "SELECT edge, price, pnl, rules_sig FROM calls WHERE strategy=? AND opened_ts>=? "
+            "AND result!='' AND edge IS NOT NULL AND pnl IS NOT NULL", (self.HEADLINE, since))
+        for edge_value, price, pnl, signature in rows:
+            if (signature or "").startswith(proof.QUOTES):
+                groups[rules_mod.grade(edge_value)].append((edge_value, price, pnl))
+        result = {}
+        for grade, trades in groups.items():
+            n = len(trades)
+            result[grade] = {"n": n}
+            if n:
+                result[grade].update(win=sum(p > 0 for _, _, p in trades) / n,
+                                     edge=sum(e for e, _, _ in trades) / n,
+                                     price=sum(x for _, x, _ in trades) / n,
+                                     net=sum(p for _, _, p in trades) / n)
+        return result
+
     def calls_state(self) -> dict:
         """How the bot's calls did: all strategies together, today and all time, plus each strategy."""
         day = time.time() - 86400
         out = self.calls.summary()                       # every switched-on strategy's calls together
+        out["grade_stats"] = {str(days): self._grade_stats(time.time() - days * 86400)
+                              for days in (7, 30)}
         out["today"] = {k: v for k, v in self.calls.summary(since=day).items() if k not in ("open", "recent")}
         out["strategies"] = [{"id": st["id"], "name": st["name"], "active": st["active"],
                               **{k: v for k, v in self.calls.summary(st["id"]).items() if k not in ("open", "recent")},

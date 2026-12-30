@@ -60,6 +60,29 @@ git add -f data/blend.json && git commit -m "Share trained blend model" && git p
 
 Friends who skip that can build their own: `python -m s33k3r.history --all` then `python -m s33k3r.blend`.
 
+## Customize the dashboard
+
+On Live, open **Customize**. Drag panels within each column or use the arrow buttons.
+You can hide panels and switch between Royal violet, Midnight teal and Black & gold.
+The call banner, market strip and chart stay pinned. Focus view temporarily hides secondary panels.
+Your browser remembers the layout, theme and alert selections.
+
+**Grade alerts** default to A with alerts off on a new browser. Enable alerts and select grades
+to receive at most one alert per grade per round while the page is open. The model must pass
+validation and Early Blend must actually emit a signal. Selecting more grades does not lower
+the strategy's entry threshold. Desktop notifications require browser permission.
+
+**Market conditions** describe completed one-minute candles. CHOP at or above 62 indicates
+sideways action. At or below 38, EMA 9 versus EMA 21 gives the trend direction. Other readings
+are mixed. This label never changes a signal. **Grade performance** uses settled Early Blend calls
+opened in the last 7 or 30 days with order book quotes, including watch-only observations.
+Average net is simulated after fees per contract. It is not your account return.
+
+**Daily practice limits** apply only to simulated buys in the current coin database. Zero disables
+each limit. The daily count and gross losses reset at midnight UTC. Open costs including fees
+still count until sold or settled. Gains do not offset losses. Starting a new practice account
+keeps the daily limits and usage. Limits never block selling or affect your Kalshi account.
+
 ## What the dashboard shows
 
 | Part | Meaning |

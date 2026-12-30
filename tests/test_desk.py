@@ -354,3 +354,48 @@ def test_cached_signal_expires_and_recovers(eng):
     assert eng.state()["headline"]["take"]
     eng.market = mkt(ticker="T2")
     assert eng.state()["signal_expired"]
+
+
+def test_limits_reserve_open_cost_and_survive_reset(eng):
+    p = eng.practice
+    with pytest.raises(PracticeError):
+        p.set_limits(-1, 0)
+    p.set_limits(0, 500)
+    p.buy(mkt(), BOOK, "YES", 4, "btc")
+    assert 300 < p.limits()["held"] <= 400
+    with pytest.raises(PracticeError, match="budget"):
+        p.buy(mkt(), BOOK, "YES", 3, "btc")
+    p.settle("T1", "no")
+    p.reset()
+    assert p.limits()["held"] == 0 and p.limits()["lost"] > 300
+    with pytest.raises(PracticeError, match="budget"):
+        p.buy(mkt(), BOOK, "YES", 3, "btc")
+    p.set_limits(1, 0)
+    with pytest.raises(PracticeError, match="buy limit"):
+        p.buy(mkt(), BOOK, "YES", 2, "btc")
+    p.set_limits(0, 0)
+    p.buy(mkt(), BOOK, "YES", 2, "btc")
+    p.set_limits(1, 1)
+    p.sell(p.rows("open")[0]["id"], mkt(), BOOK)
+    assert p.limits()["held"] == 0
+
+
+def test_condition_ignores_unfinished_and_expired_candles(eng):
+    now = 1800000000
+    for sign, label in [(1, "Uptrend"), (-1, "Downtrend")]:
+        eng.tf_candles[60] = [{"t": now - (30-i)*60, "h": 101+i*sign, "l": 100+i*sign,
+                               "c": 100+i*sign} for i in range(30)] + [{"t": now}]
+        assert eng._condition(now)["label"] == label
+    assert eng._condition(now + 200)["label"] == "Waiting for candles"
+
+
+def test_grade_stats_only_settled_headline_book_calls(eng):
+    tick = {"yes_ask": .52, "edge_yes": .07, "rules_sig": "b1-test"}
+    for ticker, strategy in [("one", eng.HEADLINE), ("two", "math"), ("open", eng.HEADLINE)]:
+        eng.calls.add(ticker, time.time()+30, "YES", tick, strategy)
+        if ticker != "open":
+            eng.calls.settle(ticker, "yes")
+    stats = eng._grade_stats(0)
+    assert stats["A"]["n"] == 1 and stats["A"]["win"] == 1
+    assert 0 < stats["A"]["net"] < .48 and stats["B"]["n"] == 0
+    assert eng._grade_stats(time.time()+60)["A"]["n"] == 0
