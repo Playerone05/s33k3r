@@ -50,11 +50,12 @@
 <section class="page" data-page="live" aria-label="Live">
   <!-- the bot's call comes first: it's the answer to "what now?" -->
   <div class="card hero callbar" id="callBar" aria-label="The bot's call">
-    <div class="grade" id="callGrade" title="Call grade" hidden></div>
+    <div class="grade" id="callGrade" title="Estimated edge after fees per contract. A ≥ 6¢, B ≥ 4¢, C ≥ 2¢, D below 2¢." hidden></div>
     <span class="dot" id="callDot"></span>
     <h1 id="callTitle">Loading…</h1>
     <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
     <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
+    <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button>
   </div>
   <!-- primary: the market strip -->
   <div class="card strip" aria-label="This round">
@@ -172,7 +173,7 @@
       </div>
       <div class="chips" id="cdGrades" style="margin-top:10px"></div>
     </div>
-      <div class="card">
+      <div class="card live-extra">
         <div class="title-row"><h2>Win streaks</h2><span class="lbl">mostly luck, the bot never uses them</span></div>
         <div id="streaks"></div>
       </div>
@@ -195,8 +196,8 @@
       <div id="takeBox" class="takebox" hidden>
         <div class="tb-side" id="tbSide">–</div>
         <div class="tb-grid">
-          <div><span>Pay up to</span><b class="mono" id="tbMax">–</b><em>still grade A</em></div>
-          <div><span>Limit at</span><b class="mono" id="tbLimit">–</b><em id="tbLimitEdge">maker</em></div>
+          <div><span>Grade A ceiling</span><b class="mono" id="tbMax">–</b><em>still grade A</em></div>
+          <div><span>Limit scenario</span><b class="mono" id="tbLimit">–</b><em id="tbLimitEdge">maker</em></div>
           <div><span>Ask now</span><b class="mono" id="tbAsk">–</b><em id="tbAskEdge">taker</em></div>
         </div>
         <div class="tb-window"><span>Entry window closes in</span><b class="mono" id="tbWin">–:––</b></div>
@@ -206,7 +207,7 @@
       <div class="kv" id="callFlip" title="Chance the side that's ahead gets flipped before the window closes" hidden>
         <span class="dim">Flip risk</span><span class="mono" id="callFlipN">–</span></div>
       <div class="callfoot" id="watchBox" hidden>
-        <div class="eyebrow">Grade-A live vs backtest +5¢</div>
+        <div class="eyebrow">Grade A · simulated results</div>
         <div class="wrow">
           <span><b class="mono" id="wCalls">–</b> <span class="dim small">calls</span></span>
           <span><b class="mono" id="wWin">–</b> <span class="dim small">won</span></span>
@@ -220,7 +221,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div class="card live-extra">
       <div class="title-row"><h2>Who's buying</h2><span class="lbl">last minute on Kalshi</span></div>
       <p class="pt" id="pTitle">–</p>
       <div class="pnums mono"><span class="up">UP <b id="pUp">–</b></span><span class="down"><b id="pDn">–</b> DOWN</span></div>
@@ -228,7 +229,7 @@
       <p class="note" id="pNote" style="margin:0"></p>
     </div>
 
-    <div class="card" id="vsCard">
+    <div class="card" id="vsCard" data-secondary>
       <div class="title-row"><h2>Kalshi vs Polymarket</h2><span class="lbl">price to buy now</span></div>
       <table class="vs"><thead><tr><th><span class="hidden-text">Side</span></th><th class="num">Kalshi</th><th class="num">Polymarket</th></tr></thead>
         <tbody><tr><th scope="row" class="up">▲ UP</th><td class="num mono" id="vsKu">–</td><td class="num mono" id="vsPu">–</td></tr>
@@ -236,13 +237,13 @@
       <p class="note" id="vsNote" style="margin:6px 0 0"></p>
     </div>
 
-    <div class="card">
+    <div class="card live-extra">
       <div class="title-row"><h2>Moments</h2><span class="lbl">what just happened, not calls</span></div>
       <ol class="moments" id="moments"><li class="dim3 small">Moments show here as the round moves.</li></ol>
       <button type="button" class="linkbtn" id="mmMore" hidden>Show more</button>
     </div>
 
-    <div class="card">
+    <div class="card live-extra">
       <h2 class="ph">Signals</h2>
       <div class="group">Momentum</div>
       <div class="kv"><span class="dim">Trend</span><span class="chips" id="dTrend"></span></div>
@@ -259,7 +260,7 @@
       <div class="kv"><span class="dim">Alert if it stops</span><span id="rcAlert">–</span></div>
     </div>
 
-      <div class="card">
+      <div class="card live-extra">
         <div class="title-row"><h2>Practice trade</h2><span class="lbl" id="ptOpen">pretend money</span><span class="grow"></span><a href="#practice" class="small">History</a></div>
         <div data-ticket></div>
       </div>

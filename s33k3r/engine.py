@@ -317,7 +317,7 @@ class Engine:
                                       closes, self.sigma)
         passed = bool(self.blend_model and self.blend_model.get("gate", {}).get("passed"))
         ind = indicators.compute(self.candles, btc, m["open_ts"], self.strike, self.sigma, secs_left)
-        stale = ((now - self.price_ts > config.STALE_SECS and price_source != "cf index")) or p_math is None
+        stale = (self.book_ts > 0 and now - self.book_ts >= config.STALE_SECS) or ((now - self.price_ts > config.STALE_SECS and price_source != "cf index")) or p_math is None
         move = math.log(btc / self.strike) if btc and self.strike else None
 
         # every strategy decides on the same snapshot; the primary one drives the main signal
@@ -715,9 +715,24 @@ class Engine:
         now = time.time()
         m = self.market
         t = dict(self.last_tick) if m else {}
+        # A failed poll leaves the last tick in memory. Expire the displayed signal
+        # independently of the polling loop, without changing the recorded call.
+        expired = False
         if m:
+            source_ts = self.index[-1][0] if t.get("price_source") == "cf index" and self.index else self.price_ts
+            expired = (t.get("ticker") != m["ticker"] or self.book_ticker != m["ticker"]
+                       or now >= m["close_ts"] or now - min(self.book_ts, t.get("ts", 0), source_ts) >= config.STALE_SECS)
+            if expired:
+                if t.get("ticker") != m["ticker"]:
+                    t = {}
+                t.update(signal="STALE", edge_yes=None, edge_no=None, p_fair=None)
             t["secs_left"] = max(m["close_ts"] - now, 0)
+        headline = self._headline() if m else None
+        stale_signal = {"signal": "STALE", "notes": ["Waiting for fresh prices and quotes."]}
+        if expired and headline:
+            headline = {"strategy": headline["strategy"], "name": headline["name"], "take": False, **stale_signal}
         return {
+            "signal_expired": expired,
             "mode": "SIM" if config.SIM else "WATCH",
             "coin": config.COIN, "series_ticker": config.SERIES,
             "now": now,
@@ -743,16 +758,16 @@ class Engine:
             "settings": {**self.rules, "fee_rate": config.FEE_RATE},
             "notes": self.notes if m else [],
             "primary": self._primary()["id"],
-            "headline": self._headline() if m else None,
+            "headline": headline,
             "moments": self.moments.recent(),
-            "call": self._call_now() if m else None,
+            "call": self._call_now() if m and not expired else None,
             "poly": self.poly.state(now) if m and config.USE_POLYMARKET else None,
             "recording": self.recording(),
             "breakeven": self._breakeven() if m else None,
-            "skip": self._skip() if m else None,
+            "skip": self._skip() if m and not expired else None,
             "pressure": self._pressure(now) if m else None,
             "strategies": [{"id": st["id"], "name": st["name"], "active": st["active"],
-                            **{k: v for k, v in (self.strat_state.get(st["id"]) or {}).items()}}
+                            **(stale_signal if expired else self.strat_state.get(st["id"]) or {})}
                            for st in self.strategies] if m else [],
             "trends": self._trends(),
             "macd_hist": self._macd_hist(),
