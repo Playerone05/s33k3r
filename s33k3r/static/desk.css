@@ -282,3 +282,13 @@ td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
 
 /* nine pages in the menu: tighten it on laptop screens so the bar stays on one row */
 @media (min-width:1280px) and (max-width:1500px){header{gap:10px}nav a{padding:6px 8px;gap:5px}header .status{gap:9px}}
+
+/* odds history on the call card */
+.oddsbox{display:grid;gap:7px;padding-top:9px;border-top:1px solid var(--line2)}.oddsbox[hidden]{display:none}
+.oddshead{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px;color:var(--text2)}.oddshead>span:first-child{flex:1 0 100%}
+.okey{display:inline-flex;align-items:center;gap:6px}.okey i{width:12px;height:3px;border-radius:2px;background:#C3C0E2}.okey i.b{background:var(--accent)}.okey b{color:var(--text)}
+.oddsplot{position:relative;height:92px;touch-action:pan-y}.oddsplot svg{display:block;width:100%;height:100%;overflow:visible}
+.oddsplot .mid50{position:absolute;left:0;top:50%;margin-top:2px;font:600 11px var(--mono);color:var(--text3);pointer-events:none}
+.oddsplot .cur{position:absolute;top:0;bottom:0;width:1px;background:var(--text3);pointer-events:none}
+.oddsplot .tip{position:absolute;z-index:3;top:-6px;padding:4px 9px;border-radius:9px;background:var(--raise);font-size:12px;white-space:nowrap;pointer-events:none}
+.oddsbox .note{margin:0}
