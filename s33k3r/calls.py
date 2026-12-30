@@ -7,6 +7,8 @@ Kalshi's fee, at the price you would have paid when the call came in.
 """
 from __future__ import annotations
 
+from . import rules as rules_mod
+
 import math
 import sqlite3
 import time
@@ -47,6 +49,9 @@ class CallLog:
         self.fee_rate = fee_rate
         self.db.executescript(SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(calls)")}
+        if "validated" not in cols:
+            # NULL means the historical model status is unknown.
+            self.db.execute("ALTER TABLE calls ADD COLUMN validated INTEGER")
         if "grade" not in cols:
             self.db.execute("ALTER TABLE calls ADD COLUMN grade TEXT")
         if "rules_sig" not in cols:      # fingerprint of the strategy's rules when the call was made
@@ -68,13 +73,12 @@ class CallLog:
         price = tick.get("yes_ask") if side == "YES" else tick.get("no_ask")
         if price is None:
             return None
-        from . import rules as rules_mod
         p = tick.get("p_fair")
         edge = tick.get("edge_yes") if side == "YES" else tick.get("edge_no")
         c = {"ticker": ticker, "opened_ts": time.time(), "close_ts": close_ts, "side": side, "price": price,
              "fee": fee_per_contract(price, self.fee_rate), "secs_left": tick.get("secs_left"),
              "edge": edge, "p": (p if side == "YES" else 1 - p) if p is not None else None, "btc": tick.get("btc"),
-             "strategy": strategy, "grade": rules_mod.grade(edge, tick.get("agree", 0)),
+             "strategy": strategy, "grade": rules_mod.grade(edge), "validated": tick.get("validated"),
              "rules_sig": tick.get("rules_sig"),
              "ask_size": tick.get("yes_ask_size") if side == "YES" else tick.get("no_ask_size")}
         cols = list(c)
@@ -123,6 +127,8 @@ class CallLog:
         w = " AND ".join(where)
         done = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result!='' AND {w} ORDER BY opened_ts", args)]
         open_ = [dict(r) for r in self.db.execute(f"SELECT * FROM calls WHERE result='' AND {w} ORDER BY opened_ts DESC", args)]
+        for call in done + open_:
+            call["grade"] = rules_mod.grade(call["edge"])
         by_grade = {g: _block([c for c in done if c["grade"] == g]) for g in ("A", "B", "C")}
         return {**_block(done), "by_grade": by_grade,
                 "open": open_, "recent": list(reversed(done[-12:]))}
@@ -138,7 +144,6 @@ class CallLog:
     def grade_a_by_edge(self, strategy: str, since: float | None = None) -> dict:
         """The settled grade-A calls for one strategy, graded on edge alone (agree=0) to match the
         blend backtest exactly — so the live watch compares apples to apples with the +5¢ it promised."""
-        from . import rules as rules_mod
         where, args = ["result!=''", "strategy=?"], [strategy]
         if since:
             where.append("opened_ts>=?"); args.append(since)
@@ -150,6 +155,6 @@ class CallLog:
         return _block(a)
 
     def markers(self, since_ts: float) -> list[dict]:
-        return [dict(r) for r in self.db.execute(
-            "SELECT ticker, opened_ts, close_ts, side, price, result, pnl, strategy, grade FROM calls WHERE opened_ts >= ?",
+        return [dict(r, grade=rules_mod.grade(r["edge"])) for r in self.db.execute(
+            "SELECT ticker, opened_ts, close_ts, side, price, result, pnl, strategy, edge FROM calls WHERE opened_ts >= ?",
             [since_ts])]

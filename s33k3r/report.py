@@ -112,10 +112,7 @@ def build_rows(db, since: float | None = None, rules: dict | None = None) -> lis
             if side:
                 won = outcome if side == "YES" else 1 - outcome
                 pnl = won - price - taker_fee_per_contract(price, config.FEE_CONTRACTS, config.FEE_RATE)
-                tr_up = indicators.ema(hist, 9)[-1] > indicators.ema(hist, 21)[-1]
-                mv = math.log(spot / strike)
-                agree = ((tr_up == (side == "YES")) + ((mv > 0) == (side == "YES")))
-                grd = rules_mod.grade(e, agree)
+                grd = rules_mod.grade(e)
                 if not traded:
                     sides_hist.append(side)
                     traded = True
@@ -286,7 +283,7 @@ def print_report(rep: dict) -> None:
     for k, b in t["by_edge"].items():
         if b["n"]:
             line(k, b)
-    print("   — by grade (A = biggest edge + signals agreeing) —")
+    print("   — by grade (A = estimated net edge of at least 6¢) —")
     for g in ("A", "B", "C"):
         b = (t.get("by_grade") or {}).get(g) or {}
         if b.get("n"):

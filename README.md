@@ -276,8 +276,10 @@ The roster was trimmed to what's worth keeping, plus new ideas to test:
 - **Retired after testing** (all lost on BTC): S/R break, S/R bounce, Breakout, Mean reversion — the Trenches-style
   candle ideas. Code kept, off the roster.
 
-**Every call now gets an A/B/C grade.** The grade is the call's *edge after fees* (what the bot expects to make
-per contract), bumped up when other signals agree (trend, MACD, order-book lean). A = clearly +EV, C = marginal.
+**Call grades use estimated edge after fees.** A starts at 6¢ per contract, B at 4¢ and C at 2¢.
+Lower estimates get D. Indicator agreement adds no bonus. The Early Blend headline also requires
+a passed model check to flag a grade A signal. The decision log treats older calls without a recorded
+validation result as watch only. These are simulated decisions, not orders.
 The report card breaks results down **by grade**, so you can answer the question sites like Trenches can't: do the
 A-grade calls actually clear break-even? Run `python -m s33k3r.report` and look at the "by grade" rows. On the raw Math edge model the grade does NOT
 separate (A/B/C all lose ~equally) because the model is overconfident where it disagrees with Kalshi — the grade
