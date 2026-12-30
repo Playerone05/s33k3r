@@ -292,3 +292,79 @@ td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
 .oddsplot .cur{position:absolute;top:0;bottom:0;width:1px;background:var(--text3);pointer-events:none}
 .oddsplot .tip{position:absolute;z-index:3;top:-6px;padding:4px 9px;border-radius:9px;background:var(--raise);font-size:12px;white-space:nowrap;pointer-events:none}
 .oddsbox .note{margin:0}
+.day .p .short{display:none}
+/* ---- phones ---- */
+@media (max-width:700px){
+  /* wide tables become one block per row, each value under its column name, so nothing hides off the side */
+  table:has(> :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats)){display:block;min-width:0!important}
+  table:has(> :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats)) thead{display:none}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats){display:block}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats) tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats) tr:last-child{border-bottom:0}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats) tr > *{display:block;min-width:0;max-width:none;width:auto;padding:0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats) tr > [colspan]{grid-column:1/-1}
+  :is(#sGrid,#dlRows,#scanRows,#ptRows,#rsRows,#prRows,#btStrats) tr > :not([colspan])::before{display:block;font:650 11px var(--mono);text-transform:uppercase;color:var(--text3)}
+  #sGrid tr > :nth-child(1){grid-column:1/4}
+  #sGrid tr > :nth-child(3):not([colspan]), #sGrid tr > :nth-child(4){grid-column:1/-1}
+  #sGrid tr > :nth-child(4)::before{content:"Live record"}
+  #dlRows tr > :nth-child(1):not([colspan]), #dlRows tr > :nth-child(5){grid-column:1/-1}
+  #dlRows tr > :nth-child(6){grid-column:1/3}
+  #dlRows tr > :nth-child(3)::before{content:"Side · price"}
+  #dlRows tr > :nth-child(4)::before{content:"Grade · edge"}
+  #dlRows tr > :nth-child(6)::before{content:"Result"}
+  #dlRows tr > :nth-child(7)::before{content:"P/L"}
+  #scanRows tr > :nth-child(2){grid-column:2/4}
+  #scanRows tr > :nth-child(4){grid-column:1/-1}
+  #ptRows tr > :nth-child(1):not([colspan])::before, #rsRows tr > :nth-child(1):not([colspan])::before{content:"When"}
+  #ptRows tr > :nth-child(2)::before{content:"Side"}
+  #ptRows tr > :nth-child(3)::before{content:"Contracts"}
+  #ptRows tr > :nth-child(4)::before{content:"Price"}
+  #ptRows tr > :nth-child(5)::before{content:"Paid"}
+  #ptRows tr > :nth-child(6)::before{content:"Got back"}
+  #ptRows tr > :nth-child(7)::before{content:"Result"}
+  #rsRows tr > :nth-child(2)::before{content:"Grade then"}
+  #rsRows tr > :nth-child(3)::before{content:"Setup"}
+  #rsRows tr > :nth-child(4)::before{content:"Coin"}
+  #rsRows tr > :nth-child(5)::before{content:"Side"}
+  #rsRows tr > :nth-child(6)::before{content:"Price"}
+  #rsRows tr > :nth-child(7)::before{content:"Time left"}
+  #rsRows tr > :nth-child(8)::before{content:"Result"}
+  #prRows tr > :nth-child(1):not([colspan])::before{content:"Called"}
+  #prRows tr > :nth-child(2)::before{content:"Coin"}
+  #prRows tr > :nth-child(3)::before{content:"Side"}
+  #prRows tr > :nth-child(4)::before{content:"Price"}
+  #prRows tr > :nth-child(5)::before{content:"Left"}
+  #prRows tr > :nth-child(6)::before{content:"At ask"}
+  #prRows tr > :nth-child(7)::before{content:"60 s later"}
+  #prRows tr > :nth-child(8)::before{content:"Result"}
+  #btStrats tr > :nth-child(1){grid-column:1/-1}
+  #btStrats tr > :nth-child(5), #btStrats tr > :nth-child(6){grid-column:span 2}
+  #btStrats tr > :nth-child(2)::before{content:"Calls"}
+  #btStrats tr > :nth-child(3)::before{content:"Right"}
+  #btStrats tr > :nth-child(4)::before{content:"Result"}
+  #btStrats tr > :nth-child(5)::before{content:"95% range"}
+  #btStrats tr > :nth-child(6)::before{content:"Verdict"}
+  .dlog tr.dl-take td{background:none}
+  .dlog tr.dl-take{background:rgba(155,135,255,.04)}
+  .plot .msg{align-content:start;justify-items:center;padding-top:28px;text-align:center}
+}
+@media (max-width:560px){
+  /* menu on one row */
+  nav{width:100%;flex-wrap:nowrap}
+  nav a{padding:0 4px}nav a.on{padding:0 8px}
+  /* chart buttons wrap instead of sliding out of sight */
+  .tools,.tfs{flex-wrap:wrap;overflow:visible}
+  .ohlc{flex-wrap:wrap;height:auto;min-height:34px}
+  /* the whole week fits; the week's total drops under it */
+  .cal{min-width:0;gap:4px}
+  .calrow{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+  .calrow.small{padding:0!important;text-align:center}
+  .calrow.small > span:last-child, .day .small, .day .p.dim3, .week:has(.mono.dim3){display:none}
+  .day{min-width:0;min-height:50px;padding:5px 0;align-items:center;border-radius:9px}
+  .card:has(> .tbl > #cal){padding-left:6px!important;padding-right:6px!important}
+  .day .p{font-size:11px;letter-spacing:-.3px;white-space:nowrap}
+  .day .p .full{display:none}.day .p .short{display:inline}
+  .week{grid-column:1/-1;flex-direction:row;justify-content:flex-end;align-items:baseline;gap:8px;border-left:0}
+  .week::before{content:"Week";font-size:11px;color:var(--text3)}
+}
+@media (max-width:359px){nav a.on span{display:none}}
