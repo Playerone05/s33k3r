@@ -191,3 +191,34 @@ def test_calls_made_on_late_prices_never_count():
     for sig in ("b1-abc", None):
         assert [r["ticker"] for r in proof.coin_calls("btc", "early_blend", sig, log.db)["rows"]] == ["T3"]
     assert log.grade_a_by_edge("early_blend")["calls"] == 1
+
+
+def test_proof_page_works_with_several_coins(tmp_path, monkeypatch):
+    """The page used to crash as soon as a second coin was watched: the saved file is {"strategies": [...]}, not a list."""
+    from fastapi.testclient import TestClient
+
+    from s33k3r import app as app_mod
+    from s33k3r import strategies
+    from s33k3r import rules as rules_mod
+
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    monkeypatch.setattr(config, "WATCH_COINS", ["btc", "eth", "sol"])
+    folder = tmp_path / "data" / "eth"
+    folder.mkdir(parents=True)
+    with monkeypatch.context() as m:
+        m.setattr(config, "DB_PATH", folder / "s33k3r.db")
+        rules = next(s["rules"] for s in strategies.save(strategies._defaults()) if s["id"] == "early_blend")
+    assert proof.current_sig("eth", "early_blend") == proof.rules_sig(rules)
+
+    f = folder / "strategies.json"
+    raw = json.loads(f.read_text())
+    for s in raw["strategies"]:                          # a rule added after the file was saved
+        s["rules"].pop("setup_fresh_secs")
+    f.write_text(json.dumps(raw))
+    assert proof.current_sig("eth", "early_blend") == proof.rules_sig(rules)
+    c = TestClient(app_mod.app)
+    assert c.get("/api/proof").status_code == 200 and c.get("/api/proof.csv").status_code == 200
+
+    for bad in (f.read_text()[:80], "[]", '{"strategies": null}', "{}"):    # caught half-written, or not ours
+        f.write_text(bad)
+        assert proof.current_sig("eth", "early_blend") is None
