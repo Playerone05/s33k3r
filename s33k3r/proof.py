@@ -66,14 +66,10 @@ def coin_dir(coin: str) -> Path:
 
 
 def current_sig(coin: str, strategy: str) -> str | None:
-    """Fingerprint of the strategy's rules as saved for that coin (None if no saved setup)."""
-    try:
-        sts = json.loads((coin_dir(coin) / "strategies.json").read_text())["strategies"]
-        st = next((s for s in sts if isinstance(s, dict) and s.get("id") == strategy), None)
-        # fill in rules added since the file was saved, as that coin's bot does, or the fingerprints won't match
-        return rules_sig(rules_mod.clean(st.get("rules") or {}, dict(rules_mod.DEFAULTS))) if st else None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
+    """Fingerprint of the rules that coin's bot is running now, worked out the way the bot does it: built-in rules when
+    nothing was saved, missing ones filled in. None if no bot has run for the coin or it doesn't have this strategy."""
+    from . import earned                  # earned.py imports this file, so not at the top
+    return next((s["sig"] for s in earned.setups(coin) if s["id"] == strategy), None)
 
 
 def backtest_ok(coin: str) -> dict:

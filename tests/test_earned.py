@@ -209,3 +209,43 @@ def test_plain_words_match_what_happened():
 def test_unreadable_database_is_empty_not_an_error(home):
     (home["btc"][0]).mkdir()
     assert earned.results(["btc"])["score"]["n"] == 0
+
+
+def _strong(home, coin):
+    """Proof only counts grade-A calls, so give these a big edge."""
+    db = sqlite3.connect(home[coin][0])
+    db.execute("UPDATE calls SET edge=.2")
+    db.commit()
+    db.close()
+
+
+def test_proof_reads_every_coins_real_setup(home, capsys):
+    """Watching a second coin, or running `s33k proof`, crashed on the saved strategies file."""
+    for coin in ("btc", "eth"):
+        assert proof.current_sig(coin, "early_blend") == home[coin][1]["early_blend"]
+    assert proof.current_sig("btc", "gone") is None and proof.current_sig("sol", "early_blend") is None
+    _seed(home, "eth", "early_blend", 3)
+    _seed(home, "eth", "early_blend", 2, start=T0 + 90000, sig="b1-olderrules")
+    _strong(home, "eth")
+    d = proof.build("early_blend", ["btc", "eth"], "btc", own_sig=home["btc"][1]["early_blend"])
+    eth = next(c for c in d["coins"] if c["coin"] == "eth")
+    assert (eth["n"], eth["older_rules"]) == (3, 2)
+    proof.main()
+    assert "live proof" in capsys.readouterr().out
+
+
+def test_proof_uses_built_in_rules_when_nothing_was_saved(home):
+    """A coin nobody changed has no saved file: calls made under older rules must still be left out."""
+    _seed(home, "eth", "early_blend", 3)
+    _seed(home, "eth", "early_blend", 2, start=T0 + 90000, sig="b1-olderrules")
+    _strong(home, "eth")
+    (home["eth"][0].parent / "strategies.json").unlink()
+    earned._good.clear()
+    d = proof.build("early_blend", ["btc", "eth"], "btc", own_sig=home["btc"][1]["early_blend"])
+    eth = next(c for c in d["coins"] if c["coin"] == "eth")
+    assert (eth["n"], eth["older_rules"]) == (3, 2)
+
+
+def test_proof_page_works_with_two_coins(home):
+    c = TestClient(app_mod.app)
+    assert c.get("/api/proof").status_code == 200 and c.get("/api/proof.csv").status_code == 200
