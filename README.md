@@ -63,8 +63,8 @@ Friends who skip that can build their own: `python -m s33k3r.history --all` then
 ## Backtesting Lab
 
 Open **Backtests → Backtesting Lab** on your private dashboard. Run
-`python -m s33k3r.history --coin btc --days 21` in the project directory for
-a seven-day BTC test with 14 earlier days for training. Use the coin and duration
+`python -m s33k3r.history --coin btc --days 28` in the project directory for
+a seven-day BTC test with 21 earlier days for training and calibration. Use the coin and duration
 shown under **Data and assumptions** for other tests. The lab reads local history
 and never downloads data, writes models or edits strategy settings.
 
@@ -85,6 +85,21 @@ improve a fill. Market condition and grade filters tighten the presets. Model we
 100 uses the full forecast and 0 uses the quoted midpoint. Approximate intervals treat
 calls as independent. Shared rounds, repeated parameter searches, missing observations
 and unmodeled fill risk can make historical performance look better than it is.
+
+### Probability calibration
+
+Each replay compares the midpoint, original probability, selected manual weight and a learned
+weight. For each preset, the previous seven days of eligible minute forecasts fit a model share
+between zero and one by minimizing squared forecast error. A zero share uses only the midpoint.
+The fit requires 500 distinct prior rounds and some difference from the market. For Early Blend,
+the calibration forecasts come from a model trained before the calibration week. The base model
+is refit before each test week, and the weight stays frozen for that week.
+
+The comparison uses only weeks with usable calibration, so counts can differ from the main replay.
+Brier scores and ten-band calibration gaps include every eligible minute before trade selection.
+Minutes within a round share the result. Compare alternatives within a row. The two simulated
+trade books apply identical settings but can choose different entries or skip entirely.
+No learned weights are saved to the live bot.
 
 ## Shadow lab
 

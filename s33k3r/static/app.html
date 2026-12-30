@@ -557,7 +557,7 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
     <div class="note" id="rpStatus" role="status"></div>
     <div id="rpResults"></div>
     <details><summary>Data and assumptions</summary>
-      <p class="note">Run this in the project directory to refresh public prices, including 14 days of training before the test. For older dates, download enough extra days to reach the start of training.</p>
+      <p class="note">Run this in the project directory to refresh public prices, including 21 days for training and calibration before the test. For older dates, download enough extra days to reach the start of training.</p>
       <code id="rpCmd"></code>
       <p class="note">One first eligible entry per round per variant. Quotes are minute closes with no depth or fill guarantee. Each weekly fold fits Early Blend on up to 14 preceding days with at least 500 usable rounds. The 12–14 minute window uses the live model’s nearest checkpoint. Replays include watch-only candidates. Grade filters use the original net-edge scale. The Shadow Lab score requires live depth.</p>
     </details>

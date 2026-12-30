@@ -7,7 +7,7 @@ import threading
 from collections import defaultdict
 from contextlib import closing
 
-from . import blend, config, indicators, model, rules, shadow, strategies
+from . import blend, calibration, config, indicators, model, rules, shadow, strategies
 
 DAY = 86400
 LOCK = threading.Lock()
@@ -26,13 +26,13 @@ def load(path, days, end):
         start = end - days * DAY
         windows = [dict(w) for w in db.execute(
             "SELECT * FROM hist_windows WHERE result IN ('yes','no') AND close_ts>? AND close_ts<=? ORDER BY close_ts",
-            (start - 14 * DAY, end))]
+            (start - 21 * DAY, end))]
         bars = {r["t"]: dict(r) for r in db.execute("SELECT * FROM btc_1m WHERE t BETWEEN ? AND ?",
-                                                   (start - 14 * DAY - 7200, end))}
+                                                   (start - 21 * DAY - 7200, end))}
         quotes = defaultdict(dict)
         for r in db.execute("""SELECT q.ticker, secs_left, yes_bid, yes_ask FROM hist_quotes q
                 JOIN hist_windows w ON w.ticker=q.ticker WHERE w.close_ts>? AND w.close_ts<=?
-                AND 0 <= yes_bid AND yes_bid <= yes_ask AND yes_ask <= 1""", (start - 14 * DAY, end)):
+                AND 0 <= yes_bid AND yes_bid <= yes_ask AND yes_ask <= 1""", (start - 21 * DAY, end)):
             quotes[r["ticker"]][r["secs_left"]] = (r["yes_bid"], r["yes_ask"])
     return start, end, windows, bars, quotes
 
@@ -83,6 +83,31 @@ def train(windows, bars, quotes, cutoff):
     return fitted, len(rows)
 
 
+def fit_weights(windows, bars, quotes, cutoff, settings):
+    """The previous week calibrates predictions from a model frozen before that week."""
+    boundary = cutoff - 7 * DAY
+    prior, _ = train(windows, bars, quotes, boundary)
+    fits = {sid: calibration.Fit() for sid in settings}
+    for w in windows:
+        if not boundary < w["close_ts"] <= cutoff:
+            continue
+        for left, quote in quotes.get(w["ticker"], {}).items():
+            r = snapshot(w, left, quote, bars)
+            if not r:
+                continue
+            for sid, spec in settings.items():
+                if not spec["min_secs_left"] <= left <= spec["max_secs_left"]:
+                    continue
+                if sid == "early_blend":
+                    if not prior:
+                        continue
+                    prediction = float(blend.predict(prior, [r["x"]])[0])
+                else:
+                    prediction = r["p"]
+                fits[sid].add(w["ticker"], r["mid"], prediction, int(w["result"] == "yes"))
+    return {sid: dict(weight=fit.weight(), rounds=len(fit.rounds)) for sid, fit in fits.items()}
+
+
 def summarize(trades, size):
     values = [r["net"] for r in trades]
     stats = shadow.metrics(values)
@@ -111,6 +136,8 @@ def replay(path, days=7, end=None, size=10, fee=7., slip=0., floor=0., cap=99., 
     variants = {"Early Blend": "early_blend", "Early · 14m only": "early_blend",
                 "Momentum": "strong_momentum", "Momentum · A only": "strong_momentum", "Math Edge": "math"}
     books = {name: [] for name in variants}
+    scores = {sid: calibration.Scores() for sid in settings}
+    paired = {sid: {"fixed": [], "learned": []} for sid in settings}
     folds, usable, complete, blend_rounds = [], 0, 0, 0
     cutoff = None
     for w in tests:
@@ -118,7 +145,8 @@ def replay(path, days=7, end=None, size=10, fee=7., slip=0., floor=0., cap=99., 
         if cutoff != boundary:
             cutoff = boundary
             fitted, n = train(windows, bars, quotes, cutoff)
-            folds.append({"cutoff": cutoff, "training": n, "ready": fitted is not None})
+            weights = fit_weights(windows, bars, quotes, cutoff, settings)
+            folds.append({"cutoff": cutoff, "weights": weights, "training": n, "ready": fitted is not None})
         seen = set()
         usable_minutes = 0
         early = False
@@ -133,7 +161,21 @@ def replay(path, days=7, end=None, size=10, fee=7., slip=0., floor=0., cap=99., 
             if regime != "All" and condition(r["hist"]) != regime:
                 continue
             q = float(blend.predict(fitted, [r["x"]])[0]) if fitted and left >= 720 else None
-            for name, sid in variants.items():
+            forecasts = {}
+            for sid, spec in settings.items():
+                raw = q if sid == "early_blend" else r["p"]
+                learned = weights[sid]["weight"]
+                if raw is None or learned is None or not spec["min_secs_left"] <= left <= spec["max_secs_left"]:
+                    continue
+                fixed = calibration.mix(r["mid"], raw, weight / 100)
+                adjusted = calibration.mix(r["mid"], raw, learned)
+                scores[sid].add(w["ticker"], int(w["result"] == "yes"), r["mid"], raw, fixed, adjusted)
+                forecasts[sid] = (fixed, adjusted)
+            candidates = [(name, sid, books[name], None) for name, sid in variants.items()]
+            for sid, (fixed, adjusted) in forecasts.items():
+                candidates.extend([((sid, mode), sid, paired[sid][mode], value)
+                                   for mode, value in (("fixed", fixed), ("learned", adjusted))])
+            for name, sid, book, override in candidates:
                 if name in seen or (name == "Early · 14m only" and left != 840):
                     continue
                 spec = settings[sid]
@@ -142,11 +184,10 @@ def replay(path, days=7, end=None, size=10, fee=7., slip=0., floor=0., cap=99., 
                 p = q if sid == "early_blend" else r["p"]
                 if p is None:
                     continue
-                p = r["mid"] + (p - r["mid"]) * weight / 100
+                p = calibration.mix(r["mid"], p, weight / 100) if override is None else override
                 ask, no = r["ask"], 1 - r["bid"]
                 ey = model.edge(p, ask, size, fee / 100)
                 en = model.edge(1-p, no, size, fee / 100)
-                book = books[name]
                 active = dict(spec, min_edge=max(.06, spec["min_edge"])) if name == "Momentum · A only" else spec
                 side, _ = rules.evaluate(active, dict(p=p, secs_left=left, yes_bid=r["bid"], yes_ask=ask,
                     no_ask=no, edge_yes=ey, edge_no=en, ind={}, move=r["move"], confirm=r["confirm"],
@@ -164,6 +205,12 @@ def replay(path, days=7, end=None, size=10, fee=7., slip=0., floor=0., cap=99., 
         blend_rounds += early
     if not usable:
         raise ValueError("No matched quote and price history for the selected minutes.")
-    return dict(start=start, end=end, rounds=len(tests), usable=usable, complete=complete,
+    comparison = {}
+    for sid, score in scores.items():
+        comparison[sid] = score.result()
+        for mode, trades in paired[sid].items():
+            stats = summarize(trades, size)
+            comparison[sid][mode] = dict(n=stats["n"], total=stats["total"], avg=stats["avg"])
+    return dict(calibration=comparison, fixed_weight=weight, start=start, end=end, rounds=len(tests), usable=usable, complete=complete,
                 blend_rounds=blend_rounds, folds=folds, size=size,
                 rows=[dict(name=name, **summarize(trades, size)) for name, trades in books.items()])
