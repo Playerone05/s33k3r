@@ -41,14 +41,14 @@ STATE_KEYS = ("mode", "coin", "series_ticker", "now", "market", "tick", "strike_
               "kalshi_age", "book", "flow", "notes", "primary", "headline", "moments", "call", "breakeven", "skip",
               "pressure", "strategies", "trends", "macd_hist", "blend")
 
-HIDE = ('[data-nav="practice"],[data-nav="portfolio"],[data-nav="strategies"],[data-page="practice"],'
-        '[data-page="portfolio"],[data-page="strategies"],.card:has([data-ticket]),a[href="#strategies"],'
+HIDE = ('[data-nav="practice"],[data-nav="portfolio"],[data-nav="strategies"],[data-nav="results"],[data-page="practice"],'
+        '[data-page="portfolio"],[data-page="strategies"],[data-page="results"],.card:has([data-ticket]),a[href="#strategies"],'
         'a[href="/api/proof.csv"],#setupBar,#watchBox{display:none!important}'
         '.pubnote{padding:8px 16px;text-align:center;font-size:12px;opacity:.8}')
 NOTE = ('<p class="pubnote">Research tool, not financial advice. No trading edge has been proven. Backtest results are '
         'hypothetical: they were not real trades and do not promise future results.</p>')
 # the page's own script knows these pages, so send a visitor who types one back to Live
-GUARD = ('<script>(()=>{const go=()=>{if(/^#(practice|portfolio|strategies)$/.test(location.hash))location.hash="live"};'
+GUARD = ('<script>(()=>{const go=()=>{if(/^#(practice|portfolio|strategies|results)$/.test(location.hash))location.hash="live"};'
          'addEventListener("hashchange",go);go()})()</script>')
 
 

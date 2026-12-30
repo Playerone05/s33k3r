@@ -64,7 +64,7 @@ function rollText(id, text, val){
 const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent = t; if (c !== undefined) e.className = c; };
 
 // ---------------------------------------------------------------- pages
-const PAGES = ["live", "markets", "charts", "practice", "portfolio", "strategies", "proof", "backtests"];
+const PAGES = ["live", "markets", "charts", "practice", "portfolio", "strategies", "results", "proof", "backtests"];
 let pageNow = null;
 function moveNav(){                         // slide the highlight under the current page's name
   const a = document.querySelector("nav a.on"), i = document.querySelector(".navind"); if (!a || !i) return;
