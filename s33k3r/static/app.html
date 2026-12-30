@@ -55,7 +55,7 @@
     <h1 id="callTitle">Loading…</h1>
     <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
     <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
-    <span class="live-actions"><button type="button" class="alertbtn" id="customize" aria-haspopup="dialog">Customize</button>
+    <span class="live-actions"><a class="alertbtn" href="#results" id="openShadow">Shadow lab</a><button type="button" class="alertbtn" id="customize" aria-haspopup="dialog">Customize</button>
     <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button></span>
   </div>
   <dialog id="preferences" aria-labelledby="prefsTitle">
@@ -417,6 +417,13 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <!-- ============================================================ RESULTS -->
 <section class="page" data-page="results" aria-label="Results">
   <div class="phead"><h1 class="ptitle">Results</h1><span class="dim">Every finished call, after fees. Setups earn their grade from new live calls.</span></div>
+  <details class="card" id="shadowLab">
+    <summary>Shadow lab <span class="lbl">Paper comparison · 30 days</span></summary>
+    <p class="note">The existing bot records its first call. Shadow rules can accept it, wait for a lower ask on the same side or skip. Scores measure setup quality, not win probability. No orders or alerts.</p>
+    <div id="shadowStatus" class="note" role="status"></div>
+    <div id="shadowScan"></div>
+    <div id="shadowBody"></div>
+  </details>
   <div class="card">
     <div class="title-row"><h2>Earned grades</h2><span class="lbl" id="rsSince"></span></div>
     <div class="tbl"><table class="stable">
@@ -556,5 +563,6 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
 <script src="https://s3.tradingview.com/tv.js"></script>
 <script src="/static/app.js"></script>
 <script src="/static/desk.js"></script>
+<script src="/static/shadow.js"></script>
 </body>
 </html>

@@ -8,7 +8,7 @@ import statistics
 import time
 from collections import deque
 
-from . import config
+from . import config, shadow
 from .feeds import book_quotes, make_feeds
 from . import watchdog, blend, indicators, rules as rules_mod, strategies as strat_mod, proof, levels as levels_mod
 from .moments import Moments
@@ -388,6 +388,13 @@ class Engine:
             "p_math": p_math, "p_blend": p_blend, "model_used": "blend" if use_blend else "math",
         }
         self.store.add_tick({**self.last_tick, "ind": {**(ind or {}), "quotes": "book"}})   # marks readings with real prices
+        # Record the experiment only after the live decision is saved.
+        try:
+            with self.store.db:
+                shadow.observe(self, now, stale, btc, ind)
+            self.errors.pop("shadow", None)
+        except Exception as exc:
+            self.errors["shadow"] = f"{type(exc).__name__}: {exc}"[:200]
         if fresh:
             self.store.bump_signals(m["ticker"])
         try:                                             # a feed must never be able to stop the bot

@@ -60,6 +60,34 @@ git add -f data/blend.json && git commit -m "Share trained blend model" && git p
 
 Friends who skip that can build their own: `python -m s33k3r.history --all` then `python -m s33k3r.blend`.
 
+## Shadow lab
+
+Open **Live → Shadow lab** or expand **Results → Shadow lab** on your private dashboard.
+The lab observes new strategy calls. It cannot place orders, generate trade alerts, update weights,
+or override the original strategy. No older trades are reconstructed. The published grade stays
+unchanged. The experimental score is a checklist, not a probability.
+
+* Net edge earns 3 points per cent, rounded and capped at 30. The 1m and 5m trends earn 10 each.
+  Momentum over three closes earns 15. Spread at most 2¢ and depth at least FEE_CONTRACTS earn
+  10 each. Aligned trend earns 10, mixed conditions 5, and favorable VWAP position 5.
+* S starts at 95, A+ at 90, A at 85, B+ at 80, B at 75, C at 65, and D below 65.
+* A candidate needs 85 points, 6¢ estimated net edge, spread at most 3¢ and sufficient size.
+  The first observation rejects unvalidated blends, sideways or opposing trends, failed breaks
+  of the previous ten candles and two moves against the call. These are heuristics.
+* A wait can qualify later only on the same strategy, rule version and side, with a cheaper
+  ask and all checks passing while the strategy still signals. The first paper entry is final.
+  Prices are simulated asks with the same per-contract fee convention as the existing call log.
+  No queue position, latency or actual fills are modeled.
+* The scanner reads fresh snapshots from the configured S33K3R_WATCH_COINS databases and the
+  current coin. Each coin needs a running updated bot. Simulations use only their own database.
+  The leaderboard and analysis cover the current coin's last 30 days. Baseline means every logged
+  first call, including watch-only observations. Drawdown is the largest peak-to-trough decline
+  in cumulative simulated net in call order. Different strategies can share a round.
+* Rolling reviews use 30 settled calls per strategy version and regime, or at least 60 calls
+  per version to screen score thresholds. The older two thirds select a threshold. The newer third
+  must also improve versus all first calls, with at least ten kept and ten excluded in each split.
+  Repeated reviews reuse observations. Test suggestions on new rounds before considering any change.
+
 ## Customize the dashboard
 
 On Live, open **Customize**. Drag panels within each column or use the arrow buttons.
