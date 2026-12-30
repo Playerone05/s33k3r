@@ -178,3 +178,13 @@ def test_the_table_reads_well():
     db, _ = run(FairKalshi(6, events=60))
     text = scout.show(scout.report(db))
     assert "GAME" in text and "Nothing passed" in text and "Open" in text
+
+
+def test_markets_that_move_together_are_not_extra_proof():
+    """40 lucky or unlucky days with 100 markets each are 40 results, not 4,000."""
+    r = random.Random(3)
+    luck = [r.choice((.4, -.4)) for _ in range(40)]
+    s = scout.summary([(d * 86400 + 50000 + i, luck[d]) for d in range(40) for i in range(100)])
+    assert (s["high"] - s["low"]) / 2 > .15
+    apart = scout.summary([(i * 86400 + 50000, r.choice((.4, -.4))) for i in range(4000)])
+    assert (apart["high"] - apart["low"]) / 2 < .025

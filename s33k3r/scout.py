@@ -19,6 +19,8 @@ before the new version ever saw real data. The pass lines are the same. Don't ch
   * PASS for a category: 200+ events, the range above zero even after allowing for looking at many categories
     (99.7%, not 95%), and both the older and the newer half positive
   * more than 5¢ each is treated as a bug, not a win
+  * added later on Dec 30, and it can only make a pass harder: markets on the same day often win and lose together
+    (coins, stock indexes, weather), so the range is also worked out day by day and the wider one is used
 
 What a pass means: "worth testing with live, pretend orders". It's the AVERAGE resting order. Yours waits behind older
 ones at the same price, and gets filled more easily when the price is about to go against you, so expect less.
@@ -231,7 +233,13 @@ def summary(xs: list[tuple[float, float]]) -> dict:
     xs = sorted(xs)
     v = [x for _, x in xs]
     mean = sum(v) / n
-    half = Z * math.sqrt(sum((x - mean) ** 2 for x in v) / (n - 1) / n)
+    spread, days, z = sum((x - mean) ** 2 for x in v) * n / (n - 1), defaultdict(float), Z
+    for when, x in xs:
+        days[(when - 18000) // 86400] += x - mean                   # New York's day, near enough
+    if len(days) > 1:
+        z *= 1 + (Z * Z + 1) / (4 * (len(days) - 1))                # a month is only 30 days: allow more (Student's t)
+        spread = max(spread, sum(x * x for x in days.values()) * len(days) / (len(days) - 1))
+    half = z * math.sqrt(spread) / n
     halves = [sum(p) / len(p) for p in (v[:n // 2], v[n // 2:])]
     verdict = ("too few" if n < NEED else "check for a bug" if mean > TOO_GOOD else
                "PASS" if mean - half > 0 and min(halves) > 0 else "fail" if mean + half < 0 else "no proof")
