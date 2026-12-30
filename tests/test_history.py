@@ -73,7 +73,7 @@ def handler(req: httpx.Request) -> httpx.Response:
     if path.endswith("/markets/candlesticks"):           # batch: many tickers at once
         calls["batch"] = calls.get("batch", 0) + 1
         tks = q["market_tickers"].split(",")
-        assert len(tks) <= 100
+        assert len(tks) <= 15
         out = []
         for tk in tks:
             close = int(tk.rsplit("-", 1)[1])
@@ -107,7 +107,7 @@ def test_download_and_report(tmp_path, monkeypatch):
     assert res["windows"] == 288 - 1 or res["windows"] == 288      # 3 days of 15-min windows
     assert res["quoted"] == res["windows"]
     assert calls["hist_400"] >= 1 and calls["live_pages"] >= 2     # archive fallback + paging used
-    assert calls["batch"] >= 3                                     # recent windows came 50 at a time
+    assert calls["batch"] >= 3                                     # recent windows use bounded batches
     assert calls["single"] <= 100                                  # only the ~96 archived ones one by one
 
     # re-running fills nothing new and doesn't duplicate

@@ -60,6 +60,32 @@ git add -f data/blend.json && git commit -m "Share trained blend model" && git p
 
 Friends who skip that can build their own: `python -m s33k3r.history --all` then `python -m s33k3r.blend`.
 
+## Backtesting Lab
+
+Open **Backtests → Backtesting Lab** on your private dashboard. Run
+`python -m s33k3r.history --coin btc --days 21` in the project directory for
+a seven-day BTC test with 14 earlier days for training. Use the coin and duration
+shown under **Data and assumptions** for other tests. The lab reads local history
+and never downloads data, writes models or edits strategy settings.
+
+The end defaults to the newest stored settlement. Selecting a date uses the midnight
+UTC boundary immediately after that date. The first eligible ask per strategy and round
+is sampled every minute. Baseline rows use built-in presets, not your dashboard overrides.
+The saved report and model gate below remain separate checkpoint-based tests.
+
+Early Blend uses a rolling 14-day training window before each weekly test block,
+with at least 500 usable earlier rounds. Minutes 14, 13 and 12 use the 14-minute
+model to match the live nearest-checkpoint rule. Missing current closes are excluded.
+The early-only variant tests minute 14 alone. The Momentum A-only variant requires
+6¢ before entry, so it can enter later than the regular strategy and has its own
+side-balance history. It differs from filtering an existing list of trades by grade.
+
+Cost inputs affect simulated entries. Slippage is applied after selection and cannot
+improve a fill. Market condition and grade filters tighten the presets. Model weight
+100 uses the full forecast and 0 uses the quoted midpoint. Approximate intervals treat
+calls as independent. Shared rounds, repeated parameter searches, missing observations
+and unmodeled fill risk can make historical performance look better than it is.
+
 ## Shadow lab
 
 Open **Live → Shadow lab** or expand **Results → Shadow lab** on your private dashboard.

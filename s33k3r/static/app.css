@@ -644,3 +644,21 @@ body.stale :is(#takeBox,#makerTip,#callBox,#callVerdict,#callGrade,#takePill){di
 #shadowLab .sh-warn{color:var(--amber)}
 #shadowLab .sh-points{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
 #shadowLab .sh-points span{font-size:12px;background:var(--bg2);padding:4px 7px;border-radius:6px}
+
+body:has(.pubnote) #replayLab{display:none}
+#replayLab .rp-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:12px;margin:15px 0}
+#replayLab label{font-size:13px;color:var(--text2);min-width:0}
+#replayLab :is(input,select){display:block;width:100%;height:38px;margin-top:6px;font:inherit;padding:6px 9px;color:var(--bright);color-scheme:dark;background:var(--bg2);border:1px solid var(--line);border-radius:8px;min-width:0}
+#replayLab summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:550;padding:10px 0}
+#replayLab .rp-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:12px 0}
+#replayLab .note{margin:9px 0;line-height:1.55}
+#replayLab code{overflow-wrap:anywhere}
+#rpRun{background:var(--accent);color:var(--bg);font-weight:650}
+#rpRun:disabled{opacity:.6}
+#rpStatus{color:var(--text2)}
+#rpResults table{width:100%;white-space:nowrap}
+#rpResults :is(th,td){text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+#rpResults :is(th,td):first-child{text-align:left}
+#rpResults b{font-size:13px}
+#rpResults svg{display:block;width:100%;height:180px}
+#rpResults .rp-key{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%}

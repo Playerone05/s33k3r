@@ -151,7 +151,7 @@ async def fetch_windows(c: Client, since: float, until: float) -> list[dict]:
 
 
 # ------------------------------------------------------------------ quotes
-BATCH_TICKERS = 50          # Kalshi allows 100 tickers / 10,000 candles per batch request; 50 leaves room
+BATCH_TICKERS = 15  # Larger ranges can exceed the endpoint’s candle budget.
 
 
 def _close_of(obj, name):
@@ -285,7 +285,9 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
 
         if quotes:
             todo = [dict(r) for r in db.execute(
-                "SELECT * FROM hist_windows WHERE quotes_done=0 AND close_ts>=? ORDER BY close_ts",
+                """SELECT * FROM hist_windows w WHERE close_ts>=? AND
+                   (quotes_done=0 OR NOT EXISTS (SELECT 1 FROM hist_quotes q WHERE q.ticker=w.ticker))
+                   ORDER BY close_ts""",
                 [since])]
             print(f"Kalshi prices for {len(todo)} windows (1-min candles)…")
             recent = [w for w in todo if cutoff is None or w["close_ts"] >= cutoff]
@@ -329,8 +331,8 @@ async def run(days: float, quotes: bool = True, transport=None, db_path=None,
                 results = await asyncio.gather(*(fetch_quotes(c, w, cutoff) for w in batch),
                                                return_exceptions=True)
                 for w, rows in zip(batch, results):
-                    if isinstance(rows, Exception):
-                        continue
+                    if isinstance(rows, Exception) or not rows:
+                        continue  # leave missing quotes eligible for the next refresh
                     save(w, rows)
                 db.commit()
                 done += len(batch)
