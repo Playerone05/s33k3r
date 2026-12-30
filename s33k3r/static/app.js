@@ -699,8 +699,11 @@ function renderPositions(pf){
     : `<div class="empty">${pf.connected ? "No open positions." : "Connect your Kalshi account to see positions."}</div>`;
 }
 function dayKey(d){ return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
-// a phone's day box is narrow: no cents from $10 up, thousands as k. The full amount is in the day's details.
-const shortMoney = v => { const n = Math.abs(v); return (v < 0 ? "−" : "+") + "$" + (n >= 999.5 ? (n / 1000).toFixed(n >= 9950 ? 0 : 1) + "k" : n >= 9.95 ? Math.round(n) : n.toFixed(1)); };
+// a phone's day box is narrow: cents under $1, no cents from $10 up, thousands as k. The day's details show it in full.
+const shortMoney = v => { const n = Math.abs(v), sign = v < 0 ? "−" : "+";
+  if (n < .995) return Math.round(n * 100) ? sign + Math.round(n * 100) + "¢" : "$0";
+  if (n >= 999.5) return sign + (n / 1000).toFixed(n >= 9950 ? 0 : 1) + "k";
+  return sign + "$" + (n >= 9.95 ? Math.round(n) : n.toFixed(1)); };
 function renderMonth(a, b){
   const byDay = {};
   for (const r of monthRows){ const k = dayKey(new Date(r.ts * 1000)); (byDay[k] = byDay[k] || []).push(r); }
@@ -1075,7 +1078,7 @@ async function loadProof(){
     }
     body += `<path d="${line}" fill="none" stroke="#9B87FF" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`;
   } else {
-    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="${W < 500 ? 11 : 15}" font-family="JetBrains Mono, monospace">The line starts once grade-A calls settle</text>`;
+    body += `<text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" fill="#6C6A92" font-size="${W < 500 ? 11 : 15}" font-family="JetBrains Mono, monospace">${W < 300 ? "Line starts when grade-A calls settle" : "The line starts once grade-A calls settle"}</text>`;
   }
   svg.innerHTML = body;
   await loadReports(); const fd = fade(); $("fadeBox").hidden = !(fd && fd.quiet);
@@ -1110,3 +1113,5 @@ setInterval(pollCalls, 5000);
 setInterval(() => { if (location.hash === "#strategies") loadStrategies(); }, 15000);
 setInterval(() => { if (location.hash === "#portfolio") loadMonth(); }, 60000);
 setInterval(() => { if (location.hash === "#proof") loadProof(); }, 30000);
+let prWide = 0;                                                   // the Proof chart is drawn to its width: redraw after a turn or resize
+window.addEventListener("resize", () => { clearTimeout(prWide); prWide = setTimeout(() => { if (location.hash === "#proof") loadProof(); }, 200); });

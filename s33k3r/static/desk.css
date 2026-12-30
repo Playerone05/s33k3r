@@ -348,11 +348,12 @@ td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
   .ohlc{flex-wrap:wrap;height:auto;min-height:34px}
   /* the whole week fits; the week's total drops under it */
   .cal{min-width:0;gap:4px}
-  .calrow{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+  .calrow{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
   .calrow.small{padding:0!important;text-align:center}
   .calrow.small > span:last-child, .day .small, .day .p.dim3, .week:has(.mono.dim3){display:none}
-  .day{min-width:0;min-height:50px;padding:5px 1px;align-items:center;border-radius:9px}
-  .day .p{font-size:11px;letter-spacing:-.3px}
+  .day{min-width:0;min-height:50px;padding:5px 0;align-items:center;border-radius:9px}
+  .card:has(> .tbl > #cal){padding-left:6px!important;padding-right:6px!important}
+  .day .p{font-size:11px;letter-spacing:-.3px;white-space:nowrap}
   .day .p .full{display:none}.day .p .short{display:inline}
   .week{grid-column:1/-1;flex-direction:row;justify-content:flex-end;align-items:baseline;gap:8px;border-left:0}
   .week::before{content:"Week";font-size:11px;color:var(--text3)}
