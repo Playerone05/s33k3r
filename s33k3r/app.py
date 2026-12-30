@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 import hashlib
+import sqlite3
 import json
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import bars, config, earned, practice, shadow
+from . import bars, config, earned, practice, shadow, proof, replay
 from . import rules as rules_mod
 from . import strategies as strat_mod
 from .engine import Engine
@@ -54,7 +55,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 def index():
     """The page, with a version on each script and style so a browser can never pair a new page with an old script."""
     v = _stamp(STATIC, "*.*")
-    page = re.sub(r'((?:src|href)="/static/(?:app|desk|shadow)\.(?:js|css))"', rf'\1?v={v}"', (STATIC / "app.html").read_text())
+    page = re.sub(r'((?:src|href)="/static/(?:app|desk|shadow|replay)\.(?:js|css))"', rf'\1?v={v}"', (STATIC / "app.html").read_text())
     return HTMLResponse(page)
 
 
@@ -240,6 +241,31 @@ def maker_data():
 def compare_data():
     path = config.ROOT / "data" / "compare.json"
     return json.loads(path.read_text()) if path.exists() else {"missing": True}
+
+
+@app.get("/api/replay")
+def run_replay(coin: str = "", days: int = Query(7, ge=1, le=90),
+               end: int | None = Query(None, ge=1, le=4102444800),
+               size: int = Query(10, ge=1, le=10000), fee: float = Query(7, ge=0, le=100),
+               slip: float = Query(0, ge=0, le=20), floor: float = Query(0, ge=0, le=100),
+               cap: float = Query(99, ge=1, le=99), spread: float = Query(100, ge=0, le=100),
+               earliest: int = Query(14, ge=1, le=14), latest: int = Query(1, ge=1, le=14),
+               regime: str = "All", grade: str = "Any", weight: int = Query(100, ge=0, le=100)):
+    coin = coin or config.COIN
+    if coin not in config.COINS or earliest < latest or grade not in ("A", "B", "C", "Any") or regime not in (
+            "All", "Uptrend", "Downtrend", "Mixed", "Sideways"):
+        raise HTTPException(400, "Check the coin, minutes remaining, grade and condition.")
+    path = config.DB_PATH if coin == config.COIN else proof.coin_dir(coin) / "s33k3r.db"
+    if not replay.LOCK.acquire(blocking=False):
+        raise HTTPException(409, "A replay is already running. Try again when it finishes.")
+    try:
+        return replay.replay(path, days, end, size, fee, slip, floor, cap, spread, earliest, latest, regime, grade, weight)
+    except sqlite3.OperationalError as exc:
+        raise HTTPException(400, "History unavailable. Check the download and try again.") from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    finally:
+        replay.LOCK.release()
 
 
 @app.get("/api/history")
