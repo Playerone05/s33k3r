@@ -485,3 +485,72 @@ function deskRoute(p){ if (p === "results") loadReports().then(loadResults); if 
 buildTools(); loadPractice(); quoteTicket();
 if (store.get("live_tf", 0)) pollState().then(() => liveCandles(store.get("live_tf", 0)));
 if (pageNow) deskRoute(pageNow);
+
+
+// Terminal navigation: the existing hash router and animation functions remain authoritative.
+(() => {
+  const nav = $("terminalNav"), toggle = $("navToggle"), research = $("researchToggle"), group = $("researchLinks");
+  const header = document.querySelector("body>header"), mobile = matchMedia("(max-width:860px)");
+  const researchPages = new Set(["strategies", "proof", "backtests"]);
+  const titles = {live:"Live market", markets:"All markets", charts:"Charts", portfolio:"Portfolio", practice:"Practice", results:"Results", strategies:"Strategies", proof:"Proof", backtests:"Backtests"};
+  let wide = !!store.get("terminalWide", false), drawer = false, researchOpen = false;
+  const current = () => document.querySelector("#terminalNav a.on")?.dataset.nav || "live";
+  const updateHighlight = () => requestAnimationFrame(moveNav);
+  function setResearch(open){
+    researchOpen = open;
+    group.hidden = !open;
+    research.setAttribute("aria-expanded", String(open));
+    updateHighlight();
+  }
+  function syncShell(){
+    document.body.classList.toggle("terminal-wide", wide && !mobile.matches);
+    document.body.classList.toggle("terminal-mobile-open", drawer && mobile.matches);
+    const expanded = mobile.matches ? drawer : wide;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    const label = expanded ? "Collapse navigation" : "Expand navigation";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    document.documentElement.style.setProperty("--terminal-header", header.offsetHeight + "px");
+    updateHighlight();
+  }
+  function routeShell(){
+    const page = current();
+    $("workspaceTitle").textContent = titles[page] || "Live market";
+    if(researchPages.has(page)) setResearch(true);
+    updateHighlight();
+  }
+  toggle.addEventListener("click", () => {
+    if(mobile.matches){
+      drawer = !drawer;
+    }else{
+      wide = !wide;
+      store.set("terminalWide", wide);
+    }
+    syncShell();
+    window.dispatchEvent(new Event("resize"));
+    if(mobile.matches && drawer) nav.querySelector("a.on")?.focus({preventScroll:true});
+  });
+  research.addEventListener("click", () => {
+    // Keep the active page visible so its sliding highlight always has a target.
+    if(researchPages.has(current()) && researchOpen) return;
+    setResearch(!researchOpen);
+  });
+  nav.addEventListener("click", e => {
+    if(mobile.matches && e.target.closest("a[data-nav]")){
+      drawer = false; syncShell(); toggle.focus({preventScroll:true});
+    }
+  });
+  document.addEventListener("pointerdown", e => {
+    if(drawer && !nav.contains(e.target) && !toggle.contains(e.target)){ drawer = false; syncShell(); }
+  });
+  document.addEventListener("keydown", e => {
+    if(e.key === "Escape" && drawer){ drawer = false; syncShell(); toggle.focus(); }
+  });
+  mobile.addEventListener("change", () => { drawer = false; syncShell(); });
+  window.addEventListener("hashchange", routeShell);
+  window.addEventListener("resize", syncShell);
+  if(window.ResizeObserver) new ResizeObserver(syncShell).observe(header);
+  setResearch(researchPages.has(current()));
+  syncShell();
+  routeShell();
+})();
