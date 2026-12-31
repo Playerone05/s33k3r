@@ -317,7 +317,7 @@ body>header{gap:10px;flex-wrap:nowrap;padding:8px 14px;min-height:50px}
 body.terminal-wide #terminalNav a,body.terminal-wide #terminalNav .nav-disclosure{justify-content:flex-start}
 body.terminal-wide #terminalNav a span,body.terminal-wide #terminalNav .nav-disclosure span{display:inline}
 body.terminal-wide #terminalNav .nav-chevron{display:block;margin-left:auto;width:16px;height:16px}
-body.terminal-wide #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
+body.terminal-wide #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
 body.terminal-wide #researchLinks a{padding-left:21px}
 main{max-width:none;margin-left:var(--terminal-rail);margin-right:0;padding:12px 16px 32px}
 :root{--r:12px;--r2:9px}
@@ -340,7 +340,7 @@ main{max-width:none;margin-left:var(--terminal-rail);margin-right:0;padding:12px
   #terminalNav a,#terminalNav .nav-disclosure{justify-content:flex-start;min-height:44px}
   #terminalNav a span,#terminalNav .nav-disclosure span{display:inline}
   #terminalNav .nav-chevron{display:block;margin-left:auto;width:16px;height:16px}
-  #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
+  #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
   #researchLinks a{padding-left:21px}
   main{padding:10px;min-width:0}
   [data-page=live]{--chart-h:clamp(270px,45vh,430px)}
