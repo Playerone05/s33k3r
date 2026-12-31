@@ -10,6 +10,9 @@ class Shell(HTMLParser):
         self.links = {}
         self.pages = set()
         self.assets = set()
+        self.tickets = 0
+        self.live_practice_ids = set()
+        self.page = None
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
@@ -20,6 +23,12 @@ class Shell(HTMLParser):
             self.links[a["data-nav"]] = a["href"]
         if "data-page" in a:
             self.pages.add(a["data-page"])
+            self.page = a["data-page"]
+        if "data-ticket" in a:
+            self.tickets += 1
+            assert self.page == "live"
+        if self.page == "live" and "id" in a:
+            self.live_practice_ids.add(a["id"])
         if tag == "img":
             self.assets.add(a.get("src"))
 
@@ -28,7 +37,7 @@ def test_terminal_keeps_routes_and_brand():
     root = Path(__file__).resolve().parents[1] / "s33k3r" / "static"
     shell = Shell()
     shell.feed((root / "app.html").read_text())
-    expected = {"live", "markets", "charts", "practice", "portfolio",
+    expected = {"live", "markets", "charts", "portfolio",
                 "strategies", "results", "proof", "backtests"}
     assert shell.links == {page: "#" + page for page in expected}
     assert shell.pages == expected
@@ -39,3 +48,15 @@ def test_terminal_keeps_routes_and_brand():
     assert shell.ids["navToggle"][1]["aria-controls"] == "terminalNav"
     assert shell.ids["researchToggle"][1]["aria-controls"] == "researchLinks"
     assert shell.ids["preferences"][0] == "dialog"
+
+
+def test_practice_is_part_of_live():
+    root = Path(__file__).resolve().parents[1] / "s33k3r" / "static"
+    shell = Shell()
+    shell.feed((root / "app.html").read_text())
+    assert shell.tickets == 1
+    assert {"practicePanel", "practiceAccount", "ptOpen", "ptBal", "ptRows",
+            "ptPlot", "ptReset", "dailyLimits", "buyCap", "lossCap",
+            "riskUsage", "saveLimits"} <= shell.live_practice_ids
+    assert shell.ids["practiceAccount"][0] == "details"
+    assert 'location.hash === "#practice"' in (root / "app.js").read_text()

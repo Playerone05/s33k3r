@@ -41,7 +41,6 @@
     <a href="#results" data-nav="results" title="Results"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path pathLength="1" d="M17 5.5h3a3.5 3.5 0 0 1-3.4 4M7 5.5H4a3.5 3.5 0 0 0 3.4 4M12 14v4M8 20h8"/></svg><span>Results</span></a>
     <span class="nav-section" aria-hidden="true">Account</span>
     <a href="#portfolio" data-nav="portfolio" title="Portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M19 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path pathLength="1" d="M16 13.5h.01"/></svg><span>Portfolio</span></a>
-    <a href="#practice" data-nav="practice" title="Practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 8a2 2 0 0 0 0 8v2h16v-2a2 2 0 0 1 0-8V6H4z"/><path pathLength="1" d="M12 9v6"/></svg><span>Practice</span></a>
     <span class="nav-section" aria-hidden="true">Advanced</span>
     <button type="button" id="researchToggle" class="nav-disclosure" aria-expanded="true" aria-controls="researchLinks" title="Research"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M9 3h6M10 3v7L5 19a1 1 0 0 0 1 2h12a1 1 0 0 0 1-2l-5-9V3M8 15h8"/></svg><span>Research</span><svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 10 3 3 3-3"/></svg></button>
     <div id="researchLinks" class="nav-group">
@@ -146,6 +145,38 @@
       <div class="legend" id="botLegend"><span class="dim3" id="levelNote"></span><span class="dim3" id="levelNote2">Context, not a signal.</span>
         <span class="grow"></span><span class="dim3"><span id="lgdColor">Green above target, red below</span> · Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
       <div class="legend" id="tvLegend" hidden><span class="dim3">Coinbase BTC/USD from TradingView, for context only. The bot settles on the BRTI index.</span></div>
+    </div>
+
+    <div class="card live-extra" id="practicePanel" aria-label="Practice trading">
+      <div class="title-row"><h2>Practice trading</h2><span class="grow"></span><span class="lbl" id="ptOpen">Loading balance…</span></div>
+      <p class="note">Simulated money only. Your picks never affect your real Kalshi account or the bot's record.</p>
+      <div data-ticket></div>
+      <details id="practiceAccount">
+        <summary>Practice account, history &amp; daily limits</summary>
+        <div class="stack practice-account-body">
+      <div class="sumgrid">
+        <div class="card"><span class="lbl">Practice balance</span><b id="ptBal">–</b><span class="note" id="ptPnl"></span></div>
+        <div class="card"><span class="lbl">Won</span><b id="ptWon">–</b><span class="note" id="ptNeed"></span></div>
+        <div class="card"><span class="lbl">Average per trade</span><b id="ptAvg">–</b><span class="note">after fees</span></div>
+        <div class="card"><span class="lbl">Fees paid</span><b id="ptFees">–</b><span class="note"></span></div>
+        <div class="card"><span class="lbl">Streak</span><b id="ptStreak">–</b><span class="note" id="ptDots"></span></div>
+      </div>
+      <div class="card"><div class="title-row"><h2>Balance after each trade</h2></div><div class="plot" id="ptPlot" role="img" aria-label="Practice balance after each trade"></div></div>
+      <div class="card"><div class="title-row"><h2>Finished trades</h2></div>
+        <div class="tbl"><table><thead><tr><th>When</th><th>Side</th><th class="num">Contracts</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Got back</th><th class="num">Result</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>
+  <form id="dailyLimits" class="card">
+    <div class="title-row"><h2>Daily practice limits</h2><span class="lbl">Resets at 00:00 UTC · this coin only</span></div>
+    <div class="limitFields">
+      <label>Maximum buys <input id="buyCap" type="number" min="0" max="1000000" step="1" required></label>
+      <label>Loss budget ($) <input id="lossCap" type="number" min="0" max="10000" step="0.01" required></label>
+      <button class="btn" id="saveLimits" disabled>Save limits</button>
+    </div>
+    <div id="riskUsage" class="small" role="status"></div>
+    <p class="note">Zero disables a limit. Losses and open costs including fees count against the budget. Wins and account resets do not restore it. You can still sell. Practice only.</p>
+  </form>
+          <div class="title-row"><span class="note">Reset the simulated account to $100.</span><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
+        </div>
+      </details>
     </div>
 
     <div class="card" id="gradeReport">
@@ -279,10 +310,6 @@
       <div class="kv"><span class="dim">Alert if it stops</span><span id="rcAlert">–</span></div>
     </div>
 
-      <div class="card live-extra">
-        <div class="title-row"><h2>Practice trade</h2><span class="lbl" id="ptOpen">pretend money</span><span class="grow"></span><a href="#practice" class="small">History</a></div>
-        <div data-ticket></div>
-      </div>
   </div>
   </div>
 </section>
@@ -305,36 +332,6 @@
   </div>
   <div class="desk"><div class="tools" data-tools role="toolbar" aria-label="Drawing tools"></div><div class="panes" id="panes"></div></div>
   <p class="note" id="deskNote">Candles come from Coinbase trades. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.</p>
-</section>
-
-<!-- ============================================================ PRACTICE -->
-<section class="page" data-page="practice" aria-label="Practice">
-  <div class="phead"><h1 class="ptitle">Practice</h1><span class="dim">Pretend money at real Kalshi prices, fees included. Your picks stay out of the bot's record and your real account.</span><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
-  <form id="dailyLimits" class="card">
-    <div class="title-row"><h2>Daily practice limits</h2><span class="lbl">Resets at 00:00 UTC · this coin only</span></div>
-    <div class="limitFields">
-      <label>Maximum buys <input id="buyCap" type="number" min="0" max="1000000" step="1" required></label>
-      <label>Loss budget ($) <input id="lossCap" type="number" min="0" max="10000" step="0.01" required></label>
-      <button class="btn" id="saveLimits" disabled>Save limits</button>
-    </div>
-    <div id="riskUsage" class="small" role="status"></div>
-    <p class="note">Zero disables a limit. Losses and open costs including fees count against the budget. Wins and account resets do not restore it. You can still sell. Practice only.</p>
-  </form>
-  <div class="split">
-    <div class="stack">
-      <div class="sumgrid">
-        <div class="card"><span class="lbl">Practice balance</span><b id="ptBal">–</b><span class="note" id="ptPnl"></span></div>
-        <div class="card"><span class="lbl">Won</span><b id="ptWon">–</b><span class="note" id="ptNeed"></span></div>
-        <div class="card"><span class="lbl">Average per trade</span><b id="ptAvg">–</b><span class="note">after fees</span></div>
-        <div class="card"><span class="lbl">Fees paid</span><b id="ptFees">–</b><span class="note"></span></div>
-        <div class="card"><span class="lbl">Streak</span><b id="ptStreak">–</b><span class="note" id="ptDots"></span></div>
-      </div>
-      <div class="card"><div class="title-row"><h2>Balance after each trade</h2></div><div class="plot" id="ptPlot" role="img" aria-label="Practice balance after each trade"></div></div>
-      <div class="card"><div class="title-row"><h2>Finished trades</h2></div>
-        <div class="tbl"><table><thead><tr><th>When</th><th>Side</th><th class="num">Contracts</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Got back</th><th class="num">Result</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>
-    </div>
-    <div class="card hero"><div class="title-row"><h2>New trade</h2></div><div data-ticket></div></div>
-  </div>
 </section>
 
 <!-- ============================================================ PORTFOLIO -->

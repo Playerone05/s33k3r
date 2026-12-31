@@ -65,7 +65,7 @@ function rollText(id, text, val){
 const setText = (id, t, c) => { const e = $(id); if (!e) return; e.textContent = t; if (c !== undefined) e.className = c; };
 
 // ---------------------------------------------------------------- pages
-const PAGES = ["live", "markets", "charts", "practice", "portfolio", "strategies", "results", "proof", "backtests"];
+const PAGES = ["live", "markets", "charts", "portfolio", "strategies", "results", "proof", "backtests"];
 let pageNow = null;
 function moveNav(){                         // slide the highlight under the current page's name
   const a = document.querySelector("nav a.on"), i = document.querySelector(".navind"); if (!a || !i) return;
@@ -86,6 +86,9 @@ function sweep(){
   clearTimeout(sweep.t); sweep.t = setTimeout(() => { el.classList.remove("go"); m.classList.remove("wipe"); }, 1050);
 }
 function route(){
+  // Old Practice bookmarks now open the practice account inside Live.
+  const legacyPractice = location.hash === "#practice";
+  if (legacyPractice) history.replaceState(history.state, "", "#live");
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "live";
   document.querySelectorAll(".page").forEach(s => s.classList.toggle("on", s.dataset.page === p));
   document.querySelectorAll("nav a").forEach(a => { const on = a.dataset.nav === p; a.classList.toggle("on", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
@@ -99,6 +102,10 @@ function route(){
   if (p === "backtests") loadBacktests();
   if (p === "proof") loadProof();
   if (p === "live" && chart) setTimeout(fitChart, 0);
+  if (legacyPractice) {
+    $("practiceAccount").open = true;
+    requestAnimationFrame(() => $("practicePanel").scrollIntoView({block:"start"}));
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -1188,8 +1195,8 @@ $("palette").onchange = () => { theme(); savePref("palette", $("palette").value)
 
 // Keep the signal, market strip and chart anchored. Move DOM nodes, preserving listeners.
 const panelGroups = [
-  ["Main column", {gradeReport:"Grade performance", sGrid:"Strategies", dlRows:"Decision log", cdGrades:"Daily results & streaks"}],
-  ["Side column", {callCard:"Signal details", flowHeading:"Buying pressure", vsCard:"Market comparison", mmMore:"Moments", dBook:"Signals", ptOpen:"Practice trade"}]
+  ["Main column", {ptOpen:"Practice trading", gradeReport:"Grade performance", sGrid:"Strategies", dlRows:"Decision log", cdGrades:"Daily results & streaks"}],
+  ["Side column", {callCard:"Signal details", flowHeading:"Buying pressure", vsCard:"Market comparison", mmMore:"Moments", dBook:"Signals"}]
 ];
 const panels = new Map();
 for (const [, names] of panelGroups) for (const id of Object.keys(names)){
@@ -1202,7 +1209,9 @@ function arrange(){
   for (const [name, names] of panelGroups){
     const keys = Object.keys(names);
     const saved = Array.isArray(layout[name]) ? layout[name] : [];
-    const order = [...new Set([...saved.filter(k => keys.includes(k)), ...keys])];
+    // Put the newly consolidated practice panel first for users with older saved layouts.
+    const preferred = name === "Main column" && !saved.includes("ptOpen") ? ["ptOpen", ...saved] : saved;
+    const order = [...new Set([...preferred.filter(k => keys.includes(k)), ...keys])];
     layout[name] = order;
     for (const id of order){
       const el = panels.get(id);

@@ -198,15 +198,13 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
   .tfs{width:100%;overflow-x:auto}.ohlc span:nth-child(5){display:none}
   .cp select{min-height:40px}
 }
-@media (max-width:1100px){[data-page=practice] .sidebar{order:-1}}
 @media (max-width:560px){nav a{padding:0 6px}nav a.on{padding:0 9px}}
 @media (prefers-reduced-motion:reduce){#stars i{opacity:.45}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* two tidy columns of tools beside the Live chart */
 @media (min-width:861px){.card .tools{display:grid;grid-template-columns:32px 32px;width:74px;align-content:start}.card .tools hr{grid-column:1/-1;width:56px}.card .tools .ink{height:32px}}
 .mc h2{font:750 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--text)}
-/* on a phone the chart matters more than the ticket, which has its own page */
-@media (max-width:700px){[data-page=live] .side .card:has([data-ticket]){display:none}}
+/* Practice now lives under the chart, including on phones. */
 #typeSeg button{display:inline-flex;align-items:center;gap:6px}#typeSeg svg{width:16px;height:13px}#typeSeg button:disabled{opacity:.35;cursor:default}
 
 /* coin button, top right */
@@ -350,3 +348,17 @@ main{max-width:none;margin-left:var(--terminal-rail);margin-right:0;padding:12px
   .coinmenu{left:auto;right:0;max-width:calc(100vw - 20px)}
 }
 @media(max-width:420px){body>header .status{flex-basis:100%;justify-content:flex-end}body>header .brand{gap:5px}body>header .brand span{font-size:13px}}
+
+/* One practice workspace under the live chart; account details are progressively disclosed. */
+#practicePanel{scroll-margin-top:calc(var(--terminal-header) + 12px)}
+#practicePanel .title-row{flex-wrap:wrap}
+#practicePanel .ticket{margin-top:12px}
+#practicePanel .amts{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr)}
+#practicePanel .amts label{min-width:0}
+#practicePanel .amts button{min-width:0;padding:0 4px}
+#practiceAccount{margin-top:12px;border-top:1px solid var(--line)}
+#practiceAccount>summary{padding:12px 0 0;cursor:pointer;font-weight:650;color:var(--accent)}
+.practice-account-body{padding-top:12px}
+.practice-account-body .sumgrid{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+.practice-account-body .tbl{max-width:100%;overflow-x:auto}
+@media(max-width:420px){#practicePanel .amts{grid-template-columns:repeat(4,minmax(0,1fr))}#practicePanel .amts label{grid-column:1/-1}}
