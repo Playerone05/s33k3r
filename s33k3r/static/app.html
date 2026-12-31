@@ -230,6 +230,28 @@
 
   <div class="col side">
     <div class="card hero" id="callCard" aria-label="More about the bot's call">
+      <div id="signalSummary" class="signal-summary" aria-label="Live signal overview">
+        <div class="signal-top"><div><strong id="sgCoin">–</strong><div class="dim3 small">Kalshi · 15m</div></div><b id="sgClock" class="mono">–:––</b></div>
+        <div class="tbar"><i id="sgTimeBar"></i></div>
+        <div class="signal-gauge">
+          <svg viewBox="0 0 240 128" aria-hidden="true">
+            <path class="sg-track" d="M20 112 A100 100 0 0 1 220 112" pathLength="100"/>
+            <path id="sgDownArc" class="sg-down-arc" d="M20 112 A100 100 0 0 1 220 112" pathLength="100" visibility="hidden"/>
+            <path id="sgUpArc" class="sg-up-arc" d="M20 112 A100 100 0 0 1 220 112" pathLength="100" stroke-dasharray="0 100" visibility="hidden"/>
+            <circle id="sgMarker" cx="20" cy="112" r="5.5" visibility="hidden"/>
+          </svg>
+          <div class="sg-center"><strong id="sgState">WAIT</strong><span id="sgModel">Estimate unavailable</span></div>
+        </div>
+        <div class="sg-odds"><div class="up"><span>UP</span><b id="sgUp" class="mono">–</b></div><div class="down"><span>DOWN</span><b id="sgDown" class="mono">–</b></div></div>
+        <div class="sg-caption"><b id="sgDecision">Waiting for data</b><p id="sgReason" class="note"></p></div>
+        <div class="sg-metrics">
+          <div><b id="sgGap" class="mono">–</b><span>Gap to target</span></div>
+          <div><b id="sgMove" class="mono">–</b><span>Last 30s</span></div>
+          <div><b id="sgTypical" class="mono">–</b><span>Typical move left</span></div>
+        </div>
+        <div class="sg-market"><span>Kalshi midpoint · UP</span><b id="sgMarket" class="mono">–</b></div>
+        <p class="note sg-note">Model estimate, not a trade recommendation. Watch only.</p>
+      </div>
       <div class="kv" title="Completed 1-minute candles. CHOP ≥ 62 indicates sideways conditions. CHOP ≤ 38 and EMA 9/21 direction indicate a trend. No effect on grades."><span class="dim">Market · 1m</span><strong id="conditionLabel">Waiting</strong></div>
       <div class="note" id="conditionDetail"></div>
       <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
@@ -272,7 +294,7 @@
     </div>
 
     <div class="card live-extra">
-      <div class="title-row"><h2 id="flowHeading">Who's buying</h2><span class="lbl">last minute on Kalshi</span></div>
+      <div class="title-row"><h2 id="flowHeading">Buy pressure</h2><span class="lbl">Last minute · Kalshi</span></div>
       <p class="pt" id="pTitle">–</p>
       <div class="pnums mono"><span class="up">UP <b id="pUp">–</b></span><span class="down"><b id="pDn">–</b> DOWN</span></div>
       <div class="pbar" id="pBar" aria-hidden="true"><i></i><u></u></div>
