@@ -70,3 +70,18 @@ def test_live_signal_summary_has_model_and_decision_labels():
             "sgModel", "sgDecision", "sgReason", "sgGap", "sgMove", "sgTypical",
             "sgMarket", "sgUpArc", "sgDownArc", "sgMarker"} <= shell.live_practice_ids
     assert "Model estimate, not a trade recommendation. Watch only." in (root / "app.html").read_text()
+
+
+def test_chart_first_workspace_retains_market_and_practice_controls():
+    root = Path(__file__).resolve().parents[1] / "s33k3r" / "static"
+    html = (root / "app.html").read_text()
+    shell = Shell()
+    shell.feed(html)
+    assert {"tgNow", "tgTarget", "tgDist", "ringTime", "tgRound", "marketContext",
+            "kTxt", "oTxt", "upEdge", "dnEdge", "railMe", "callBox", "takeBox",
+            "practicePanel", "chart", "callCard", "pBar"} <= shell.live_practice_ids
+    assert shell.ids["marketContext"][0] == "details"
+    assert html.index('class="strip market-strip"') < html.index('id="chart"') < html.index('id="practicePanel"')
+    assert html.index('id="callBox"') < html.index('id="marketContext"')
+    assert html.index('id="takeBox"') < html.index('id="marketContext"')
+    assert shell.tickets == 1

@@ -1261,7 +1261,8 @@ function arrange(){
     const keys = Object.keys(names);
     const saved = Array.isArray(layout[name]) ? layout[name] : [];
     // Put the newly consolidated practice panel first for users with older saved layouts.
-    const preferred = name === "Main column" && !saved.includes("ptOpen") ? ["ptOpen", ...saved] : saved;
+    let preferred = name === "Main column" && !saved.includes("ptOpen") ? ["ptOpen", ...saved] : saved;
+    if (name === "Side column" && saved.join(",") === "callCard,flowHeading,vsCard,mmMore,dBook") preferred = keys;
     const order = [...new Set([...preferred.filter(k => keys.includes(k)), ...keys])];
     layout[name] = order;
     for (const id of order){
@@ -1310,6 +1311,9 @@ function drawPanels(){
   }
 }
 arrange();
+$("marketContext").addEventListener("toggle", () => {
+  if ($("marketContext").open && window.drawOdds) drawOdds();
+});
 $("customize").onclick = () => { syncSound(); drawPanels(); $("preferences").showModal(); };
 $("prefsClose").onclick = () => $("preferences").close();
 $("resetPanels").onclick = () => {
