@@ -66,41 +66,27 @@
     <span class="live-actions"><a class="alertbtn" href="#results" id="openShadow">Shadow lab</a>
     <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button></span>
   </div>
-  <!-- primary: the market strip -->
-  <div class="card strip" aria-label="This round">
-    <div class="cell round">
-      <div class="eyebrow" id="tgRound">Waiting for the current round…</div>
-      <div class="tlabel">Target to beat <span id="tgEst" class="dim3"></span></div>
-      <div class="big mono" id="tgTarget">–</div>
-    </div>
-    <div class="cell">
-      <div class="eyebrow">Now</div>
+  <!-- Four compact market cards keep the chart at the center of the workspace. -->
+  <div class="strip market-strip" aria-label="This round">
+    <div class="cell card price-cell">
+      <div class="eyebrow">Current price</div>
       <div class="val mono" id="tgNow">–</div>
+      <span class="dim3 small">Bot price feed</span>
+    </div>
+    <div class="cell card round">
+      <div class="eyebrow">Price to beat</div>
+      <div class="big mono" id="tgTarget">–</div>
+      <div class="tlabel" id="tgEst"></div>
+    </div>
+    <div class="cell card gap-cell">
+      <div class="eyebrow">Gap to target</div>
       <span class="pill flat mono" id="tgDist">–</span>
     </div>
-    <div class="cell timecell">
-      <div class="eyebrow">Time left</div>
+    <div class="cell card timecell">
+      <div class="eyebrow">Time to close</div>
       <div class="val mono" id="ringTime">–:––</div>
       <div class="tbar" role="img" id="ringSvg" aria-label="Time left in this round"><i id="timeBar"></i></div>
-    </div>
-    <div class="cell odds" title="Kalshi's price for UP vs what s33k3r thinks UP is worth">
-      <div class="eyebrow">Chance of UP</div>
-      <div class="oddrow"><span class="dim">Kalshi</span><span class="mono" id="kTxt">–</span></div>
-      <div class="bar"><i id="kBar" style="width:0"></i></div>
-      <div class="oddrow"><span class="acc">s33k3r</span><span class="mono acc" id="oTxt">–</span></div>
-      <div class="bar"><i id="oBar" class="ours" style="width:0"></i></div>
-    </div>
-    <div class="cell edges" title="Edge = what the bot thinks a contract is worth minus its price and Kalshi's fee. The bot never places orders: you trade on Kalshi.">
-      <div class="eyebrow">Edge after fees</div>
-      <div class="edgerow"><span class="dim" id="upLbl">▲ UP</span><b class="mono" id="upEdge">–</b></div>
-      <div class="need" id="upNeed"></div>
-      <div class="edgerow"><span class="dim" id="dnLbl">▼ DOWN</span><b class="mono" id="dnEdge">–</b></div>
-      <div class="need" id="dnNeed"></div>
-    </div>
-    <div class="railwrap">
-      <div class="rail" aria-hidden="true"><div class="bar"></div><div class="mid"></div><div class="me" id="railMe" style="left:50%"></div></div>
-      <div class="raillbl small"><span class="down" id="railLo">–</span><span class="dim" id="railText">Normal move by close</span><span class="up" id="railHi">–</span></div>
-      <p class="hidden-text" id="tgText" hidden></p>
+      <div class="small dim3" id="tgRound">Waiting for the current round…</div>
     </div>
   </div>
 
@@ -179,23 +165,26 @@
       </details>
     </div>
 
-    <div class="card" id="gradeReport">
+    <details class="card live-disclosure research-panel" id="gradeReport">
+      <summary>Grade performance</summary>
       <div class="title-row"><h2>Grade performance</h2><span class="grow"></span>
         <select id="gradeRange" aria-label="Grade history"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select>
       </div>
       <div class="tbl"><table><thead><tr><th>Grade</th><th>Calls</th><th>Won</th><th>Avg ask</th><th>Est. edge</th><th>Avg net</th></tr></thead><tbody id="gradeRows"></tbody></table></div>
       <p class="note" id="gradeCaption">Waiting for results…</p>
-    </div>
-    <div class="card">
+    </details>
+    <details class="card live-disclosure research-panel">
+      <summary>Strategies</summary>
       <div class="title-row"><h2>Strategies</h2><span class="lbl" id="sCount"></span><span class="grow"></span><a href="#strategies" class="small">Manage →</a></div>
       <div class="tbl"><table class="stable">
         <thead><tr><th>Strategy</th><th>State</th><th>Why</th><th class="num">Live record</th></tr></thead>
         <tbody id="sGrid"></tbody>
       </table></div>
       <div class="note" id="sOff" style="margin-top:6px"></div>
-    </div>
+    </details>
 
-    <div class="card">
+    <details class="card live-disclosure research-panel">
+      <summary>Decision log</summary>
       <div class="title-row"><h2>Decision log</h2><span class="lbl" id="dlHead">every round: what the bot decided, why, and how it turned out</span><span class="grow"></span>
         <div class="seg" role="group" aria-label="Filter decisions">
           <button type="button" data-dl="all" aria-pressed="true">All</button>
@@ -208,7 +197,7 @@
         <thead><tr><th>Round</th><th>Decision</th><th>Side · price</th><th class="num">Grade · edge</th><th>Why</th><th>Result</th><th class="num">P/L</th></tr></thead>
         <tbody id="dlRows"><tr><td colspan="7" class="dim">Loading…</td></tr></tbody>
       </table></div>
-    </div>
+    </details>
 
     <div class="charts">
     <div class="card">
@@ -252,18 +241,10 @@
         <div class="sg-market"><span>Kalshi midpoint · UP</span><b id="sgMarket" class="mono">–</b></div>
         <p class="note sg-note">Model estimate, not a trade recommendation. Watch only.</p>
       </div>
-      <div class="kv" title="Completed 1-minute candles. CHOP ≥ 62 indicates sideways conditions. CHOP ≤ 38 and EMA 9/21 direction indicate a trend. No effect on grades."><span class="dim">Market · 1m</span><strong id="conditionLabel">Waiting</strong></div>
-      <div class="note" id="conditionDetail"></div>
-      <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
       <div id="callBox" class="tb-grid four" hidden>
         <div><span>Called</span><b class="mono" id="cbAt">–</b></div><div><span>Then</span><b class="mono" id="cbPrice">–</b></div>
         <div><span>Now</span><b class="mono" id="cbNow">–</b></div><div><span>Pays</span><b class="mono" id="cbPays">–</b></div>
         <span id="cbChance" hidden></span>
-      </div>
-      <div class="oddsbox" id="oddsBox" hidden>
-        <div class="oddshead"><span>Chance of UP this round</span><span class="okey"><i class="k"></i>Kalshi <b class="mono" id="oKal">–</b></span><span class="okey"><i class="b"></i>s33k3r <b class="mono" id="oBot">–</b></span></div>
-        <div class="oddsplot" id="oddsPlot" role="img" aria-label="Chance of UP this round"></div>
-        <p class="note" id="oddsNote"></p>
       </div>
       <div id="takeBox" class="takebox" hidden>
         <div class="tb-side" id="tbSide">–</div>
@@ -276,8 +257,40 @@
         <div class="tbar"><i id="tbWinBar"></i></div>
       </div>
       <div id="makerTip" class="makertip" hidden></div>
+      <details class="live-disclosure signal-context" id="marketContext">
+        <summary>Model, odds &amp; edge details</summary>
+        <div class="context-grid">
+    <div class="cell odds" title="Kalshi's price for UP vs what s33k3r thinks UP is worth">
+      <div class="eyebrow">Chance of UP</div>
+      <div class="oddrow"><span class="dim">Kalshi</span><span class="mono" id="kTxt">–</span></div>
+      <div class="bar"><i id="kBar" style="width:0"></i></div>
+      <div class="oddrow"><span class="acc">s33k3r</span><span class="mono acc" id="oTxt">–</span></div>
+      <div class="bar"><i id="oBar" class="ours" style="width:0"></i></div>
+    </div>
+    <div class="cell edges" title="Edge = what the bot thinks a contract is worth minus its price and Kalshi's fee. The bot never places orders: you trade on Kalshi.">
+      <div class="eyebrow">Edge after fees</div>
+      <div class="edgerow"><span class="dim" id="upLbl">▲ UP</span><b class="mono" id="upEdge">–</b></div>
+      <div class="need" id="upNeed"></div>
+      <div class="edgerow"><span class="dim" id="dnLbl">▼ DOWN</span><b class="mono" id="dnEdge">–</b></div>
+      <div class="need" id="dnNeed"></div>
+    </div>
+    <div class="railwrap">
+      <div class="rail" aria-hidden="true"><div class="bar"></div><div class="mid"></div><div class="me" id="railMe" style="left:50%"></div></div>
+      <div class="raillbl small"><span class="down" id="railLo">–</span><span class="dim" id="railText">Normal move by close</span><span class="up" id="railHi">–</span></div>
+      <p class="hidden-text" id="tgText" hidden></p>
+    </div>
+        </div>
+      <div class="kv" title="Completed 1-minute candles. CHOP ≥ 62 indicates sideways conditions. CHOP ≤ 38 and EMA 9/21 direction indicate a trend. No effect on grades."><span class="dim">Market · 1m</span><strong id="conditionLabel">Waiting</strong></div>
+      <div class="note" id="conditionDetail"></div>
+      <div class="eyebrow" id="callEyebrow">Early blend · main signal</div>
+      <div class="oddsbox" id="oddsBox" hidden>
+        <div class="oddshead"><span>Chance of UP this round</span><span class="okey"><i class="k"></i>Kalshi <b class="mono" id="oKal">–</b></span><span class="okey"><i class="b"></i>s33k3r <b class="mono" id="oBot">–</b></span></div>
+        <div class="oddsplot" id="oddsPlot" role="img" aria-label="Chance of UP this round"></div>
+        <p class="note" id="oddsNote"></p>
+      </div>
       <div class="kv" id="callFlip" title="Chance the side that's ahead gets flipped before the window closes" hidden>
         <span class="dim">Flip risk</span><span class="mono" id="callFlipN">–</span></div>
+      </details>
       <div class="callfoot" id="watchBox" hidden>
         <div class="eyebrow">Grade A · simulated results</div>
         <div class="wrow">
@@ -309,14 +322,15 @@
       <p class="note" id="vsNote" style="margin:6px 0 0"></p>
     </div>
 
-    <div class="card live-extra">
+    <details class="card live-extra live-disclosure">
+      <summary>Recent market activity</summary>
       <div class="title-row"><h2>Moments</h2><span class="lbl">what just happened, not calls</span></div>
       <ol class="moments" id="moments"><li class="dim3 small">Moments show here as the round moves.</li></ol>
       <button type="button" class="linkbtn" id="mmMore" hidden>Show more</button>
-    </div>
+    </details>
 
-    <div class="card live-extra">
-      <h2 class="ph">Signals</h2>
+    <details class="card live-extra live-disclosure technical-panel">
+      <summary>Order flow &amp; indicators</summary>
       <div class="group">Momentum</div>
       <div class="kv"><span class="dim">Trend</span><span class="chips" id="dTrend"></span></div>
       <div class="kv"><span class="dim">RSI</span><span class="mono" id="dRsi">–</span></div>
@@ -330,7 +344,7 @@
       <div class="kv"><span class="dim">Right now</span><span id="rcNow">–</span></div>
       <div class="kv"><span class="dim">Missed, last 7 days</span><span class="mono" id="rcMiss">–</span></div>
       <div class="kv"><span class="dim">Alert if it stops</span><span id="rcAlert">–</span></div>
-    </div>
+    </details>
 
   </div>
   </div>
