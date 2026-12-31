@@ -1,0 +1,45 @@
+{
+  "utc_end_exclusive": "2026-12-31",
+  "plan": {
+    "id": 1,
+    "minutes": 5,
+    "threshold": 60,
+    "spread": 4
+  },
+  "train21": {
+    "expected": 2016,
+    "settled": 1992,
+    "quoted": 1992,
+    "signals": 1774,
+    "paired": 1774,
+    "follow": {
+      "net_cents": -5240,
+      "stress_cents": -8788,
+      "drawdown_cents": 5352
+    },
+    "fade": {
+      "net_cents": -4481,
+      "stress_cents": -8029,
+      "drawdown_cents": 4694
+    }
+  },
+  "claude": "reject",
+  "exploratory7": {
+    "expected": 672,
+    "settled": 664,
+    "quoted": 664,
+    "signals": 587,
+    "paired": 587,
+    "follow": {
+      "net_cents": -721,
+      "stress_cents": -1895,
+      "drawdown_cents": 1127
+    },
+    "fade": {
+      "net_cents": -2490,
+      "stress_cents": -3664,
+      "drawdown_cents": 2574
+    }
+  },
+  "method": "minute-proxy-v1"
+}
