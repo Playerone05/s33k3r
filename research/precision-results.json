@@ -1,0 +1,635 @@
+{
+  "development": {
+    "coverage": {
+      "settled": 1328,
+      "readings": 14521,
+      "flow_missing": 0,
+      "usable": 1328
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 251,
+        "skipped": 0,
+        "wins": 190,
+        "paid": 1914.7,
+        "net": -14.7,
+        "drawdown": 58.97,
+        "weekly": [
+          -27.88,
+          13.18
+        ],
+        "zero": 9.49,
+        "two": -38.93,
+        "three": -63.1,
+        "direct": -13.5006,
+        "delay60": -16.75,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -57.9,
+          "NO": 43.2
+        },
+        "net_ci": [
+          -153.4005,
+          107.0105
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -41.78
+      },
+      "Tight": {
+        "n": 251,
+        "skipped": 0,
+        "wins": 190,
+        "paid": 1914.7,
+        "net": -14.7,
+        "drawdown": 58.97,
+        "weekly": [
+          -27.88,
+          13.18
+        ],
+        "zero": 9.49,
+        "two": -38.93,
+        "three": -63.1,
+        "direct": -13.5006,
+        "delay60": -16.75,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -57.9,
+          "NO": 43.2
+        },
+        "net_ci": [
+          -153.4005,
+          107.0105
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -41.78
+      },
+      "Flow": {
+        "n": 172,
+        "skipped": 0,
+        "wins": 133,
+        "paid": 1341.96,
+        "net": -11.96,
+        "drawdown": 44.32,
+        "weekly": [
+          -9.94,
+          -2.02
+        ],
+        "zero": 4.62,
+        "two": -28.48,
+        "three": -44.94,
+        "direct": -11.1119,
+        "delay60": -17.85,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -34.64,
+          "NO": 22.68
+        },
+        "net_ci": [
+          -75.6023,
+          58.3802
+        ],
+        "difference_ci": [
+          -89.7005,
+          101.05
+        ],
+        "without_best_day": -34.86
+      },
+      "Tight + flow": {
+        "n": 172,
+        "skipped": 0,
+        "wins": 133,
+        "paid": 1341.96,
+        "net": -11.96,
+        "drawdown": 44.32,
+        "weekly": [
+          -9.94,
+          -2.02
+        ],
+        "zero": 4.62,
+        "two": -28.48,
+        "three": -44.94,
+        "direct": -11.1119,
+        "delay60": -17.85,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -34.64,
+          "NO": 22.68
+        },
+        "net_ci": [
+          -75.6023,
+          58.3802
+        ],
+        "difference_ci": [
+          -89.7005,
+          101.05
+        ],
+        "without_best_day": -34.86
+      },
+      "Price cap": {
+        "n": 150,
+        "skipped": 0,
+        "wins": 104,
+        "paid": 1072.0,
+        "net": -32.0,
+        "drawdown": 72.14,
+        "weekly": [
+          -61.69,
+          29.69
+        ],
+        "zero": -17.51,
+        "two": -46.66,
+        "three": -61.28,
+        "direct": -31.3187,
+        "delay60": -42.75,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -52.07,
+          "NO": 20.07
+        },
+        "net_ci": [
+          -165.53,
+          71.6012
+        ],
+        "difference_ci": [
+          -71.7805,
+          43.6802
+        ],
+        "without_best_day": -47.43
+      },
+      "Late": {
+        "n": 60,
+        "skipped": 0,
+        "wins": 52,
+        "paid": 476.84,
+        "net": 43.16,
+        "drawdown": 14.26,
+        "weekly": [
+          25.4,
+          17.76
+        ],
+        "zero": 48.92,
+        "two": 37.43,
+        "three": 31.67,
+        "direct": 43.4454,
+        "delay60": 36.9,
+        "late_skips": 2,
+        "by_side": {
+          "YES": 7.58,
+          "NO": 35.58
+        },
+        "net_ci": [
+          -6.9905,
+          90.7202
+        ],
+        "difference_ci": [
+          -53.2105,
+          202.564
+        ],
+        "without_best_day": 30.36
+      },
+      "Persistent": {
+        "n": 223,
+        "skipped": 0,
+        "wins": 171,
+        "paid": 1712.76,
+        "net": -2.76,
+        "drawdown": 52.58,
+        "weekly": [
+          -22.88,
+          20.12
+        ],
+        "zero": 18.73,
+        "two": -24.25,
+        "three": -45.71,
+        "direct": -1.6958,
+        "delay60": -0.92,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -52.62,
+          "NO": 49.86
+        },
+        "net_ci": [
+          -108.0675,
+          86.6305
+        ],
+        "difference_ci": [
+          -44.72,
+          75.2207
+        ],
+        "without_best_day": -20.0
+      },
+      "V2": {
+        "n": 88,
+        "skipped": 0,
+        "wins": 61,
+        "paid": 637.56,
+        "net": -27.56,
+        "drawdown": 51.66,
+        "weekly": [
+          -40.27,
+          12.71
+        ],
+        "zero": -19.03,
+        "two": -36.16,
+        "three": -44.64,
+        "direct": -27.1329,
+        "delay60": -37.92,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -54.97,
+          "NO": 27.41
+        },
+        "net_ci": [
+          -102.5903,
+          48.9202
+        ],
+        "difference_ci": [
+          -120.2305,
+          97.7705
+        ],
+        "without_best_day": -43.82
+      }
+    }
+  },
+  "selected": "Late",
+  "later": {
+    "coverage": {
+      "settled": 1328,
+      "readings": 14372,
+      "flow_missing": 0,
+      "usable": 1316
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 131,
+        "skipped": 0,
+        "wins": 103,
+        "paid": 1040.0,
+        "net": -10.0,
+        "drawdown": 42.38,
+        "weekly": [
+          8.55,
+          -18.55
+        ],
+        "zero": 2.49,
+        "two": -22.62,
+        "three": -35.11,
+        "direct": -9.3904,
+        "delay60": -17.05,
+        "late_skips": 0,
+        "by_side": {
+          "YES": 29.53,
+          "NO": -39.53
+        },
+        "net_ci": [
+          -86.2303,
+          68.8715
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -30.58
+      },
+      "Late": {
+        "n": 18,
+        "skipped": 0,
+        "wins": 15,
+        "paid": 147.41,
+        "net": 2.59,
+        "drawdown": 17.23,
+        "weekly": [
+          -4.58,
+          7.17
+        ],
+        "zero": 4.33,
+        "two": 0.9,
+        "three": -0.85,
+        "direct": 2.6784,
+        "delay60": -0.81,
+        "late_skips": 0,
+        "by_side": {
+          "YES": 14.85,
+          "NO": -12.26
+        },
+        "net_ci": [
+          -38.1008,
+          35.57
+        ],
+        "difference_ci": [
+          -77.5607,
+          99.5207
+        ],
+        "without_best_day": -5.34
+      }
+    }
+  },
+  "later_single": {
+    "coverage": {
+      "settled": 1328,
+      "readings": 14372,
+      "flow_missing": 0,
+      "usable": 1316
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 108,
+        "skipped": 0,
+        "wins": 85,
+        "paid": 85.87,
+        "net": -0.87,
+        "drawdown": 3.02,
+        "weekly": [
+          -0.55,
+          -0.32
+        ],
+        "zero": 0.18,
+        "two": -1.92,
+        "three": -2.91,
+        "direct": -0.2678,
+        "delay60": -1.18,
+        "late_skips": 0,
+        "by_side": {
+          "YES": 2.35,
+          "NO": -3.22
+        },
+        "net_ci": [
+          -7.9,
+          6.09
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -2.2
+      },
+      "Late": {
+        "n": 16,
+        "skipped": 0,
+        "wins": 14,
+        "paid": 13.17,
+        "net": 0.83,
+        "drawdown": 0.92,
+        "weekly": [
+          0.16,
+          0.67
+        ],
+        "zero": 0.99,
+        "two": 0.67,
+        "three": 0.51,
+        "direct": 0.8798,
+        "delay60": 0.43,
+        "late_skips": 0,
+        "by_side": {
+          "YES": 1.29,
+          "NO": -0.46
+        },
+        "net_ci": [
+          -2.07,
+          3.38
+        ],
+        "difference_ci": [
+          -6.5102,
+          10.04
+        ],
+        "without_best_day": 0.05
+      }
+    }
+  },
+  "earlier": {
+    "coverage": {
+      "settled": 1904,
+      "readings": 20752,
+      "flow_missing": 0,
+      "usable": 1904
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 155,
+        "skipped": 0,
+        "wins": 119,
+        "paid": 1240.39,
+        "net": -50.39,
+        "drawdown": 77.99,
+        "weekly": [
+          -1.42,
+          -49.78,
+          0.81
+        ],
+        "zero": -35.5,
+        "two": -65.26,
+        "three": -80.05,
+        "direct": -49.6629,
+        "delay60": -58.46,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -56.88,
+          "NO": 6.49
+        },
+        "net_ci": [
+          -133.271,
+          29.3205
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -61.34
+      },
+      "Late": {
+        "n": 17,
+        "skipped": 0,
+        "wins": 13,
+        "paid": 140.63,
+        "net": -10.63,
+        "drawdown": 16.71,
+        "weekly": [
+          -1.72,
+          -8.91,
+          0.0
+        ],
+        "zero": -9.01,
+        "two": -12.24,
+        "three": -13.88,
+        "direct": -10.5611,
+        "delay60": -10.47,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -4.09,
+          "NO": -6.54
+        },
+        "net_ci": [
+          -54.291,
+          24.4402
+        ],
+        "difference_ci": [
+          -47.541,
+          131.2802
+        ],
+        "without_best_day": -15.42
+      }
+    }
+  },
+  "earlier_single": {
+    "coverage": {
+      "settled": 1904,
+      "readings": 20752,
+      "flow_missing": 0,
+      "usable": 1904
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 134,
+        "skipped": 0,
+        "wins": 102,
+        "paid": 108.25,
+        "net": -6.25,
+        "drawdown": 10.03,
+        "weekly": [
+          -1.13,
+          -6.34,
+          1.22
+        ],
+        "zero": -5.01,
+        "two": -7.52,
+        "three": -8.71,
+        "direct": -5.5724,
+        "delay60": -6.15,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -4.2,
+          "NO": -2.05
+        },
+        "net_ci": [
+          -15.9,
+          2.84
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -7.71
+      },
+      "Late": {
+        "n": 16,
+        "skipped": 0,
+        "wins": 12,
+        "paid": 13.27,
+        "net": -1.27,
+        "drawdown": 1.68,
+        "weekly": [
+          -0.4,
+          -0.87,
+          0.0
+        ],
+        "zero": -1.11,
+        "two": -1.42,
+        "three": -1.55,
+        "direct": -1.2074,
+        "delay60": -1.19,
+        "late_skips": 0,
+        "by_side": {
+          "YES": -0.41,
+          "NO": -0.86
+        },
+        "net_ci": [
+          -5.59,
+          2.2
+        ],
+        "difference_ci": [
+          -3.84,
+          14.2902
+        ],
+        "without_best_day": -1.69
+      }
+    }
+  },
+  "continuous": {
+    "coverage": {
+      "settled": 4560,
+      "readings": 49645,
+      "flow_missing": 0,
+      "usable": 4548
+    },
+    "results": {
+      "Strong Momentum": {
+        "n": 535,
+        "skipped": 0,
+        "wins": 411,
+        "paid": 4178.86,
+        "net": -68.86,
+        "drawdown": 105.13,
+        "weekly": [
+          -1.42,
+          -49.78,
+          -24.12,
+          -11.27,
+          14.12,
+          8.22,
+          -4.61
+        ],
+        "zero": -17.48,
+        "two": -120.38,
+        "three": -171.65,
+        "direct": -66.3311,
+        "delay60": -87.18,
+        "late_skips": 2,
+        "by_side": {
+          "YES": -79.02,
+          "NO": 10.16
+        },
+        "net_ci": [
+          -244.5305,
+          98.1707
+        ],
+        "difference_ci": [
+          0.0,
+          0.0
+        ],
+        "without_best_day": -95.94
+      },
+      "Late": {
+        "n": 95,
+        "skipped": 0,
+        "wins": 80,
+        "paid": 764.88,
+        "net": 35.12,
+        "drawdown": 24.13,
+        "weekly": [
+          -1.72,
+          -8.91,
+          -10.14,
+          31.28,
+          24.38,
+          -4.58,
+          4.81
+        ],
+        "zero": 44.24,
+        "two": 26.09,
+        "three": 16.94,
+        "direct": 35.5627,
+        "delay60": 25.62,
+        "late_skips": 2,
+        "by_side": {
+          "YES": 18.34,
+          "NO": 16.78
+        },
+        "net_ci": [
+          -43.01,
+          109.65
+        ],
+        "difference_ci": [
+          -65.6,
+          295.3702
+        ],
+        "without_best_day": 22.32
+      }
+    }
+  }
+}
