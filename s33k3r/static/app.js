@@ -204,6 +204,7 @@ function checkStale(){
     setText("callTitle", "Disconnected");
     setText("callWhy", "Signals paused until the bot reconnects.");
   }
+  if (msg) paintSignalSummary(true);
   const el = $("staleBar"); if (!el) return;
   el.hidden = !msg; if (msg && el.textContent !== msg) el.textContent = msg;
 }
@@ -225,6 +226,48 @@ function fade(){
   const total = n(ms), recent = n(ms.slice(-3));
   return {total, recent, quiet: total >= 50 && recent < total * .08};
 }
+// Compact signal summary: presentation only. Probability is the primary model estimate,
+// never a substitute for the headline decision or proof of profitability.
+function paintSignalSummary(unavailable = false){
+  const t = S?.tick || {}, m = S?.market;
+  const active = !!m && t.ticker === m.ticker && Number.isFinite(S.now) && S.now < m.close_ts;
+  const paused = unavailable || document.body.classList.contains("stale") || S?.signal_expired || t.signal === "STALE" || S?.headline?.signal === "STALE";
+  const valid = active && !paused && Number.isFinite(t.strike);
+  const probability = valid && Number.isFinite(t.p_fair) && t.p_fair >= 0 && t.p_fair <= 1 ? t.p_fair : null;
+  const up = probability == null ? null : Math.round(probability * 100);
+  setText("sgCoin", NAMES[S?.coin] || S?.coin || "Market");
+  setText("sgUp", up == null ? "–" : up + "%");
+  setText("sgDown", up == null ? "–" : (100 - up) + "%");
+  setText("sgModel", probability == null ? "Estimate unavailable" : t.model_used === "blend" ? "Blend model estimate" : t.model_used === "math" ? "Math model estimate" : "Bot model estimate");
+  for (const id of ["sgDownArc","sgUpArc","sgMarker"]) $(id).setAttribute("visibility", probability == null ? "hidden" : "visible");
+  if (probability != null){
+    $("sgUpArc").setAttribute("stroke-dasharray", (probability * 100) + " 100");
+    $("sgUpArc").setAttribute("visibility", probability === 0 ? "hidden" : "visible");
+    $("sgMarker").setAttribute("cx", 120 - 100 * Math.cos(probability * Math.PI));
+    $("sgMarker").setAttribute("cy", 112 - 100 * Math.sin(probability * Math.PI));
+  }
+  const H = S?.headline, C = S?.call;
+  const fired = H?.take || H?.signal === "YES" || H?.signal === "NO" || C?.side === "YES" || C?.side === "NO"
+    || (!H && (S?.strategies || []).some(s => s.active && ["YES","NO"].includes(s.signal)));
+  setText("sgState", paused ? "PAUSED" : !valid || !fired ? "WAIT" : "WATCH");
+  setText("sgDecision", paused ? "Waiting for fresh data" : !active ? "Waiting for a round" : $("callTitle").textContent);
+  setText("sgReason", paused || !active ? "" : $("callWhy").textContent);
+  const gap = valid && Number.isFinite(t.btc) ? t.btc - t.strike : null;
+  const typical = valid && Number.isFinite(t.ind?.typical_move) ? t.ind.typical_move : null;
+  // series rows are [seconds into this round, model probability, Kalshi midpoint, price].
+  // Only use a sample within five seconds of the 30s lookback, never extrapolate.
+  const target = Number.isFinite(t.ts) && m ? t.ts - m.open_ts - 30 : null;
+  const prior = valid && target != null && target >= 0 ? (S.series || []).filter(r =>
+    Number.isFinite(r[0]) && Number.isFinite(r[3]) && Math.abs(r[0] - target) <= 5)
+    .reduce((best, r) => !best || Math.abs(r[0] - target) < Math.abs(best[0] - target) ? r : best, null) : null;
+  const move = prior && Number.isFinite(t.btc) ? t.btc - prior[3] : null;
+  const signed = (id, v) => setText(id, v == null ? "–" : (v < 0 ? "−" : v > 0 ? "+" : "") + usd(Math.abs(v)), "mono " + (v == null || v === 0 ? "" : v > 0 ? "up" : "down"));
+  signed("sgGap", gap); signed("sgMove", move);
+  setText("sgTypical", typical == null ? "–" : usd(typical));
+  setText("sgMarket", valid && Number.isFinite(S.mid) && S.mid >= 0 && S.mid <= 1 ? pct(S.mid) : "–");
+  if (!active || paused){ setText("sgClock", "–:––"); $("sgTimeBar").style.width = "0%"; }
+}
+
 function renderLive(){
   const t = S.tick || {}, m = S.market;
   const coin = NAMES[S.coin] || S.coin;
@@ -235,6 +278,7 @@ function renderLive(){
     $("callBar").classList.remove("take","called");
     setDot("callDot", "");
     setText("callTitle", "Waiting"); setText("callWhy", "The bot is starting up or Kalshi has no open round right now.");
+    paintSignalSummary();
     return;
   }
   setText("tgRound", `${coin}, ${clock(m.open_ts).replace(/ [AP]M/, "")} to ${clock(m.close_ts)}`);
@@ -289,6 +333,7 @@ function renderLive(){
   if (K && !firing && !take && !C && !/^No call|^No strategy|looks good$/.test(title)){ title = `Skip: ${K.short}`; why = K.why; dot = K.short === "price is old" ? "bad" : ""; }
   setText("callTitle", title); setDot("callDot", dot); $("callDot").style.width = $("callDot").style.height = "11px";
   setText("callWhy", why);
+  paintSignalSummary();
   $("takePill").hidden = !take; $("callBar").classList.toggle("take", take); $("callBar").classList.toggle("called", !!C || take);
   const cg = $("callGrade");
   cg.hidden = !grade; if (grade){ cg.textContent = grade; cg.className = "grade " + grade.toLowerCase(); }
@@ -406,6 +451,12 @@ function tickClock(){
   }
   const tb = $("timeBar");
   if (tb){ tb.style.width = (100 * left / span).toFixed(2) + "%"; tb.classList.toggle("late", left < 120); $("ringTime").classList.toggle("warn", left < 120); }
+  if (left <= 0) paintSignalSummary(true);
+  else if (!document.body.classList.contains("stale") && !S?.signal_expired){
+    setText("sgClock", mmss(left), "mono " + (left < 120 ? "warn" : ""));
+    $("sgTimeBar").style.width = (100 * left / span).toFixed(2) + "%";
+    $("sgTimeBar").classList.toggle("late", left < 120);
+  }
   $("ringSvg").setAttribute("aria-label", `${Math.floor(left / 60)} minutes ${Math.floor(left % 60)} seconds left in this round`);
 }
 
@@ -1196,7 +1247,7 @@ $("palette").onchange = () => { theme(); savePref("palette", $("palette").value)
 // Keep the signal, market strip and chart anchored. Move DOM nodes, preserving listeners.
 const panelGroups = [
   ["Main column", {ptOpen:"Practice trading", gradeReport:"Grade performance", sGrid:"Strategies", dlRows:"Decision log", cdGrades:"Daily results & streaks"}],
-  ["Side column", {callCard:"Signal details", flowHeading:"Buying pressure", vsCard:"Market comparison", mmMore:"Moments", dBook:"Signals"}]
+  ["Side column", {flowHeading:"Buying pressure", callCard:"Signal details", vsCard:"Market comparison", mmMore:"Moments", dBook:"Signals"}]
 ];
 const panels = new Map();
 for (const [, names] of panelGroups) for (const id of Object.keys(names)){

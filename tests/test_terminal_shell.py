@@ -60,3 +60,13 @@ def test_practice_is_part_of_live():
             "riskUsage", "saveLimits"} <= shell.live_practice_ids
     assert shell.ids["practiceAccount"][0] == "details"
     assert 'location.hash === "#practice"' in (root / "app.js").read_text()
+
+
+def test_live_signal_summary_has_model_and_decision_labels():
+    root = Path(__file__).resolve().parents[1] / "s33k3r" / "static"
+    shell = Shell()
+    shell.feed((root / "app.html").read_text())
+    assert {"signalSummary", "sgClock", "sgTimeBar", "sgUp", "sgDown", "sgState",
+            "sgModel", "sgDecision", "sgReason", "sgGap", "sgMove", "sgTypical",
+            "sgMarket", "sgUpArc", "sgDownArc", "sgMarker"} <= shell.live_practice_ids
+    assert "Model estimate, not a trade recommendation. Watch only." in (root / "app.html").read_text()
