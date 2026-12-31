@@ -18,18 +18,8 @@
 <header>
   <div id="stars" aria-hidden="true"></div>
   <a class="brand" href="#live" aria-label="s33k3r home"><img class="logo" src="/static/brand/mark-round-128.png" alt="" width="28" height="28"><span>s33k3r</span></a>
-  <nav aria-label="Main">
-    <i class="navind" aria-hidden="true"></i>
-    <a href="#live" data-nav="live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Live</span></a>
-    <a href="#markets" data-nav="markets" title="Markets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect pathLength="1" x="4" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="4" y="13" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>Markets</span></a>
-    <a href="#charts" data-nav="charts" title="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4v3M7 15v5M17 4v5M17 17v3"/><rect pathLength="1" x="4.5" y="7" width="5" height="8" rx="1"/><rect pathLength="1" x="14.5" y="9" width="5" height="8" rx="1"/></svg><span>Charts</span></a>
-    <a href="#practice" data-nav="practice" title="Practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 8a2 2 0 0 0 0 8v2h16v-2a2 2 0 0 1 0-8V6H4z"/><path pathLength="1" d="M12 9v6"/></svg><span>Practice</span></a>
-    <a href="#portfolio" data-nav="portfolio" title="Portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M19 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path pathLength="1" d="M16 13.5h.01"/></svg><span>Portfolio</span></a>
-    <a href="#strategies" data-nav="strategies" title="Strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 7h2M12 7h8M4 17h8M18 17h2"/><circle pathLength="1" cx="9" cy="7" r="3"/><circle pathLength="1" cx="15" cy="17" r="3"/></svg><span>Strategies</span></a>
-    <a href="#results" data-nav="results" title="Results"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path pathLength="1" d="M17 5.5h3a3.5 3.5 0 0 1-3.4 4M7 5.5H4a3.5 3.5 0 0 0 3.4 4M12 14v4M8 20h8"/></svg><span>Results</span></a>
-    <a href="#proof" data-nav="proof" title="Proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path pathLength="1" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Proof</span></a>
-    <a href="#backtests" data-nav="backtests" title="Backtests"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 20h16"/><path pathLength="1" d="M6 16v-4"/><path pathLength="1" d="M12 16V5"/><path pathLength="1" d="M18 16V9"/></svg><span>Backtests</span></a>
-  </nav>
+  <button type="button" class="shell-button" id="navToggle" aria-controls="terminalNav" aria-expanded="false" aria-label="Expand navigation" title="Expand navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  <span id="workspaceTitle" class="workspace-title" aria-hidden="true">Live market</span>
   <div class="grow"></div>
   <div class="coinpick">
     <button type="button" class="coin" id="coin" aria-expanded="false" aria-controls="coinMenu" title="Open a coin's chart"><span id="coinName">Bitcoin</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></button>
@@ -40,7 +30,25 @@
     <span title="BRTI settlement index"><i class="dot" id="stIndex"></i><span id="stIndexTxt">BRTI</span></span>
     <span title="Age of the latest exchange price"><i class="dot" id="stBot"></i>Prices <b class="age" id="stPriceAge">–</b></span>
   </div>
+  <button type="button" class="shell-button" id="customize" aria-haspopup="dialog" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/></svg></button>
 </header>
+<nav id="terminalNav" aria-label="Main">
+    <i class="navind" aria-hidden="true"></i>
+    <span class="nav-section" aria-hidden="true">Workspace</span>
+    <a href="#live" data-nav="live" title="Live"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Live</span></a>
+    <a href="#markets" data-nav="markets" title="Markets"><svg viewBox="0 0 24 24" aria-hidden="true"><rect pathLength="1" x="4" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="4" width="7" height="7" rx="1.5"/><rect pathLength="1" x="4" y="13" width="7" height="7" rx="1.5"/><rect pathLength="1" x="13" y="13" width="7" height="7" rx="1.5"/></svg><span>Markets</span></a>
+    <a href="#charts" data-nav="charts" title="Charts"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4v3M7 15v5M17 4v5M17 17v3"/><rect pathLength="1" x="4.5" y="7" width="5" height="8" rx="1"/><rect pathLength="1" x="14.5" y="9" width="5" height="8" rx="1"/></svg><span>Charts</span></a>
+    <a href="#results" data-nav="results" title="Results"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M7 4h10v5a5 5 0 0 1-10 0z"/><path pathLength="1" d="M17 5.5h3a3.5 3.5 0 0 1-3.4 4M7 5.5H4a3.5 3.5 0 0 0 3.4 4M12 14v4M8 20h8"/></svg><span>Results</span></a>
+    <span class="nav-section" aria-hidden="true">Account</span>
+    <a href="#portfolio" data-nav="portfolio" title="Portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M19 7V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6"/><path pathLength="1" d="M16 13.5h.01"/></svg><span>Portfolio</span></a>
+    <span class="nav-section" aria-hidden="true">Advanced</span>
+    <button type="button" id="researchToggle" class="nav-disclosure" aria-expanded="true" aria-controls="researchLinks" title="Research"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M9 3h6M10 3v7L5 19a1 1 0 0 0 1 2h12a1 1 0 0 0 1-2l-5-9V3M8 15h8"/></svg><span>Research</span><svg class="nav-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 10 3 3 3-3"/></svg></button>
+    <div id="researchLinks" class="nav-group">
+    <a href="#strategies" data-nav="strategies" title="Strategies"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 7h2M12 7h8M4 17h8M18 17h2"/><circle pathLength="1" cx="9" cy="7" r="3"/><circle pathLength="1" cx="15" cy="17" r="3"/></svg><span>Strategies</span></a>
+    <a href="#proof" data-nav="proof" title="Proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/><path pathLength="1" d="M8.5 12l2.5 2.5 4.5-5"/></svg><span>Proof</span></a>
+    <a href="#backtests" data-nav="backtests" title="Backtests"><svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M4 20h16"/><path pathLength="1" d="M6 16v-4"/><path pathLength="1" d="M12 16V5"/><path pathLength="1" d="M18 16V9"/></svg><span>Backtests</span></a>
+    </div>
+</nav>
 <div id="sweep" aria-hidden="true"><div class="sweep-track"><i></i></div><div class="sweep-owl"><img src="/static/brand/owl-face.webp" alt="" width="159" height="123"><b></b><b></b></div></div>
 
 <main>
@@ -55,21 +63,9 @@
     <h1 id="callTitle">Loading…</h1>
     <span id="takePill" class="takepill" hidden>WATCH ONLY</span>
     <div class="calltxt"><p class="why" id="callWhy"></p><p id="callVerdict" class="cv" hidden></p></div>
-    <span class="live-actions"><a class="alertbtn" href="#results" id="openShadow">Shadow lab</a><button type="button" class="alertbtn" id="customize" aria-haspopup="dialog">Customize</button>
+    <span class="live-actions"><a class="alertbtn" href="#results" id="openShadow">Shadow lab</a>
     <button type="button" id="focusView" class="alertbtn" aria-pressed="false" title="Hide streaks, activity, secondary signals and practice controls">Focus view</button></span>
   </div>
-  <dialog id="preferences" aria-labelledby="prefsTitle">
-    <div class="title-row"><h2 id="prefsTitle">Customize dashboard</h2><span class="grow"></span><button class="btn" id="prefsClose">Done</button></div>
-    <div class="pref-line"><label for="palette">Theme</label>
-      <select id="palette"><option value="royal">Royal violet</option><option value="ocean">Midnight teal</option><option value="gold">Black &amp; gold</option></select>
-    </div>
-    <div class="pref-line"><span>Grade alerts</span><button id="toggleSound" class="alertbtn" type="button">Alerts off</button></div>
-    <div id="alertGrades"></div>
-    <p class="note">Validated Early Blend signals only. Once per selected grade per round while this tab is open. Lower grades appear only if the strategy allows them.</p>
-    <div class="pref-line"><strong>Live panels</strong><button class="linkbtn" id="resetPanels">Restore layout</button></div>
-    <p class="note">Drag within a column or use the arrows. Uncheck a panel to hide it. Focus view temporarily hides extra panels. Changes save in this browser.</p>
-    <div id="panelList"></div>
-  </dialog>
   <!-- primary: the market strip -->
   <div class="card strip" aria-label="This round">
     <div class="cell round">
@@ -149,6 +145,38 @@
       <div class="legend" id="botLegend"><span class="dim3" id="levelNote"></span><span class="dim3" id="levelNote2">Context, not a signal.</span>
         <span class="grow"></span><span class="dim3"><span id="lgdColor">Green above target, red below</span> · Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></span></div>
       <div class="legend" id="tvLegend" hidden><span class="dim3">Coinbase BTC/USD from TradingView, for context only. The bot settles on the BRTI index.</span></div>
+    </div>
+
+    <div class="card live-extra" id="practicePanel" aria-label="Practice trading">
+      <div class="title-row"><h2>Practice trading</h2><span class="grow"></span><span class="lbl" id="ptOpen">Loading balance…</span></div>
+      <p class="note">Simulated money only. Your picks never affect your real Kalshi account or the bot's record.</p>
+      <div data-ticket></div>
+      <details id="practiceAccount">
+        <summary>Practice account, history &amp; daily limits</summary>
+        <div class="stack practice-account-body">
+      <div class="sumgrid">
+        <div class="card"><span class="lbl">Practice balance</span><b id="ptBal">–</b><span class="note" id="ptPnl"></span></div>
+        <div class="card"><span class="lbl">Won</span><b id="ptWon">–</b><span class="note" id="ptNeed"></span></div>
+        <div class="card"><span class="lbl">Average per trade</span><b id="ptAvg">–</b><span class="note">after fees</span></div>
+        <div class="card"><span class="lbl">Fees paid</span><b id="ptFees">–</b><span class="note"></span></div>
+        <div class="card"><span class="lbl">Streak</span><b id="ptStreak">–</b><span class="note" id="ptDots"></span></div>
+      </div>
+      <div class="card"><div class="title-row"><h2>Balance after each trade</h2></div><div class="plot" id="ptPlot" role="img" aria-label="Practice balance after each trade"></div></div>
+      <div class="card"><div class="title-row"><h2>Finished trades</h2></div>
+        <div class="tbl"><table><thead><tr><th>When</th><th>Side</th><th class="num">Contracts</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Got back</th><th class="num">Result</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>
+  <form id="dailyLimits" class="card">
+    <div class="title-row"><h2>Daily practice limits</h2><span class="lbl">Resets at 00:00 UTC · this coin only</span></div>
+    <div class="limitFields">
+      <label>Maximum buys <input id="buyCap" type="number" min="0" max="1000000" step="1" required></label>
+      <label>Loss budget ($) <input id="lossCap" type="number" min="0" max="10000" step="0.01" required></label>
+      <button class="btn" id="saveLimits" disabled>Save limits</button>
+    </div>
+    <div id="riskUsage" class="small" role="status"></div>
+    <p class="note">Zero disables a limit. Losses and open costs including fees count against the budget. Wins and account resets do not restore it. You can still sell. Practice only.</p>
+  </form>
+          <div class="title-row"><span class="note">Reset the simulated account to $100.</span><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
+        </div>
+      </details>
     </div>
 
     <div class="card" id="gradeReport">
@@ -282,10 +310,6 @@
       <div class="kv"><span class="dim">Alert if it stops</span><span id="rcAlert">–</span></div>
     </div>
 
-      <div class="card live-extra">
-        <div class="title-row"><h2>Practice trade</h2><span class="lbl" id="ptOpen">pretend money</span><span class="grow"></span><a href="#practice" class="small">History</a></div>
-        <div data-ticket></div>
-      </div>
   </div>
   </div>
 </section>
@@ -308,36 +332,6 @@
   </div>
   <div class="desk"><div class="tools" data-tools role="toolbar" aria-label="Drawing tools"></div><div class="panes" id="panes"></div></div>
   <p class="note" id="deskNote">Candles come from Coinbase trades. Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.</p>
-</section>
-
-<!-- ============================================================ PRACTICE -->
-<section class="page" data-page="practice" aria-label="Practice">
-  <div class="phead"><h1 class="ptitle">Practice</h1><span class="dim">Pretend money at real Kalshi prices, fees included. Your picks stay out of the bot's record and your real account.</span><span class="grow"></span><button type="button" class="btn" id="ptReset">Start over</button></div>
-  <form id="dailyLimits" class="card">
-    <div class="title-row"><h2>Daily practice limits</h2><span class="lbl">Resets at 00:00 UTC · this coin only</span></div>
-    <div class="limitFields">
-      <label>Maximum buys <input id="buyCap" type="number" min="0" max="1000000" step="1" required></label>
-      <label>Loss budget ($) <input id="lossCap" type="number" min="0" max="10000" step="0.01" required></label>
-      <button class="btn" id="saveLimits" disabled>Save limits</button>
-    </div>
-    <div id="riskUsage" class="small" role="status"></div>
-    <p class="note">Zero disables a limit. Losses and open costs including fees count against the budget. Wins and account resets do not restore it. You can still sell. Practice only.</p>
-  </form>
-  <div class="split">
-    <div class="stack">
-      <div class="sumgrid">
-        <div class="card"><span class="lbl">Practice balance</span><b id="ptBal">–</b><span class="note" id="ptPnl"></span></div>
-        <div class="card"><span class="lbl">Won</span><b id="ptWon">–</b><span class="note" id="ptNeed"></span></div>
-        <div class="card"><span class="lbl">Average per trade</span><b id="ptAvg">–</b><span class="note">after fees</span></div>
-        <div class="card"><span class="lbl">Fees paid</span><b id="ptFees">–</b><span class="note"></span></div>
-        <div class="card"><span class="lbl">Streak</span><b id="ptStreak">–</b><span class="note" id="ptDots"></span></div>
-      </div>
-      <div class="card"><div class="title-row"><h2>Balance after each trade</h2></div><div class="plot" id="ptPlot" role="img" aria-label="Practice balance after each trade"></div></div>
-      <div class="card"><div class="title-row"><h2>Finished trades</h2></div>
-        <div class="tbl"><table><thead><tr><th>When</th><th>Side</th><th class="num">Contracts</th><th class="num">Price</th><th class="num">Paid</th><th class="num">Got back</th><th class="num">Result</th></tr></thead><tbody id="ptRows"></tbody></table></div></div>
-    </div>
-    <div class="card hero"><div class="title-row"><h2>New trade</h2></div><div data-ticket></div></div>
-  </div>
 </section>
 
 <!-- ============================================================ PORTFOLIO -->
@@ -595,6 +589,18 @@ KALSHI_PRIVATE_KEY_PATH=/home/you/.kalshi/s33k3r.pem</pre>
   <div class="note">Update these with <span class="mono">python -m s33k3r.report</span> and <span class="mono">python -m s33k3r.blend --strategy early_blend</span>, then reload this page.</div>
 </section>
 </main>
+  <dialog id="preferences" aria-labelledby="prefsTitle">
+    <div class="title-row"><h2 id="prefsTitle">Customize dashboard</h2><span class="grow"></span><button class="btn" id="prefsClose">Done</button></div>
+    <div class="pref-line"><label for="palette">Theme</label>
+      <select id="palette"><option value="royal">Royal violet</option><option value="ocean">Midnight teal</option><option value="gold">Black &amp; gold</option></select>
+    </div>
+    <div class="pref-line"><span>Grade alerts</span><button id="toggleSound" class="alertbtn" type="button">Alerts off</button></div>
+    <div id="alertGrades"></div>
+    <p class="note">Validated Early Blend signals only. Once per selected grade per round while this tab is open. Lower grades appear only if the strategy allows them.</p>
+    <div class="pref-line"><strong>Live panels</strong><button class="linkbtn" id="resetPanels">Restore layout</button></div>
+    <p class="note">Drag within a column or use the arrows. Uncheck a panel to hide it. Focus view temporarily hides extra panels. Changes save in this browser.</p>
+    <div id="panelList"></div>
+  </dialog>
 
 <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script src="https://s3.tradingview.com/tv.js"></script>

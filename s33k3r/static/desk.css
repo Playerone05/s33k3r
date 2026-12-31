@@ -198,15 +198,13 @@ button:active:not(:disabled),.btn:active{transform:scale(.97)}
   .tfs{width:100%;overflow-x:auto}.ohlc span:nth-child(5){display:none}
   .cp select{min-height:40px}
 }
-@media (max-width:1100px){[data-page=practice] .sidebar{order:-1}}
 @media (max-width:560px){nav a{padding:0 6px}nav a.on{padding:0 9px}}
 @media (prefers-reduced-motion:reduce){#stars i{opacity:.45}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* two tidy columns of tools beside the Live chart */
 @media (min-width:861px){.card .tools{display:grid;grid-template-columns:32px 32px;width:74px;align-content:start}.card .tools hr{grid-column:1/-1;width:56px}.card .tools .ink{height:32px}}
 .mc h2{font:750 14px var(--sans);letter-spacing:0;text-transform:none;color:var(--text)}
-/* on a phone the chart matters more than the ticket, which has its own page */
-@media (max-width:700px){[data-page=live] .side .card:has([data-ticket]){display:none}}
+/* Practice now lives under the chart, including on phones. */
 #typeSeg button{display:inline-flex;align-items:center;gap:6px}#typeSeg svg{width:16px;height:13px}#typeSeg button:disabled{opacity:.35;cursor:default}
 
 /* coin button, top right */
@@ -292,3 +290,75 @@ td.eg{white-space:nowrap}td.eg .grade{margin-right:4px}
 .oddsplot .cur{position:absolute;top:0;bottom:0;width:1px;background:var(--text3);pointer-events:none}
 .oddsplot .tip{position:absolute;z-index:3;top:-6px;padding:4px 9px;border-radius:9px;background:var(--raise);font-size:12px;white-space:nowrap;pointer-events:none}
 .oddsbox .note{margin:0}
+
+
+/* Terminal shell: keep the original star field, logo, SVG drawing and owl sweep.
+   Layout only; the existing routes and all dashboard controls stay in place. */
+:root{--terminal-rail:64px;--terminal-header:54px}
+body.terminal-wide{--terminal-rail:202px}
+body>header{gap:10px;flex-wrap:nowrap;padding:8px 14px;min-height:50px}
+.shell-button{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--glass2);cursor:pointer}
+.shell-button:hover{color:var(--accent);border-color:var(--accent)}
+.shell-button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.workspace-title{font-size:14px;font-weight:650;white-space:nowrap;color:var(--text2)}
+#terminalNav{position:fixed;z-index:6;top:var(--terminal-header);left:0;bottom:0;width:var(--terminal-rail);display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px;padding:9px 7px;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--bg2);overflow:auto;scrollbar-width:thin}
+#terminalNav a,#terminalNav .nav-disclosure{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;gap:10px;flex:none;min-width:0;min-height:44px;padding:9px 10px;border:0;border-radius:9px;font:600 13px var(--sans);color:var(--text2);white-space:nowrap;text-align:left;background:none;cursor:pointer}
+#terminalNav a:hover,#terminalNav .nav-disclosure:hover{color:var(--text)}
+#terminalNav a.on{color:var(--bright)}
+#terminalNav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#terminalNav .navind{pointer-events:none;border-radius:9px}
+#terminalNav .nav-section{display:block;height:1px;background:var(--line);margin:5px 7px;overflow:hidden;font-size:0;flex:none}
+#terminalNav .nav-section:first-of-type{margin-top:0}
+#terminalNav a span,#terminalNav .nav-disclosure span,#terminalNav .nav-chevron{display:none}
+#terminalNav .nav-group{display:flex;flex-direction:column;gap:4px}
+#terminalNav .nav-group[hidden]{display:none}
+#terminalNav .nav-disclosure[aria-expanded=true]{color:var(--accent)}
+#terminalNav .nav-disclosure[aria-expanded=true] .nav-chevron{transform:rotate(180deg)}
+body.terminal-wide #terminalNav a,body.terminal-wide #terminalNav .nav-disclosure{justify-content:flex-start}
+body.terminal-wide #terminalNav a span,body.terminal-wide #terminalNav .nav-disclosure span{display:inline}
+body.terminal-wide #terminalNav .nav-chevron{display:block;margin-left:auto;width:16px;height:16px}
+body.terminal-wide #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
+body.terminal-wide #researchLinks a{padding-left:21px}
+main{max-width:none;margin-left:var(--terminal-rail);margin-right:0;padding:12px 16px 32px}
+:root{--r:12px;--r2:9px}
+.card,.mc,.cp{border-radius:12px;box-shadow:none}
+.card:not(.hero):not(.called),.mc,.cp{background:color-mix(in srgb,var(--bg2) 85%,var(--text) 4%);border-color:var(--line)}
+.card.hero:not(.take):not(.called){box-shadow:none}
+[data-page=live]{--chart-h:clamp(340px,54vh,650px)}
+.live-grid .col.side{order:0}
+@media(min-width:1181px){.live-grid{grid-template-columns:minmax(0,1fr) clamp(280px,25vw,340px)}}
+@media(min-width:861px) and (max-width:1279px){body.terminal-wide .live-grid{grid-template-columns:minmax(0,1fr)}body.terminal-wide .live-grid .col.side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));align-items:start}}
+@media(max-width:860px){
+  body,body.terminal-wide{--terminal-rail:0px}
+  body>header{flex-wrap:wrap;gap:6px;padding:7px 10px}
+  body>header .workspace-title{display:none}
+  body>header .status{gap:6px}
+  body>header .brand{font-size:14px}
+  body>header .shell-button{width:40px;height:40px}
+  #terminalNav{width:min(224px,85vw);visibility:hidden;transform:translateX(-100%);box-shadow:8px 0 24px #0006}
+  body.terminal-mobile-open #terminalNav{visibility:visible;transform:none}
+  #terminalNav a,#terminalNav .nav-disclosure{justify-content:flex-start;min-height:44px}
+  #terminalNav a span,#terminalNav .nav-disclosure span{display:inline}
+  #terminalNav .nav-chevron{display:block;margin-left:auto;width:16px;height:16px}
+  #terminalNav .nav-section{height:auto;background:none;margin:8px 10px 2px;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.8px}
+  #researchLinks a{padding-left:21px}
+  main{padding:10px;min-width:0}
+  [data-page=live]{--chart-h:clamp(270px,45vh,430px)}
+  .live-grid .col.side{grid-template-columns:minmax(0,1fr)}
+  .coinmenu{left:auto;right:0;max-width:calc(100vw - 20px)}
+}
+@media(max-width:420px){body>header .status{flex-basis:100%;justify-content:flex-end}body>header .brand{gap:5px}body>header .brand span{font-size:13px}}
+
+/* One practice workspace under the live chart; account details are progressively disclosed. */
+#practicePanel{scroll-margin-top:calc(var(--terminal-header) + 12px)}
+#practicePanel .title-row{flex-wrap:wrap}
+#practicePanel .ticket{margin-top:12px}
+#practicePanel .amts{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.5fr)}
+#practicePanel .amts label{min-width:0}
+#practicePanel .amts button{min-width:0;padding:0 4px}
+#practiceAccount{margin-top:12px;border-top:1px solid var(--line)}
+#practiceAccount>summary{padding:12px 0 0;cursor:pointer;font-weight:650;color:var(--accent)}
+.practice-account-body{padding-top:12px}
+.practice-account-body .sumgrid{grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+.practice-account-body .tbl{max-width:100%;overflow-x:auto}
+@media(max-width:420px){#practicePanel .amts{grid-template-columns:repeat(4,minmax(0,1fr))}#practicePanel .amts label{grid-column:1/-1}}

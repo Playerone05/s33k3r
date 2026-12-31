@@ -333,8 +333,8 @@ function setPractice(d){
   }
   const old = PT.st; PT.st = d;
   if (old) for (const o of old.open){ const f = d.done.find(x => x.id === o.id); if (f && f.status !== "sold") toast(`Practice: ${f.side === "YES" ? "UP" : "DOWN"} ${f.status}. ${money(f.pnl)}.`, f.pnl > 0 ? "up" : "down"); }
-  setText("ptOpen", d.open.length ? `${d.open.length} open` : `${dollars(d.balance)} to play with`);
-  renderTickets(); if (location.hash === "#practice") renderPractice();
+  setText("ptOpen", `${dollars(d.balance)} practice balance · ${d.open.length} open`);
+  renderTickets(); if (pageNow === "live" && $("practiceAccount").open) renderPractice();
 }
 async function loadPractice(){ try { setPractice(await get("/api/practice")); } catch (e) {} }
 function renderTickets(){
@@ -362,8 +362,9 @@ function renderPractice(){
   plot("ptPlot", {x: Math.max(2, c.length), y: [lo - pad, hi + pad], line: c.length > 1 ? c : [], fmt: dollars, refs: [{v: d.start, text: dollars(d.start), color: "#4A3F70"}], tip: i => i ? `After ${i} ${i > 1 ? "trades" : "trade"}: ${dollars(c[i])}` : "Start", empty: "Your line starts after the first finished trade."});
   $("ptRows").innerHTML = d.done.map(r => `<tr><td>${esc(new Date(r.closed_ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</td><td class="${r.side === "YES" ? "up" : "down"}">${r.side === "YES" ? "▲ UP" : "▼ DOWN"}</td><td class="num">${r.contracts}</td><td class="num">${cents(r.price)}</td><td class="num">${dollars(r.cost)}</td><td class="num">${dollars(r.paid)}</td><td class="num ${cls(r.pnl)}">${money(r.pnl)}</td></tr>`).join("") || '<tr><td colspan="7" class="dim">Finished practice trades show up here.</td></tr>';
 }
-setInterval(() => { const h = location.hash || "#live"; if ((h === "#live" || h === "#practice") && !document.hidden){ quoteTicket(); loadPractice(); } }, 2000);
-window.addEventListener("resize", () => { if (location.hash === "#practice") renderPractice(); });
+setInterval(() => { if (pageNow === "live" && !document.hidden){ quoteTicket(); loadPractice(); } }, 2000);
+$("practiceAccount").addEventListener("toggle", () => { if (pageNow === "live" && $("practiceAccount").open) renderPractice(); });
+window.addEventListener("resize", () => { if (pageNow === "live" && $("practiceAccount").open) renderPractice(); });
 
 // ================================================================= RESULTS (earned grades: see earned.py)
 const RS = {grade: "", coin: "", days: "0", setup: "", n: 0, d: null}, GRADE_NAME = {A: "Proven", B: "Promising", C: "Testing", retired: "Retired"};
@@ -479,9 +480,78 @@ function deskState(){
   setText("rcAlert", !R.on ? "Off" : R.ok === false ? "Can't reach it" : "On", !R.on ? "dim3" : R.ok === false ? "warn" : "up");
   const on = ((calls && calls.strategies) || []).filter(x => x.active), h = on.map(x => `<div class="srow"><span>${esc(x.name)}</span><span class="sdots">${dots(x.streak || {})}</span><b class="${x.streak && x.streak.n ? (x.streak.won ? "up" : "down") : "dim3"}">${runText(x.streak)}</b></div>`).join("");
   if ($("streaks").dataset.h !== h){ $("streaks").dataset.h = h; $("streaks").innerHTML = h; }
-  if (!location.hash || location.hash === "#live" || location.hash === "#practice") renderTickets();
+  if (pageNow === "live") renderTickets();
 }
-function deskRoute(p){ if (p === "results") loadReports().then(loadResults); if (p === "markets") loadMarkets(); if (p === "charts" && !deskPanes.length) layDesk(DESK.lay || 1); if (p === "practice"){ loadPractice(); quoteTicket(); setTimeout(renderPractice, 0); } if (p === "live" && livePane && !$("candlePane").hidden) livePane.load(true); }
+function deskRoute(p){ if (p === "results") loadReports().then(loadResults); if (p === "markets") loadMarkets(); if (p === "charts" && !deskPanes.length) layDesk(DESK.lay || 1); if (p === "live"){ loadPractice(); quoteTicket(); if ($("practiceAccount").open) setTimeout(renderPractice, 0); } if (p === "live" && livePane && !$("candlePane").hidden) livePane.load(true); }
 buildTools(); loadPractice(); quoteTicket();
 if (store.get("live_tf", 0)) pollState().then(() => liveCandles(store.get("live_tf", 0)));
 if (pageNow) deskRoute(pageNow);
+
+
+// Terminal navigation: the existing hash router and animation functions remain authoritative.
+(() => {
+  const nav = $("terminalNav"), toggle = $("navToggle"), research = $("researchToggle"), group = $("researchLinks");
+  const header = document.querySelector("body>header"), mobile = matchMedia("(max-width:860px)");
+  const researchPages = new Set(["strategies", "proof", "backtests"]);
+  const titles = {live:"Live market", markets:"All markets", charts:"Charts", portfolio:"Portfolio", results:"Results", strategies:"Strategies", proof:"Proof", backtests:"Backtests"};
+  let wide = !!store.get("terminalWide", false), drawer = false, researchOpen = false;
+  const current = () => document.querySelector("#terminalNav a.on")?.dataset.nav || "live";
+  const updateHighlight = () => requestAnimationFrame(moveNav);
+  function setResearch(open){
+    researchOpen = open;
+    group.hidden = !open;
+    research.setAttribute("aria-expanded", String(open));
+    updateHighlight();
+  }
+  function syncShell(){
+    document.body.classList.toggle("terminal-wide", wide && !mobile.matches);
+    document.body.classList.toggle("terminal-mobile-open", drawer && mobile.matches);
+    const expanded = mobile.matches ? drawer : wide;
+    toggle.setAttribute("aria-expanded", String(expanded));
+    const label = expanded ? "Collapse navigation" : "Expand navigation";
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+    document.documentElement.style.setProperty("--terminal-header", header.offsetHeight + "px");
+    updateHighlight();
+  }
+  function routeShell(){
+    const page = current();
+    $("workspaceTitle").textContent = titles[page] || "Live market";
+    if(researchPages.has(page)) setResearch(true);
+    updateHighlight();
+  }
+  toggle.addEventListener("click", () => {
+    if(mobile.matches){
+      drawer = !drawer;
+    }else{
+      wide = !wide;
+      store.set("terminalWide", wide);
+    }
+    syncShell();
+    window.dispatchEvent(new Event("resize"));
+    if(mobile.matches && drawer) nav.querySelector("a.on")?.focus({preventScroll:true});
+  });
+  research.addEventListener("click", () => {
+    // Keep the active page visible so its sliding highlight always has a target.
+    if(researchPages.has(current()) && researchOpen) return;
+    setResearch(!researchOpen);
+  });
+  nav.addEventListener("click", e => {
+    if(mobile.matches && e.target.closest("a[data-nav]")){
+      drawer = false; syncShell(); toggle.focus({preventScroll:true});
+    }
+  });
+  document.addEventListener("pointerdown", e => {
+    if(drawer && !nav.contains(e.target) && !toggle.contains(e.target)){ drawer = false; syncShell(); }
+  });
+  document.addEventListener("keydown", e => {
+    if(e.key === "Escape" && drawer){ drawer = false; syncShell(); toggle.focus(); }
+  });
+  mobile.addEventListener("change", () => { drawer = false; syncShell(); });
+  window.addEventListener("hashchange", routeShell);
+  window.addEventListener("resize", syncShell);
+  if(window.ResizeObserver) new ResizeObserver(syncShell).observe(header);
+  setResearch(researchPages.has(current()));
+  syncShell();
+  routeShell();
+})();
